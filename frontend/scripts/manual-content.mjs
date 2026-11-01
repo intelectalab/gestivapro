@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S1 · Acceso, organizaciones, usuarios y roles'
+export const VERSION = 'S2 · Proyectos e incidencias'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -28,6 +28,22 @@ export const SCREENS = {
   plataformaOrgs: { path: '/plataforma/organizaciones', title: 'Plataforma · Organizaciones', as: 'superadmin' },
   plataformaUsuarios: { path: '/plataforma/usuarios', title: 'Plataforma · Usuarios', as: 'superadmin' },
   marcaAndina: { path: '/', title: 'Otra organización con su propia marca', as: 'adminAndina' },
+  proyectos: { path: '/proyectos', title: 'Proyectos', as: 'lider', wait: 'Portal de Pagos PCL' },
+  nuevoProyecto: { path: '/proyectos', title: 'Nuevo proyecto', as: 'lider', prepare: 'newProject' },
+  plantillas: { path: '/proyectos/plantillas', title: 'Plantillas propias', as: 'lider' },
+  resumen: { path: '/proyectos/PCL/resumen', title: 'Resumen del proyecto', as: 'lider', wait: 'PCL Sprint 2' },
+  backlog: { path: '/proyectos/PCL/backlog', title: 'Backlog y sprints', as: 'lider', wait: 'PCL-87' },
+  tablero: { path: '/proyectos/PCL/tablero', title: 'Tablero', as: 'dev', wait: 'PCL-87' },
+  lista: { path: '/proyectos/PCL/lista', title: 'Lista', as: 'dev', wait: 'PCL-87' },
+  tabla: { path: '/proyectos/PCL/tabla', title: 'Tabla', as: 'lider', wait: 'PCL-87' },
+  incidencia: { path: '/proyectos/PCL/incidencias/87', title: 'Ficha de la incidencia', as: 'dev', wait: 'Criterios de aceptación' },
+  nuevaIncidencia: { path: '/proyectos/PCL/lista', title: 'Nueva incidencia', as: 'dev', prepare: 'newIssue' },
+  equipo: { path: '/proyectos/PCL/equipo', title: 'Equipo del proyecto', as: 'lider', wait: 'Luis Paredes' },
+  flujo: { path: '/proyectos/PCL/configuracion/flujo', title: 'Flujo de trabajo', as: 'lider', wait: 'Transiciones' },
+  campos: { path: '/proyectos/PCL/configuracion/campos', title: 'Campos personalizados', as: 'lider' },
+  miTrabajo: { path: '/mi-trabajo', title: 'Mi trabajo', as: 'dev', wait: 'PCL-87' },
+  listaQa: { path: '/proyectos/PCL/lista', title: 'Lista para QA', as: 'qa', wait: 'PCL-85' },
+  tipos: { path: '/configuracion/tipos', title: 'Tipos de incidencia', as: 'superadmin', wait: 'Tipos disponibles' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -69,6 +85,48 @@ export const COMMON = [
   ], 'segundoFactor'),
 ]
 
+const WORK = [
+  P('Mi trabajo', ['En Mi trabajo ves tus incidencias abiertas de todos tus proyectos, de la que vence antes a la que vence después. Las vencidas se marcan en rojo.'], 'miTrabajo'),
+  P('Proyectos', ['En Proyectos ves los proyectos en los que participas (y los visibles para toda la organización), con su avance. Un proyecto privado no aparece para quien no es parte de él.'], 'proyectos'),
+  P('El tablero', [
+    'Cada columna es un estado. Arrastra una tarjeta a otra columna para moverla (en el celular, mantén el dedo sobre la tarjeta; con el teclado, usa espacio y las flechas).',
+    'Si el flujo no lo permite, aparece el motivo abajo y la tarjeta vuelve a su lugar. Por ejemplo: solo QA o el líder pasan a «Hecho», una columna llena no acepta más, o faltan marcar criterios de aceptación.',
+  ], 'tablero'),
+  P('Lista', ['La lista muestra todas las incidencias. La casilla «Hecha» la pasa al estado terminado (si el flujo lo permite).'], 'lista'),
+  P('Crear una incidencia', [
+    'Con «+ Nueva incidencia» eliges el tipo, el título, la prioridad, el responsable y, en Scrum, el sprint. Si el proyecto tiene campos obligatorios para ese tipo, aparecen en la misma ventana.',
+    'Cada incidencia recibe una clave con la del proyecto y un número correlativo (por ejemplo PCL-87). El número no se repite aunque se borre una incidencia.',
+  ], 'nuevaIncidencia'),
+  P('La ficha de la incidencia', [
+    'A la izquierda, la descripción y los criterios de aceptación; abajo, los comentarios, las subtareas y la actividad. A la derecha, los detalles: estado, tipo, prioridad, responsable, sprint, puntos, vencimiento, etiquetas y campos.',
+    'La descripción y los comentarios aceptan formato sencillo: negrita con dos asteriscos, listas con guion y código entre comillas invertidas. El sistema no ejecuta HTML ni scripts escritos en el texto.',
+    'Con «Clonar» se crea una copia; «Enviar a la papelera» la retira sin borrarla. El registro de horas llega en S6.',
+  ], 'incidencia'),
+]
+
+const LEAD = [
+  P('Crear un proyecto', [
+    'Con «+ Nuevo proyecto» escribe el nombre y la clave (de 2 a 10 letras; no se cambia después), elige la plantilla (Scrum, Kanban, Cascada o una propia), el ciclo de vida y la visibilidad.',
+    'Privado: solo los integrantes lo ven. Organización: todos los de tu organización lo ven, pero solo los integrantes lo cambian. Nadie fuera de tu organización lo ve nunca.',
+  ], 'nuevoProyecto'),
+  P('Resumen del proyecto', ['El resumen muestra el avance, lo que está en curso, lo abierto, lo atrasado y el sprint activo. Los hallazgos de seguridad y la próxima entrega se suman en S4 y S5.'], 'resumen'),
+  P('Backlog y sprints', [
+    'Ordena el backlog arrastrando con el asa de puntos. Con el selector «Sprint» de cada fila mueves una incidencia a un sprint o la devuelves al backlog.',
+    'Crea sprints, inicia uno (solo puede haber uno activo; dura lo que diga la configuración) y ciérralo: lo que no terminó pasa al backlog o al siguiente sprint.',
+  ], 'backlog'),
+  P('Tabla', ['La tabla permite editar en la misma fila el título, el tipo, la prioridad, el responsable, los puntos, el vencimiento y el estado. Con «Columnas» eliges qué ver y con «Exportar» bajas un archivo para Excel.'], 'tabla'),
+  P('Equipo', [
+    'Con «+ Invitar al proyecto» escribe el correo y el rol en el proyecto. Si la persona ya está en tu organización, entra al momento; si no, le llega una invitación y queda en el proyecto al aceptarla.',
+    'Puedes cambiar el rol de cada integrante o quitarlo. El líder no se puede quitar: primero elige otro líder en Configuración.',
+  ], 'equipo'),
+  P('Flujo de trabajo', [
+    'En Configuración · Flujo de trabajo defines los estados, su categoría (pendiente, en curso, terminado), el límite de tarjetas por columna y qué roles pueden mover a cada estado.',
+    'En Transiciones agregas reglas: «Requiere aprobación» (solo quien tiene el permiso Aprobar) y «Criterios cumplidos» (no se cierra sin marcar los criterios de aceptación).',
+  ], 'flujo'),
+  P('Campos personalizados', ['Agrega campos de texto, número, fecha, lista o casilla, para todos los tipos o solo algunos, y márcalos como obligatorios si hace falta.'], 'campos'),
+  P('Plantillas propias', ['Guarda un proyecto como plantilla (con o sin sus incidencias) y úsala para crear otros iguales.'], 'plantillas'),
+]
+
 const ADMIN = [
   P('Usuarios e invitaciones', [
     'En Configuración · Usuarios ves a las personas de tu organización, su rol, si usan segundo factor, si están bloqueadas y su último ingreso.',
@@ -94,6 +152,7 @@ const ADMIN = [
     'Por defecto los avisos salen del correo de la plataforma. Si quieres que salgan de tu propio correo, elige «Servidor SMTP propio» y prueba con «Enviar correo de prueba». La contraseña del correo se guarda cifrada y no se vuelve a mostrar.',
   ], 'correo'),
   P('Bitácora', ['En Configuración · Auditoría queda registrado quién hizo qué, cuándo y con qué valores antes y después. Nadie puede modificarla ni borrarla.'], 'bitacora'),
+  P('Tipos de incidencia', ['En Configuración · Tipos de incidencia cambias el nombre y el color de cada tipo o lo desactivas. Un tipo desactivado no se ofrece al crear, pero las incidencias que ya lo usan no cambian.'], 'tipos'),
 ]
 
 /** Un manual por rol: el capítulo común, lo propio del rol y lo que llega en los próximos sprints. */
@@ -118,28 +177,32 @@ export const ROLES = [
     file: 'Manual-Administrador',
     name: 'Administrador de la organización',
     intro: 'Configura su organización: usuarios, roles, apariencia, correo y seguridad de acceso. Por defecto debe usar segundo factor.',
-    sections: ADMIN,
-    coming: [['Tipos de incidencia y plantillas de proyecto', 'S2'], ['Seguridad y entrega (plazos, qué bloquea Producción)', 'S5']],
+    sections: [...ADMIN, ...LEAD.slice(0, 1)],
+    coming: [['Seguridad y entrega (plazos, qué bloquea Producción)', 'S5']],
   },
   {
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
-    intro: 'Dirige sus proyectos: equipo, sprints, versiones y entregas. En la organización suele tener el rol Usuario; en sus proyectos, el rol Líder de proyecto.',
-    sections: [],
-    coming: [['Crear proyectos desde plantillas y trabajar incidencias', 'S2'], ['Conectar GitHub y ver despliegues por ambiente', 'S3'], ['Entrega con el Estándar mínimo y semáforo', 'S5']],
+    intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
+    sections: [...LEAD, ...WORK],
+    coming: [['Conectar GitHub y ver despliegues por ambiente', 'S3'], ['Entrega con el Estándar mínimo y semáforo', 'S5'], ['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
   },
   {
     file: 'Manual-Desarrollador',
     name: 'Desarrollador',
     intro: 'Trabaja sus incidencias y corrige los hallazgos de seguridad que le asignan.',
-    sections: [],
-    coming: [['Mi trabajo, tablero e incidencias', 'S2'], ['Commits, PR y CI del proyecto', 'S3'], ['Atender hallazgos con plazo', 'S5']],
+    sections: WORK,
+    coming: [['Commits, PR y CI del proyecto', 'S3'], ['Atender hallazgos con plazo', 'S5'], ['Registrar horas con el temporizador', 'S6']],
   },
   {
     file: 'Manual-QA-y-Revision',
     name: 'QA y Área de revisión',
     intro: 'Prueba las versiones y verifica cada punto del Estándar mínimo antes de pasar a Producción. El Área de revisión ve todos los proyectos de la organización y la bitácora.',
-    sections: [P('Bitácora', ['El Área de revisión puede consultar la bitácora de la organización en Configuración · Auditoría.'], 'bitacora')],
+    sections: [
+      P('Verificar en el flujo', ['QA puede mover incidencias a «Hecho» y marcar los criterios de aceptación aunque no pueda editar su contenido. Si una transición requiere aprobación, queda registrado quién aprobó.'], 'listaQa'),
+      ...WORK,
+      P('Bitácora', ['El Área de revisión ve todos los proyectos (aunque sean privados) y puede consultar la bitácora de la organización en Configuración · Auditoría. Puede comentar, pero no editar.'], 'bitacora'),
+    ],
     coming: [['Lanzar escaneos y revisar resultados', 'S4'], ['Verificar la entrega punto por punto y semáforo de entregas', 'S5']],
   },
   {
@@ -153,7 +216,7 @@ export const ROLES = [
     file: 'Manual-Cliente',
     name: 'Cliente y Cliente auditado',
     intro: 'Sigue el avance de su proyecto y, si contrató auditoría, ve sus informes en el portal.',
-    sections: [],
-    coming: [['Ver el avance de su proyecto', 'S2'], ['Portal del cliente con informes y hallazgos abiertos', 'S11']],
+    sections: [P('Seguir el proyecto', ['Con el rol «Cliente / Observador» ves el proyecto y sus incidencias y puedes comentar, pero no crear ni cambiar incidencias.'], 'resumen')],
+    coming: [['Portal del cliente con informes y hallazgos abiertos', 'S11']],
   },
 ]

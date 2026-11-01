@@ -36,11 +36,32 @@ Modelo propio, diseñado desde cero. El esquema v7 del material de partida (`dat
 
 Ajustes por organización en `org_settings` (clave → valor): `appearance` (marca, ingreso, logo y favicon), `labels` (etiquetas), `modules` (módulos), `access` (seguridad de acceso), `mail` (correo; la contraseña va cifrada) y `general`.
 
+## Tablas agregadas en S2
+
+Todas llevan `org_id` con seguridad por filas.
+
+| Tabla | Para qué |
+|---|---|
+| `issue_types` | Tipos de incidencia de la organización (Historia, Tarea, Bug…), con color y activo. |
+| `project_templates` | Plantillas propias: configuración en JSON y, si se pidió, incidencias. |
+| `projects` | Proyecto: clave única por organización, metodología, ciclo de vida, visibilidad, estado, líder y el contador `issue_seq` para numerar incidencias sin repetir. |
+| `project_members` | Integrantes del proyecto con su rol de proyecto. |
+| `workflow_states` | Estados (columnas) del flujo: categoría, límite y roles que pueden mover. |
+| `workflow_transitions` | Reglas de transición: aprobación o criterios cumplidos. |
+| `labels`, `issue_labels` | Etiquetas de color del proyecto y su relación con las incidencias. |
+| `components` | Componentes del sistema. |
+| `custom_fields` | Campos personalizados; sus valores van en `issues.custom_values`. |
+| `sprints` | Sprints: planificado, activo (solo uno) o cerrado. |
+| `issues` | Incidencias: número por proyecto, tipo, estado, prioridad, responsable, sprint, subtareas (`parent_id`), criterios de aceptación (JSON), orden (`rank`) y aprobación. Van a la papelera (`deleted_at`). |
+| `issue_comments` | Comentarios. |
+| `activities` | Actividad del proyecto (lo que ve el equipo). La bitácora de seguridad sigue en `audit_logs`. |
+
+`invitations` ganó `project_id` y `project_role_id`: al aceptar, la persona entra también al proyecto.
+
 ## Tablas previstas por sprint
 
 | Sprint | Tablas (nombres tentativos) |
 |---|---|
-| S2 | `projects`, `project_members`, `project_templates`, `issue_types`, `workflows`, `workflow_states`, `issues`, `issue_comments`, `labels`, `custom_fields`, `sprints`, `activities` |
 | S3 | `repositories`, `commits`, `pull_requests`, `ci_runs`, `releases`, `environments`, `deploys`, `versions`, `lifecycle_phases`, `quality_gates` |
 | S4 | `sec_assets`, `scan_profiles`, `scan_runners`, `scan_jobs`, `scan_artifacts`, `ext_integrations` |
 | S5 | `findings`, `finding_events`, `finding_occurrences`, `delivery_standards`, `delivery_items`, `delivery_checks`, `notifications`, `backups` |

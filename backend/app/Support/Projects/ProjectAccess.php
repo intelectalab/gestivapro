@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Support\Projects;
+
+use App\Models\Project;
+use App\Models\ProjectMember;
+use App\Models\User;
+use App\Support\Auth\Access;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Qué puede hacer una persona dentro de un proyecto:
+ *  - el Administrador de la organización: todo;
+ *  - quien ve todos los proyectos (Área de revisión): ver, comentar y exportar;
+ *  - un integrante: los permisos de su rol de proyecto;
+ *  - cualquiera de la organización, si el proyecto es visible para la organización: solo ver.
+ * Un proyecto archivado es de solo lectura (salvo para quien lo administra, que puede reactivarlo).
+ */
+class ProjectAccess
+{
+    private const READ_ONLY = ['view', 'export', 'manage'];
+
+    /** @var array<string, list<string>> */
+    private array $cache = [];
+
+    public function __construct(private readonly Access $access) {}
+
+    /** @return list<string> */
+    public function permissions(User $user, Project $project): array
+    {
+        $cacheKey = $user->id.':'.$project->id.':'.$project->status;
+        if (isset($this->cache[$cacheKey])) {
+            return $this->cache[$cacheKey];
+        }
+
+        $orgPerms = $this->access->orgPermissions($user);
+        $member = $this->member($user, $project);
+
+        $perms = match (true) {
+            $this->access->isOrgAdmin($user) => array_keys(config('permissions.permissions.project')),
+            $member !== null => $member->role->permissionKeys(),
+            default => [],
+        };
+
+        if (in_array('projects_all', $orgPerms, true)) {
+            $perms = array_merge($perms, ['view', 'comment', 'export']);
+        }
+        if ($project->visibility === 'organizacion' && $this->access->membership($user) !== null) {
+            $perms[] = 'view';
+        }
+
+        $perms = array_values(array_unique($perms));
+        if (! in_array('view', $perms, true)) {
+            $perms = [];
+        }
+        if ($project->isArchived()) {
+            $perms = array_values(array_intersect($perms, self::READ_ONLY));
+        }
+
+        return $this->cache[$cacheKey] = $perms;
+    }
+
+    public function can(User $user, Project $project, string $permission): bool
+    {
+        return in_array($permission, $this->permissions($user, $project), true);
+    }
+
+    public function member(User $user, Project $project): ?ProjectMember
+    {
+        return ProjectMember::with('role.permissions')->where('project_id', $project->id)->where('user_id', $user->id)->first();
+    }
+
+    /** Clave del rol de proyecto de la persona (o null si no es integrante). */
+    public function roleKey(User $user, Project $project): ?string
+    {
+        return $this->member($user, $project)?->role?->key;
+    }
+
+    /** Proyectos que la persona puede ver en la organización actual. */
+    public function visibleQuery(User $user): Builder
+    {
+        $query = Project::query();
+        $orgPerms = $this->access->orgPermissions($user);
+
+        if ($this->access->isOrgAdmin($user) || in_array('projects_all', $orgPerms, true)) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $q) => $q
+            ->where('visibility', 'organizacion')
+            ->orWhereIn('id', ProjectMember::where('user_id', $user->id)->select('project_id')));
+    }
+}

@@ -46,6 +46,7 @@ return [
         'org' => [
             'admin' => ['Administrador', 'Toda la organización: usuarios, roles, apariencia y ajustes', '*'],
             'revision' => ['Área de revisión', 'Ve todos los proyectos para verificar entregas; no configura la organización', ['projects_all', 'audit_log_view']],
+            'lider_proyectos' => ['Líder de proyectos', 'Crea proyectos y queda como líder de los que crea', ['projects_create']],
             'usuario' => ['Usuario', 'Solo sus proyectos', []],
         ],
         'project' => [

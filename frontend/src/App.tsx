@@ -16,6 +16,17 @@ import { AccessPage, AppearancePage, GeneralPage, MailPage } from './pages/confi
 import { HomePage } from './pages/HomePage'
 import { PendingPage } from './pages/PendingPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
+import { BacklogPage } from './pages/projects/BacklogPage'
+import { BoardPage } from './pages/projects/BoardPage'
+import { IssuePage } from './pages/projects/IssuePage'
+import { ListPage, TablePage } from './pages/projects/ListPages'
+import { MyWorkPage, TypesPage } from './pages/projects/MyWorkPage'
+import { ProjectConfigRoute } from './pages/projects/ProjectConfigPages'
+import { ProjectRoute, ProjectShell } from './pages/projects/ProjectRoute'
+import { ProjectsPage, SummaryPage, TemplatesPage } from './pages/projects/ProjectsPages'
+import { ActivityPage, TeamPage } from './pages/projects/TeamPages'
+import { EmptyState } from './components/ui'
+import { findNav } from './layout/navigation'
 
 function Splash() {
   return (
@@ -61,6 +72,7 @@ function ConfigRoute() {
     correo: <MailPage />,
     acceso: <AccessPage />,
     auditoria: <AuditLogPage />,
+    tipos: <TypesPage />,
   }
   const meta = CONFIG_TABS.find((t) => t.slug === tab)
   if (meta?.perm && !can(meta.perm)) return <PendingPage />
@@ -81,6 +93,19 @@ function ConfigHome() {
   const { can } = useSession()
   const first = CONFIG_TABS.find((t) => t.perm && can(t.perm))
   return <Navigate to={`/configuracion/${first?.slug ?? 'general'}`} replace />
+}
+
+/** Opción del menú del proyecto que todavía no existe. */
+function ProjectPending() {
+  const { pathname } = useLocation()
+  const item = findNav(pathname)
+  return (
+    <ProjectShell title={item?.label ?? 'Proyecto'}>
+      <EmptyState title="Esta pantalla todavía no existe">
+        <p className="muted">{item ? `Llega en el sprint ${item.sprint}.` : 'Revisa la dirección.'} Puedes ver cómo será en el prototipo.</p>
+      </EmptyState>
+    </ProjectShell>
+  )
 }
 
 export default function App() {
@@ -104,6 +129,23 @@ export default function App() {
             <Route path="/plataforma" element={<Protected><Navigate to="/plataforma/organizaciones" replace /></Protected>} />
             <Route path="/plataforma/:tab" element={<Protected><PlatformRoute /></Protected>} />
             <Route path="/componentes" element={<Protected><ComponentsPage /></Protected>} />
+            <Route path="/mi-trabajo" element={<Protected><MyWorkPage /></Protected>} />
+            <Route path="/proyectos" element={<Protected><ProjectsPage /></Protected>} />
+            <Route path="/proyectos/plantillas" element={<Protected><TemplatesPage /></Protected>} />
+            <Route path="/proyectos/:key" element={<Protected><ProjectRoute /></Protected>}>
+              <Route index element={<Navigate to="resumen" replace />} />
+              <Route path="resumen" element={<SummaryPage />} />
+              <Route path="backlog" element={<BacklogPage />} />
+              <Route path="tablero" element={<BoardPage />} />
+              <Route path="lista" element={<ListPage />} />
+              <Route path="tabla" element={<TablePage />} />
+              <Route path="incidencias/:number" element={<IssuePage />} />
+              <Route path="equipo" element={<TeamPage />} />
+              <Route path="actividad" element={<ActivityPage />} />
+              <Route path="configuracion" element={<Navigate to="general" replace />} />
+              <Route path="configuracion/:tab" element={<ProjectConfigRoute />} />
+              <Route path="*" element={<ProjectPending />} />
+            </Route>
             <Route path="*" element={<Protected><PendingPage /></Protected>} />
           </Routes>
         </BrowserRouter>

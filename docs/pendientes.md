@@ -4,9 +4,10 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 
 ## Dónde estamos
 
-- **S1 · Acceso, organizaciones, usuarios y roles: terminado el 01/11/2026.** Ya se puede ingresar con segundo factor, invitar personas, dar roles en dos niveles, personalizar cada organización (marca, etiquetas, módulos, modo oscuro), configurar el correo y la seguridad de acceso, revisar la bitácora y administrar organizaciones desde la Plataforma. Detalle en [avances/2026-11-01-S1-acceso.md](avances/2026-11-01-S1-acceso.md).
-- **Siguiente: S2 · Proyectos e incidencias.** Antes de empezar se presentan sus decisiones.
-- Nada depende hoy de jefatura para seguir con S2–S13.
+- **S2 · Proyectos e incidencias: terminado el 01/11/2026.** Hay proyectos desde plantillas (Scrum, Kanban, Cascada y propias), backlog y sprints, tablero para arrastrar con reglas de flujo, lista, tabla editable, ficha de incidencia con criterios y comentarios, equipo con invitaciones, actividad, configuración del proyecto, tipos de incidencia y Mi trabajo. Detalle en [avances/2026-11-01-S2-proyectos.md](avances/2026-11-01-S2-proyectos.md).
+- S1 · Acceso, organizaciones, usuarios y roles: terminado el 01/11/2026 ([avance](avances/2026-11-01-S1-acceso.md)).
+- **Siguiente: S3 · Código y ciclo de vida.** Antes de empezar se presentan sus decisiones.
+- Nada depende hoy de jefatura para seguir con S3–S13.
 
 ## Sprints
 
@@ -14,8 +15,8 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 |---|---|---|---|
 | S0 | Cimientos | — | **Terminado** (31/10) |
 | S1 | Acceso, organizaciones, usuarios, roles, correo y segundo factor | Base | **Terminado** (01/11) |
-| S2 | Proyectos e incidencias (núcleo) | Base | Siguiente |
-| S3 | Código y ciclo de vida (GitHub, CI, despliegues) | Base | Pendiente |
+| S2 | Proyectos e incidencias (núcleo) | Base | **Terminado** (01/11) |
+| S3 | Código y ciclo de vida (GitHub, CI, despliegues) | Base | Siguiente |
 | S4 | Seguridad: activos y escaneos (paso 1: resultados desde el CI; paso 2: runner propio) | 4.2 | Pendiente · bloquea D-07 |
 | S5 | Hallazgos, Estándar mínimo, semáforo, avisos básicos, dashboard mínimo, copias y aviso de caída | 4.2 | Pendiente |
 | — | **Hito 1: GSC lo usa por dentro** | | |
@@ -86,6 +87,18 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 | S1-8 | Correo de la plataforma por defecto y SMTP propio opcional (contraseña cifrada). Sin `mail()` de PHP. | 31/10/2026 |
 | S1-9 | Personalización completa y modo oscuro desde S1. | 31/10/2026 |
 | S1-10 | Sin «ingresar como otro usuario». | 31/10/2026 |
+| S2-1 | Alcance de S2 sin Tiempo (S6), Seguir (S7b), Adjuntos (S7a), Automatización (S7b) ni Integraciones (S3). | 01/11/2026 |
+| S2-2 | Claves de 2 a 10 letras, fijas; números correlativos que no se reusan. | 01/11/2026 |
+| S2-3 | Plantillas Scrum, Kanban y Cascada + plantillas propias (con o sin incidencias). | 01/11/2026 |
+| S2-4 | Flujo por proyecto: quién puede mover, límite por columna, «requiere aprobación» y «criterios cumplidos». | 01/11/2026 |
+| S2-5 | Visibilidad Privado u Organización; «Equipo» llega en S7a. Nada visible fuera de la organización. | 01/11/2026 |
+| S2-6 | Rol de organización «Líder de proyectos», que crea proyectos. | 01/11/2026 |
+| S2-7 | Invitar al proyecto: miembro existente o invitación de S1 + rol de proyecto. | 01/11/2026 |
+| S2-8 | Texto con formato sencillo (tipo Markdown), sin HTML. | 01/11/2026 |
+| S2-9 | Prioridad Crítica/Alta/Media/Baja; puntos de 0 a 100. | 01/11/2026 |
+| S2-10 | Campos personalizados: texto, número, fecha, lista y casilla. | 01/11/2026 |
+| S2-11 | Tablero que se actualiza cada 30 s (sin tiempo real). | 01/11/2026 |
+| S2-12 | Nada se borra: papelera; archivar = solo lectura. | 01/11/2026 |
 
 ## Decisiones pendientes
 
@@ -107,5 +120,11 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 - **Avisos por correo de seguridad** (cuenta bloqueada, nuevo ingreso desde otro equipo): no se envían todavía. → S5 (avisos básicos).
 - **Proyectos en «Usuarios»:** el prototipo muestra en qué proyectos está cada persona; aparecerá cuando existan proyectos. → S2.
 - **Cifrado de claves:** la clave SMTP y la del segundo factor se cifran con la llave de la aplicación (`APP_KEY`); en producción hay que guardarla fuera del servidor y respaldarla. → S15.
+- **Ordenar dentro de una columna del tablero:** hoy el orden se cambia en el backlog; en el tablero solo se cambia de columna. → S6 o cuando se pida.
+- **Roles propios en el flujo:** en «quién puede mover» solo aparecen Líder, Desarrollador, Analista y QA; los roles de proyecto creados por la organización no. → S7b.
+- **Papelera para restaurar** proyectos e incidencias. → S7b.
+- **Menciones con @ y «Seguir» una incidencia.** → S7b (notificaciones).
+- **Tablero en tiempo real:** hoy se refresca cada 30 s; si dos mueven la misma tarjeta, gana la última. → Evaluar después del Hito 1.
+- **Listas muy grandes:** listas y tablero traen hasta 1 000 incidencias por proyecto; falta paginar. → S8.
 - **Búsqueda de la Plataforma:** busca por nombre o correo con hasta 200 resultados; falta paginar. → S9.
 - **`make` no existe en Windows:** el manual se genera con `npm run manual` en lugar de `make manual`.

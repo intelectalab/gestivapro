@@ -29,6 +29,14 @@ const PREPARE = {
   async userMenu(page) {
     await page.getByRole('button', { name: 'Mi cuenta' }).click()
   },
+  async newProject(page) {
+    await page.getByRole('button', { name: '+ Nuevo proyecto' }).click()
+    await page.getByRole('dialog').getByLabel('Nombre').fill('Portal de Reclamos')
+  },
+  async newIssue(page) {
+    await page.getByRole('button', { name: '+ Nueva incidencia' }).click()
+    await page.getByRole('dialog').getByLabel('Título').fill('Exportar reclamos a Excel')
+  },
   async inviteModal(page) {
     await page.getByRole('button', { name: '+ Invitar usuario' }).click()
     await page.getByRole('dialog').waitFor()
@@ -55,6 +63,7 @@ async function captureScreens() {
         const ctx = context ?? (await browser.newContext({ baseURL: BASE, viewport: { width: WIDTH, height: HEIGHT }, locale: 'es-PE' }))
         const page = context ? context.pages()[0] : await ctx.newPage()
         await page.goto(screen.path, { waitUntil: 'networkidle' })
+        if (screen.wait) await page.getByText(screen.wait).first().waitFor({ timeout: 15_000 }).catch(() => console.warn(`No apareció «${screen.wait}» en ${screen.path}`))
         if (screen.prepare) await PREPARE[screen.prepare](page)
         await page.waitForTimeout(300)
         const file = join(SHOTS, `${key}.png`)

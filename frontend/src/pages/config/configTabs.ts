@@ -4,7 +4,7 @@ export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?:
   { slug: 'organizacion', label: 'Organización y apariencia', perm: 'settings_manage' },
   { slug: 'usuarios', label: 'Usuarios', perm: 'users_manage' },
   { slug: 'roles', label: 'Roles y permisos', perm: 'users_manage' },
-  { slug: 'tipos', label: 'Tipos de incidencia', sprint: 'S2' },
+  { slug: 'tipos', label: 'Tipos de incidencia', perm: 'settings_manage' },
   { slug: 'correo', label: 'Correo (SMTP)', perm: 'settings_manage' },
   { slug: 'plantillas-correo', label: 'Plantillas de correo', sprint: 'S7b' },
   { slug: 'recordatorios', label: 'Recordatorios', sprint: 'S7b' },

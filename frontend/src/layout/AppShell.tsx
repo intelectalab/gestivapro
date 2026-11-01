@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { NewBadge } from '../components/ui'
+import { NewProjectButton } from '../pages/projects/NewProjectModal'
 import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
-import { visibleNav } from './navigation'
+import { visibleNav, type NavItem } from './navigation'
 
 const BRAND_ICON = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: 'var(--brand)' }}>
@@ -12,7 +13,7 @@ const BRAND_ICON = (
   </svg>
 )
 
-function Sidebar({ open }: { open: boolean }) {
+function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; context?: ReactNode }) {
   const appearance = useAppearance()
   const label = useLabel()
   const { me } = useSession()
@@ -23,7 +24,7 @@ function Sidebar({ open }: { open: boolean }) {
         {appearance.logo_url ? <img src={appearance.logo_url} alt="" /> : <i>{BRAND_ICON}</i>}
         <b>{appearance.display_name}</b>
       </Link>
-      {me && (
+      {context ?? (me && (
         <Link className="tf-ctx" to="/mi-cuenta">
           <span className="av">{initials(me.user.name)}</span>
           <span>
@@ -31,9 +32,10 @@ function Sidebar({ open }: { open: boolean }) {
             <small>{me.user.is_platform_admin ? 'Superadministrador' : (me.role?.name ?? 'Sin organización')}</small>
           </span>
         </Link>
-      )}
-      {visibleNav(me, appearance).map((item, i) => {
+      ))}
+      {visibleNav(me, appearance, items).map((item, i) => {
         if (item.kind === 'section') return <div key={i} className="tf-sec">{item.label}</div>
+        if (item.kind === 'back') return <NavLink key={i} className="nv" to={item.to} end>{item.label}</NavLink>
         if (item.kind === 'divider') return <div key={i} className="tf-div" />
         return (
           <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => `nv${isActive ? ' on' : ''}`}>
@@ -115,7 +117,7 @@ function SubNav({ children }: { children: ReactNode }) {
   )
 }
 
-export function AppShell({ crumb, title, actions, tabs, children }: { crumb: string; title: string; actions?: ReactNode; tabs?: ReactNode; children: ReactNode }) {
+export function AppShell({ crumb, title, actions, tabs, nav, navContext, children }: { crumb: string; title: string; actions?: ReactNode; tabs?: ReactNode; nav?: NavItem[]; navContext?: ReactNode; children: ReactNode }) {
   const { pathname } = useLocation()
   // El menú del celular queda abierto solo en la página donde se abrió: al navegar se cierra.
   const [openOn, setOpenOn] = useState<string | null>(null)
@@ -127,7 +129,7 @@ export function AppShell({ crumb, title, actions, tabs, children }: { crumb: str
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' }}>
-      <Sidebar open={menuOpen} />
+      <Sidebar open={menuOpen} items={nav} context={navContext} />
       <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header className="tf-top">
           <button type="button" className="btn tf-iconbtn tf-menu-toggle" aria-controls="tf-menu" aria-expanded={menuOpen} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenuOpen((v) => !v)}>
@@ -141,7 +143,7 @@ export function AppShell({ crumb, title, actions, tabs, children }: { crumb: str
             Buscar
             <input type="search" placeholder="Buscar o ejecutar un comando…" disabled title="La búsqueda llega en S7b" />
           </label>
-          {actions}
+          <span className="tf-actions">{actions ?? <NewProjectButton />}</span>
           <Link className="btn tf-iconbtn" to="/ayuda" aria-label="Ayuda de esta pantalla">
             ?
           </Link>

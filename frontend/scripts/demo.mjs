@@ -28,6 +28,9 @@ export const PEOPLE = {
   usuario: 'carla@gsc.test',
   revision: 'ricardo@gsc.test',
   adminAndina: 'admin@andina.test',
+  lider: 'carla@gsc.test',
+  dev: 'luis@gsc.test',
+  qa: 'rocio@gsc.test',
 }
 
 function base32(secret) {

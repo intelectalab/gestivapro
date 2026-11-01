@@ -27,7 +27,9 @@ class DemoData extends Command
     /** correo => [nombre, organización, rol, superadministrador] */
     public const PEOPLE = [
         'maximo@gsc.test' => ['Maximo Quispe', 'gsc', 'admin', true],
-        'carla@gsc.test' => ['Carla Mendoza', 'gsc', 'usuario', false],
+        'carla@gsc.test' => ['Carla Mendoza', 'gsc', 'lider_proyectos', false],
+        'luis@gsc.test' => ['Luis Paredes', 'gsc', 'usuario', false],
+        'rocio@gsc.test' => ['Rocío Quispe', 'gsc', 'usuario', false],
         'ricardo@gsc.test' => ['Ricardo Torres', 'gsc', 'revision', false],
         'admin@andina.test' => ['Lucía Ramos', 'comercial-andina', 'admin', false],
     ];
@@ -70,7 +72,9 @@ class DemoData extends Command
             }
         });
 
-        $this->info('Listo: '.count(self::PEOPLE).' personas de demostración en 2 organizaciones. Todas usan la contraseña y la clave 2FA de .env.');
+        $created = app(DemoProjects::class)->create(Organization::where('slug', 'gsc')->first());
+
+        $this->info('Listo: '.count(self::PEOPLE)." personas de demostración en 2 organizaciones y {$created} proyectos nuevos. Todas usan la contraseña y la clave 2FA de .env.");
         $this->line('Código 2FA actual (vale 30 s): '.Totp::code($secret, intdiv(time(), 30)));
 
         return self::SUCCESS;

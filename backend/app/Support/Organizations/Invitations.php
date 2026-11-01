@@ -5,6 +5,7 @@ namespace App\Support\Organizations;
 use App\Models\Invitation;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Models\ProjectMember;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
@@ -98,6 +99,9 @@ class Invitations
             }
 
             Membership::forceCreate(['org_id' => $invitation->org_id, 'user_id' => $user->id, 'role_id' => $invitation->role_id, 'status' => 'activa', 'invited_by' => $invitation->invited_by]);
+            if ($invitation->project_id && $invitation->project_role_id && ! ProjectMember::where('project_id', $invitation->project_id)->where('user_id', $user->id)->exists()) {
+                ProjectMember::forceCreate(['org_id' => $invitation->org_id, 'project_id' => $invitation->project_id, 'user_id' => $user->id, 'role_id' => $invitation->project_role_id, 'added_by' => $invitation->invited_by]);
+            }
             $invitation->forceFill(['accepted_at' => now()])->save();
             $this->audit->record('invitation.accept', "{$user->name} aceptó la invitación como {$invitation->role->name}", $invitation);
 

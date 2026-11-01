@@ -18,7 +18,7 @@ type Link = {
   show?: (me: Me, look: Appearance) => boolean
 }
 
-export type NavItem = Link | { kind: 'section'; label: string } | { kind: 'divider' }
+export type NavItem = Link | { kind: 'section'; label: string } | { kind: 'divider' } | { kind: 'back'; label: string; to: string }
 
 const canConfigure = (me: Me) => ['settings_manage', 'users_manage', 'roles_manage', 'audit_log_view'].some((p) => me.permissions.includes(p))
 
@@ -47,9 +47,49 @@ export const GLOBAL_NAV: NavItem[] = [
   { kind: 'link', label: 'Papelera', labelKey: 'menu.papelera', to: '/papelera', sprint: 'S7b' },
 ]
 
+/** Menú dentro de un proyecto, en el orden del prototipo. */
+export function projectNav(key: string): NavItem[] {
+  const p = (label: string, slug: string, sprint: string, isNew = false, module?: string): Link => ({ kind: 'link', label, labelKey: `proyecto.menu.${slug}`, to: `/proyectos/${key}/${slug}`, sprint, isNew, module })
+  return [
+    { kind: 'back', label: '← Todos los proyectos', to: '/proyectos' },
+    { kind: 'section', label: 'PROYECTO' },
+    p('Resumen', 'resumen', 'S2'),
+    p('Backlog y sprints', 'backlog', 'S2'),
+    p('Tablero', 'tablero', 'S2'),
+    p('Lista', 'lista', 'S2'),
+    p('Tabla', 'tabla', 'S2'),
+    p('Gantt', 'gantt', 'S6'),
+    p('Calendario', 'calendario', 'S6'),
+    p('Dependencias', 'dependencias', 'S6'),
+    p('Carga de trabajo', 'carga', 'S6'),
+    p('Informes', 'informes', 'S8'),
+    p('Versiones', 'versiones', 'S3'),
+    p('Ciclo de vida', 'ciclo', 'S3'),
+    p('Código (GitHub)', 'codigo', 'S3'),
+    p('Seguridad', 'seguridad', 'S4', true, 'security'),
+    p('Entrega', 'entrega', 'S5', true, 'delivery'),
+    p('Modelo de amenazas', 'amenazas', 'S13', true, 'security'),
+    p('Documentación', 'documentacion', 'S7a'),
+    p('Archivos', 'archivos', 'S7a'),
+    p('Riesgos', 'riesgos', 'S6'),
+    p('Formularios', 'formularios', 'S7a'),
+    p('Equipo', 'equipo', 'S2'),
+    p('Actividad', 'actividad', 'S2'),
+    p('Importar', 'importar', 'S7a'),
+    p('Configuración', 'configuracion', 'S2'),
+    { kind: 'divider' },
+    { kind: 'link', label: 'Dashboard', labelKey: 'menu.dashboard', to: '/', sprint: 'S5' },
+    { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', isNew: true, module: 'delivery' },
+    { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits' },
+    { kind: 'link', label: 'Configuración general', labelKey: 'menu.configuracion', to: '/configuracion', sprint: 'S1', show: canConfigure },
+    { kind: 'link', label: 'Plataforma', labelKey: 'menu.plataforma', to: '/plataforma', sprint: 'S1', show: (me) => me.user.is_platform_admin },
+    { kind: 'link', label: 'Ayuda', labelKey: 'menu.ayuda', to: '/ayuda', sprint: 'S5' },
+  ]
+}
+
 /** Opciones visibles para la persona, según los módulos de su organización y sus permisos. */
-export function visibleNav(me: Me | null, look: Appearance): NavItem[] {
-  return GLOBAL_NAV.filter((i) => {
+export function visibleNav(me: Me | null, look: Appearance, items: NavItem[] = GLOBAL_NAV): NavItem[] {
+  return items.filter((i) => {
     if (i.kind !== 'link') return true
     if (i.module && look.modules[i.module] === false) return false
     if (i.show) return me ? i.show(me, look) : false
@@ -58,5 +98,7 @@ export function visibleNav(me: Me | null, look: Appearance): NavItem[] {
 }
 
 export function findNav(path: string): Link | undefined {
-  return GLOBAL_NAV.find((i): i is Link => i.kind === 'link' && path.startsWith(i.to) && (i.to !== '/' || path === '/'))
+  const projectKey = /^\/proyectos\/([A-Z]{2,10})\//.exec(path)?.[1]
+  const items = projectKey ? projectNav(projectKey) : GLOBAL_NAV
+  return items.find((i): i is Link => i.kind === 'link' && path.startsWith(i.to) && (i.to !== '/' || path === '/'))
 }

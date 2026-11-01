@@ -7,6 +7,12 @@ use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\OrgSettingsController;
 use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PlatformController;
+use App\Http\Controllers\Api\Projects\IssueController;
+use App\Http\Controllers\Api\Projects\MyWorkController;
+use App\Http\Controllers\Api\Projects\ProjectConfigController;
+use App\Http\Controllers\Api\Projects\ProjectController;
+use App\Http\Controllers\Api\Projects\ProjectMemberController;
+use App\Http\Controllers\Api\Projects\SprintController;
 use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\SystemController;
 use Illuminate\Support\Facades\Route;
@@ -80,6 +86,55 @@ Route::middleware('auth:sanctum')->group(function () {
             });
 
             Route::get('/bitacora', [AuditLogController::class, 'index'])->middleware('org:audit_log_view')->name('api.org.audit');
+        });
+
+        // Proyectos e incidencias (S2). Cada controlador revisa los permisos del proyecto.
+        Route::middleware('org')->group(function () {
+            Route::get('/mi-trabajo', [MyWorkController::class, 'index'])->name('api.my_work');
+            Route::get('/org/tipos', [MyWorkController::class, 'types'])->name('api.org.types');
+            Route::patch('/org/tipos/{type}', [MyWorkController::class, 'updateType'])->middleware('org:settings_manage')->name('api.org.types.update');
+
+            Route::get('/proyectos', [ProjectController::class, 'index'])->name('api.projects');
+            Route::post('/proyectos', [ProjectController::class, 'store'])->name('api.projects.store');
+            Route::get('/plantillas', [ProjectController::class, 'templates'])->name('api.templates');
+            Route::delete('/plantillas/{template}', [ProjectController::class, 'destroyTemplate'])->name('api.templates.destroy');
+
+            Route::prefix('proyectos/{project}')->group(function () {
+                Route::get('/', [ProjectController::class, 'show'])->name('api.projects.show');
+                Route::put('/', [ProjectController::class, 'update'])->name('api.projects.update');
+                Route::delete('/', [ProjectController::class, 'destroy'])->name('api.projects.destroy');
+                Route::post('/plantilla', [ProjectController::class, 'storeTemplate'])->name('api.projects.template');
+                Route::get('/personas', [ProjectController::class, 'people'])->name('api.projects.people');
+
+                Route::put('/flujo', [ProjectConfigController::class, 'saveWorkflow'])->name('api.projects.workflow');
+                Route::post('/etiquetas', [ProjectConfigController::class, 'storeLabel'])->name('api.projects.labels.store');
+                Route::delete('/etiquetas/{label}', [ProjectConfigController::class, 'destroyLabel'])->whereNumber('label')->name('api.projects.labels.destroy');
+                Route::post('/componentes', [ProjectConfigController::class, 'storeComponent'])->name('api.projects.components.store');
+                Route::delete('/componentes/{component}', [ProjectConfigController::class, 'destroyComponent'])->whereNumber('component')->name('api.projects.components.destroy');
+                Route::post('/campos', [ProjectConfigController::class, 'storeField'])->name('api.projects.fields.store');
+                Route::put('/campos/{field}', [ProjectConfigController::class, 'updateField'])->whereNumber('field')->name('api.projects.fields.update');
+                Route::delete('/campos/{field}', [ProjectConfigController::class, 'destroyField'])->whereNumber('field')->name('api.projects.fields.destroy');
+
+                Route::get('/equipo', [ProjectMemberController::class, 'index'])->name('api.projects.members');
+                Route::post('/equipo', [ProjectMemberController::class, 'store'])->middleware('throttle:20,1')->name('api.projects.members.store');
+                Route::patch('/equipo/{member}', [ProjectMemberController::class, 'update'])->whereNumber('member')->name('api.projects.members.update');
+                Route::delete('/equipo/{member}', [ProjectMemberController::class, 'destroy'])->whereNumber('member')->name('api.projects.members.destroy');
+
+                Route::post('/sprints', [SprintController::class, 'store'])->name('api.projects.sprints.store');
+                Route::patch('/sprints/{sprint}', [SprintController::class, 'update'])->whereNumber('sprint')->name('api.projects.sprints.update');
+                Route::delete('/sprints/{sprint}', [SprintController::class, 'destroy'])->whereNumber('sprint')->name('api.projects.sprints.destroy');
+
+                Route::get('/actividad', [IssueController::class, 'activity'])->name('api.projects.activity');
+                Route::get('/incidencias', [IssueController::class, 'index'])->name('api.issues');
+                Route::post('/incidencias', [IssueController::class, 'store'])->name('api.issues.store');
+                Route::get('/incidencias/{number}', [IssueController::class, 'show'])->whereNumber('number')->name('api.issues.show');
+                Route::patch('/incidencias/{number}', [IssueController::class, 'update'])->whereNumber('number')->name('api.issues.update');
+                Route::delete('/incidencias/{number}', [IssueController::class, 'destroy'])->whereNumber('number')->name('api.issues.destroy');
+                Route::post('/incidencias/{number}/clonar', [IssueController::class, 'clone'])->whereNumber('number')->name('api.issues.clone');
+                Route::post('/incidencias/{number}/comentarios', [IssueController::class, 'comment'])->whereNumber('number')->middleware('throttle:30,1')->name('api.issues.comment');
+                Route::patch('/incidencias/{number}/comentarios/{comment}', [IssueController::class, 'updateComment'])->whereNumber(['number', 'comment'])->name('api.issues.comment.update');
+                Route::delete('/incidencias/{number}/comentarios/{comment}', [IssueController::class, 'destroyComment'])->whereNumber(['number', 'comment'])->name('api.issues.comment.destroy');
+            });
         });
 
         // Plataforma (superadministrador)

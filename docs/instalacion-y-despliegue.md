@@ -44,7 +44,7 @@
    ```bash
    php backend/artisan tfa:demo
    ```
-   Crea 4 personas en 2 organizaciones (GSC y Comercial Andina SAC), todas con esa contraseña y esa clave de segundo factor. Para ingresar, agrega la clave de `DEMO_TOTP_SECRET` a tu app autenticadora. El comando se niega a correr fuera del entorno local.
+   Crea 6 personas en 2 organizaciones (GSC y Comercial Andina SAC) y los 6 proyectos del prototipo (Portal de Pagos PCL con sus incidencias), todas con esa contraseña y esa clave de segundo factor. Para ingresar, agrega la clave de `DEMO_TOTP_SECRET` a tu app autenticadora. El comando se niega a correr fuera del entorno local.
 
 5. **Frontend:**
    ```bash
@@ -70,6 +70,8 @@ npm --prefix frontend run dev
 ```
 
 Abre http://localhost:5173. El frontend pasa `/api` al backend, así que no hace falta configurar CORS.
+
+`backend/.env` trae `PHP_CLI_SERVER_WORKERS=4` para que el servidor local atienda varios pedidos a la vez (el tablero se refresca solo). En producción no se usa `php artisan serve`.
 
 ### Pruebas
 
