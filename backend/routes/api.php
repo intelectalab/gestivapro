@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CiUploadController;
 use App\Http\Controllers\Api\GitHubWebhookController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\OrgSettingsController;
@@ -17,9 +18,12 @@ use App\Http\Controllers\Api\Projects\MyWorkController;
 use App\Http\Controllers\Api\Projects\ProjectConfigController;
 use App\Http\Controllers\Api\Projects\ProjectController;
 use App\Http\Controllers\Api\Projects\ProjectMemberController;
+use App\Http\Controllers\Api\Projects\SecurityController;
 use App\Http\Controllers\Api\Projects\SprintController;
 use App\Http\Controllers\Api\Projects\VersionController;
 use App\Http\Controllers\Api\RolesController;
+use App\Http\Controllers\Api\RunnerApiController;
+use App\Http\Controllers\Api\RunnersController;
 use App\Http\Controllers\Api\SystemController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +47,20 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/invitaciones/{token}', [InvitationController::class, 'accept'])->name('api.invitations.accept');
     // Aviso entrante de GitHub: sin sesión, pero firmado con el secreto del repositorio (S3).
     Route::post('/github/webhook/{token}', GitHubWebhookController::class)->name('api.github.webhook');
+});
+
+/*
+| S4 · Sin sesión, con token propio: el CI envía resultados y los runners piden trabajos.
+*/
+Route::post('/v1/escaneos', CiUploadController::class)->middleware('throttle:30,1')->name('api.ci.scans');
+Route::get('/v1/reglas', [CiUploadController::class, 'rules'])->middleware('throttle:30,1')->name('api.ci.rules');
+Route::prefix('runner')->middleware('throttle:240,1')->group(function () {
+    Route::get('/configuracion', [RunnerApiController::class, 'config'])->name('api.runner.config');
+    Route::get('/reglas', [RunnerApiController::class, 'rules'])->name('api.runner.rules');
+    Route::post('/trabajo', [RunnerApiController::class, 'claim'])->name('api.runner.claim');
+    Route::get('/trabajos/{job}/archivo', [RunnerApiController::class, 'download'])->whereNumber('job')->name('api.runner.download');
+    Route::post('/trabajos/{job}/registro', [RunnerApiController::class, 'log'])->whereNumber('job')->name('api.runner.log');
+    Route::post('/trabajos/{job}/resultados', [RunnerApiController::class, 'finish'])->whereNumber('job')->name('api.runner.finish');
 });
 
 /*
@@ -94,6 +112,13 @@ Route::middleware('auth:sanctum')->group(function () {
             });
 
             Route::get('/bitacora', [AuditLogController::class, 'index'])->middleware('org:audit_log_view')->name('api.org.audit');
+
+            // S4 · Integraciones externas y runners propios de la organización
+            Route::middleware('org:settings_manage')->group(function () {
+                Route::get('/integraciones', [RunnersController::class, 'orgIndex'])->name('api.org.integrations');
+                Route::post('/runners', [RunnersController::class, 'orgStore'])->middleware('throttle:10,1')->name('api.org.runners.store');
+                Route::delete('/runners/{runner}', [RunnersController::class, 'orgRevoke'])->whereNumber('runner')->name('api.org.runners.revoke');
+            });
         });
 
         // Proyectos e incidencias (S2). Cada controlador revisa los permisos del proyecto.
@@ -174,6 +199,26 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::delete('/integraciones/webhooks/{webhook}', [IntegrationController::class, 'destroy'])->whereNumber('webhook')->name('api.webhooks.destroy');
                 Route::post('/integraciones/webhooks/{webhook}/probar', [IntegrationController::class, 'test'])->whereNumber('webhook')->middleware('throttle:10,1')->name('api.webhooks.test');
 
+                // S4 · Seguridad
+                Route::prefix('seguridad')->group(function () {
+                    Route::get('/', [SecurityController::class, 'summary'])->name('api.security');
+                    Route::get('/activos', [SecurityController::class, 'assets'])->name('api.security.assets');
+                    Route::post('/activos', [SecurityController::class, 'storeAsset'])->name('api.security.assets.store');
+                    Route::patch('/activos/{asset}', [SecurityController::class, 'updateAsset'])->whereNumber('asset')->name('api.security.assets.update');
+                    Route::post('/activos/{asset}/carta', [SecurityController::class, 'uploadAuthorization'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.letter');
+                    Route::get('/activos/{asset}/carta', [SecurityController::class, 'downloadAuthorization'])->whereNumber('asset')->name('api.security.assets.letter.download');
+                    Route::post('/activos/{asset}/archivo', [SecurityController::class, 'uploadZip'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.zip');
+                    Route::put('/activos/{asset}/perfil', [SecurityController::class, 'updateProfile'])->whereNumber('asset')->name('api.security.assets.profile');
+                    Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');
+                    Route::post('/escaneos', [SecurityController::class, 'scanNow'])->middleware('throttle:20,1')->name('api.security.jobs.store');
+                    Route::post('/escaneos/subir', [SecurityController::class, 'upload'])->middleware('throttle:20,1')->name('api.security.jobs.upload');
+                    Route::post('/escaneos/{job}/cancelar', [SecurityController::class, 'cancel'])->whereNumber('job')->name('api.security.jobs.cancel');
+                    Route::post('/escaneos/{job}/reintentar', [SecurityController::class, 'retry'])->whereNumber('job')->name('api.security.jobs.retry');
+                    Route::get('/ci', [SecurityController::class, 'ci'])->name('api.security.ci');
+                    Route::post('/ci/tokens', [SecurityController::class, 'createToken'])->middleware('throttle:10,1')->name('api.security.ci.tokens.store');
+                    Route::delete('/ci/tokens/{token}', [SecurityController::class, 'revokeToken'])->whereNumber('token')->name('api.security.ci.tokens.revoke');
+                });
+
                 Route::get('/actividad', [IssueController::class, 'activity'])->name('api.projects.activity');
                 Route::get('/incidencias', [IssueController::class, 'index'])->name('api.issues');
                 Route::post('/incidencias', [IssueController::class, 'store'])->name('api.issues.store');
@@ -194,6 +239,12 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::patch('/organizaciones/{organization}', [PlatformController::class, 'updateOrganization'])->name('api.platform.orgs.update');
             Route::get('/usuarios', [PlatformController::class, 'users'])->name('api.platform.users');
             Route::patch('/usuarios/{user}', [PlatformController::class, 'updateUser'])->name('api.platform.users.update');
+            Route::get('/runners', [RunnersController::class, 'platformIndex'])->name('api.platform.runners');
+            Route::post('/runners', [RunnersController::class, 'platformStore'])->middleware('throttle:10,1')->name('api.platform.runners.store');
+            Route::delete('/runners/{runner}', [RunnersController::class, 'platformRevoke'])->whereNumber('runner')->name('api.platform.runners.revoke');
+            Route::put('/integraciones', [RunnersController::class, 'updateIntel'])->name('api.platform.intel');
+            Route::post('/integraciones/{source}/archivo', [RunnersController::class, 'uploadIntel'])->whereIn('source', ['epss', 'kev'])->middleware('throttle:10,1')->name('api.platform.intel.upload');
+            Route::post('/integraciones/sincronizar', [RunnersController::class, 'syncIntel'])->middleware('throttle:3,1')->name('api.platform.intel.sync');
         });
     });
 });

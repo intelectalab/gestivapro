@@ -1,0 +1,560 @@
+import { useState, type ReactNode } from 'react'
+import { Link, NavLink, useParams, useSearchParams } from 'react-router'
+import { Modal, Notice, Toast } from '../../components/feedback'
+import { SelectField, TextField } from '../../components/forms'
+import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } from '../../components/ui'
+import { api, readError } from '../../lib/api'
+import { useProject, when } from '../../lib/projects'
+import { useApi } from '../../lib/useApi'
+import { useSubmit } from '../../lib/useSubmit'
+import { githubActions, gitlabCi } from './ciTemplates'
+import { ProjectShell } from './ProjectRoute'
+
+/** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
+
+const TABS = [
+  { slug: '', label: 'Resumen', title: 'Seguridad' },
+  { slug: 'activos', label: 'Activos', title: 'Activos' },
+  { slug: 'escaneos', label: 'Perfiles y escaneos', title: 'Perfiles y escaneos' },
+  { slug: 'hallazgos', label: 'Hallazgos', title: 'Hallazgos', sprint: 'S5' },
+  { slug: 'componentes', label: 'Componentes', title: 'Componentes', sprint: 'S10' },
+  { slug: 'ci', label: 'Conectar CI', title: 'Conectar CI' },
+  { slug: 'riesgo-ia', label: 'Riesgo IA', title: 'Riesgo IA', sprint: 'S12' },
+  { slug: 'cobertura', label: 'Cobertura ampliada', title: 'Cobertura ampliada', sprint: 'S13' },
+]
+
+type Kind = 'repo' | 'url' | 'image' | 'zip'
+const KIND: Record<Kind, string> = { repo: 'Repositorio', url: 'Dirección web (DAST)', image: 'Imagen de contenedor', zip: 'Archivo ZIP' }
+const KIND_SHORT: Record<Kind, string> = { repo: 'Repositorio', url: 'URL', image: 'Imagen', zip: 'ZIP' }
+const REF: Record<Kind, [string, string]> = {
+  repo: ['URL del repositorio', 'https://github.com/pcl/portal-pagos'],
+  url: ['Dirección web', 'https://qa.pagos-pcl.pe'],
+  image: ['Imagen y etiqueta', 'pcl/api-pagos:2.4.0'],
+  zip: ['Nombre del archivo ZIP', 'entrega-v2.4.zip'],
+}
+const LEVEL: Record<string, [string, ChipTone]> = { critica: ['Crítica', 'crit'], alta: ['Alta', 'alta'], media: ['Media', 'media'], baja: ['Baja', 'baja'] }
+const ENV: Record<string, string> = { desarrollo: 'Desarrollo', qa: 'QA', preproduccion: 'Preproducción', produccion: 'Producción' }
+const ENGINES: Record<string, string> = {
+  opengrep: 'Opengrep · código: inyección, XSS, criptografía débil (reglas propias de TaskFlow)',
+  gitleaks: 'Gitleaks · claves y contraseñas escritas en el código (se guardan ocultas)',
+  trivy: 'Trivy · librerías con vulnerabilidades conocidas y configuración de Docker',
+  syft: 'Syft · inventario de componentes (SBOM) y licencias',
+  zap: 'ZAP · solo para activos de tipo dirección web con carta vigente',
+}
+const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'] }
+const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Corriendo', 'baja'], procesando: ['Procesando', 'baja'], terminado: ['Terminado', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Cancelado', 'gris'] }
+const SOURCE: Record<string, string> = { ci: 'CI', subido: 'Subido', manual: 'Manual', diario: 'Diario', semanal: 'Semanal' }
+
+type Asset = {
+  id: number
+  kind: Kind
+  name: string
+  ref: string
+  branch: string | null
+  criticality: string
+  environment: string | null
+  active: boolean
+  authorization: null | { has: boolean; expires_on: string | null; valid: boolean }
+  file: null | { has: boolean; bytes: number | null; sha256: string | null }
+  open: number
+}
+type JobSummary = { id: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
+type Can = { scan: boolean; manage: boolean }
+
+const result = (s: JobSummary['summary']) => (s ? `${s.nuevos} nuevos · ${s.repetidos} repetidos · ${s.cerrados} cerrados` : '—')
+const dur = (secs: number | null) => (secs == null ? '' : secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`)
+const dateEs = (iso: string | null) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('es-PE') : '—')
+
+export function SecurityRoute() {
+  const { tab = '' } = useParams()
+  const { can } = useProject()
+  const meta = TABS.find((t) => t.slug === tab) ?? TABS[0]
+  if (!can('sec_view')) {
+    return <SecurityShell slug={meta.slug}><EmptyState title="Tu rol no ve la seguridad del proyecto" /></SecurityShell>
+  }
+  if (meta.sprint) {
+    return <SecurityShell slug={meta.slug}><EmptyState title="Esta sección todavía no existe"><p className="muted">Llega en el sprint {meta.sprint}.</p></EmptyState></SecurityShell>
+  }
+  switch (meta.slug) {
+    case 'activos': return <AssetsTab />
+    case 'escaneos': return <ScansTab />
+    case 'ci': return <CiTab />
+    default: return <SummaryTab />
+  }
+}
+
+function SecurityShell({ slug, intro, actions, children }: { slug: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const { project } = useProject()
+  const meta = TABS.find((t) => t.slug === slug) ?? TABS[0]
+  return (
+    <ProjectShell
+      title={meta.title}
+      actions={actions}
+      tabs={
+        <nav className="tabs" aria-label="Pestañas de Seguridad">
+          {TABS.map((t) => (
+            <NavLink key={t.slug} end to={`/proyectos/${project.key}/seguridad${t.slug ? `/${t.slug}` : ''}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
+              {t.label}
+            </NavLink>
+          ))}
+        </nav>
+      }
+    >
+      {intro && <div className="muted" style={{ margin: '0 0 4px', fontSize: 14 }}>{intro}</div>}
+      {children}
+    </ProjectShell>
+  )
+}
+
+function StatCard({ value, label, sub, color }: { value: ReactNode; label: string; sub?: ReactNode; color: string }) {
+  return (
+    <div className="card kpi" style={{ borderLeftColor: color }}>
+      <b>{value}</b>
+      <span>{label}</span>
+      {sub && <small className="muted" style={{ fontSize: 12 }}>{sub}</small>}
+    </div>
+  )
+}
+
+// ---------- Resumen ----------
+
+type Summary = { open: Record<'critica' | 'alta' | 'media' | 'baja', number>; kev: number; last_scan_at: string | null; verified_month: number; reopened: number; assets: (Asset & { last: JobSummary | null })[]; can: Can }
+
+function SummaryTab() {
+  const { project } = useProject()
+  const { data, reload } = useApi<Summary>(`/proyectos/${project.key}/seguridad`)
+  const [toast, setToast] = useState<string | null>(null)
+  const total = data ? Object.values(data.open).reduce((a, b) => a + b, 0) : 0
+
+  const scanAll = async () => {
+    if (!data) return
+    let ok = 0
+    const problems: string[] = []
+    for (const a of data.assets) {
+      try {
+        await api.post(`/proyectos/${project.key}/seguridad/escaneos`, { asset_id: a.id })
+        ok++
+      } catch (e) {
+        problems.push(`${a.name}: ${readError(e).message}`)
+      }
+    }
+    setToast(`${ok} escaneos en cola.${problems.length ? ' ' + problems.join(' ') : ''}`)
+    await reload()
+  }
+
+  const cols: Column<Summary['assets'][number]>[] = [
+    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{a.kind === 'url' ? (a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
+    { key: 't', title: 'Tipo', render: (a) => KIND[a.kind] },
+    { key: 'c', title: 'Criticidad', render: (a) => <Chip tone={LEVEL[a.criticality][1]}>{LEVEL[a.criticality][0]}</Chip> },
+    { key: 'u', title: 'Último escaneo', render: (a) => (a.last ? <>{when(a.last.finished_at)}<div className="muted" style={{ fontSize: 12 }}>{a.last.summary?.motores?.join(', ')}</div></> : <span className="muted">Nunca</span>) },
+    { key: 'r', title: 'Resultado', render: (a) => (a.last ? result(a.last.summary) : '—') },
+    { key: 'o', title: 'Abiertos', render: (a) => <b>{a.open}</b> },
+  ]
+
+  return (
+    <SecurityShell
+      slug=""
+      intro={data && <>Estado de seguridad de los {data.assets.length} activos del proyecto. Último escaneo completo: {data.last_scan_at ? when(data.last_scan_at) : 'todavía no'}.</>}
+      actions={
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Link className="btn" to={`/proyectos/${project.key}/seguridad/escaneos`}>Ver escaneos</Link>
+          {data?.can.scan && data.assets.length > 0 && <Button variant="accent" onClick={() => void scanAll()}>Escanear todo</Button>}
+        </div>
+      }
+    >
+      <div className="grid-kpi">
+        <StatCard color="#E5484D" value={data?.open.critica ?? '—'} label="Críticos abiertos" sub={data ? `${data.kev} en catálogo KEV` : undefined} />
+        <StatCard color="#F59E0B" value={data?.open.alta ?? '—'} label="Altos abiertos" sub="Asignar llega en S5" />
+        <StatCard color="#9AA4B2" value="—" label="SLA vencidos" sub="Plazos en S5" />
+        <StatCard color="#9AA4B2" value="—" label="Vencen en 7 días" sub="Plazos en S5" />
+        <StatCard color="#22A55A" value={data?.verified_month ?? '—'} label="Cerrados este mes" sub={data ? `${data.reopened} reabiertos` : undefined} />
+      </div>
+      <Card title="Hallazgos abiertos por prioridad">
+        {(['critica', 'alta', 'media', 'baja'] as const).map((p) => (
+          <div key={p} style={{ display: 'grid', gridTemplateColumns: '80px 1fr 40px', gap: 10, alignItems: 'center', fontSize: 14 }}>
+            <span>{LEVEL[p][0]}</span>
+            <div className="bar" role="progressbar" aria-label={`Prioridad ${LEVEL[p][0]}`} aria-valuenow={data?.open[p] ?? 0} aria-valuemin={0} aria-valuemax={total || 1}>
+              <i style={{ width: `${total && data?.open[p] ? Math.max(2, (100 * data.open[p]) / total) : 0}%`, background: `var(--chip-${p === 'critica' ? 'crit' : p})` }} />
+            </div>
+            <b style={{ textAlign: 'right' }}>{data?.open[p] ?? 0}</b>
+          </div>
+        ))}
+        <span className="muted" style={{ fontSize: 12.5 }}>La prioridad combina la severidad, la probabilidad de explotación (EPSS), el catálogo KEV y la criticidad del activo.</span>
+      </Card>
+      <Card title="Entrega de la versión" isNew>
+        <span className="muted" style={{ fontSize: 13.5 }}>El semáforo de entrega con el Estándar mínimo llega en S5.</span>
+      </Card>
+      <Card title="Último escaneo por activo">
+        <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos.' : 'Cargando…'} />
+        <Link to={`/proyectos/${project.key}/seguridad/activos`} style={{ fontSize: 13.5 }}>Administrar activos</Link>
+      </Card>
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </SecurityShell>
+  )
+}
+
+// ---------- Activos ----------
+
+type AssetsData = { assets: (Asset & { last_scan_at: string | null; profile: Profile | null })[]; repository: { full_name: string; has_token: boolean } | null; can: Can }
+
+function AssetsTab() {
+  const { project } = useProject()
+  const { data, reload } = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
+  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'zip'; asset: Asset }>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const done = (m: string) => { setModal(null); setToast(m); void reload() }
+
+  const auth = (a: Asset) => {
+    if (a.kind !== 'url' || !a.authorization) return <span className="muted">No aplica</span>
+    if (a.authorization.valid) return <Chip tone="ok">Vigente · {dateEs(a.authorization.expires_on)}</Chip>
+    return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>ZAP deshabilitado</div></>
+  }
+
+  const cols: Column<AssetsData['assets'][number]>[] = [
+    { key: 'a', title: 'Activo', render: (a) => <><b style={a.active ? undefined : { textDecoration: 'line-through' }}>{a.name}</b><div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{a.ref}{a.branch ? ` · rama ${a.branch}` : ''}{!a.active && ' · retirado'}</div></> },
+    { key: 't', title: 'Tipo', render: (a) => KIND_SHORT[a.kind] },
+    { key: 'c', title: 'Criticidad', render: (a) => LEVEL[a.criticality][0] },
+    { key: 'e', title: 'Entorno', render: (a) => (a.environment ? ENV[a.environment] : '—') },
+    { key: 'z', title: 'Autorización DAST', render: auth },
+    { key: 'o', title: 'Abiertos', render: (a) => a.open },
+    { key: 'u', title: 'Último escaneo', render: (a) => (a.last_scan_at ? when(a.last_scan_at) : '—') },
+    {
+      key: 'x',
+      title: '',
+      render: (a) =>
+        a.active && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Link className="btn s" to={`/proyectos/${project.key}/seguridad/escaneos?activo=${a.id}`}>Perfil</Link>
+            {data?.can.manage && a.kind === 'url' && <Button small onClick={() => setModal({ type: 'letter', asset: a })}>{a.authorization?.has ? 'Renovar carta' : 'Subir carta'}</Button>}
+            {data?.can.manage && a.kind === 'zip' && <Button small onClick={() => setModal({ type: 'zip', asset: a })}>{a.file?.has ? 'Cambiar ZIP' : 'Subir ZIP'}</Button>}
+            {data?.can.manage && <Button small onClick={async () => { if (!window.confirm(`¿Retirar el activo ${a.name}? Deja de escanearse; sus hallazgos se conservan.`)) return; try { setToast((await api.patch<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${a.id}`, { active: false })).data.message); await reload() } catch (e) { setToast(readError(e).message) } }}>Retirar</Button>}
+          </div>
+        ),
+    },
+  ]
+
+  return (
+    <SecurityShell
+      slug="activos"
+      intro="Lo que se evalúa: repositorios, imágenes, direcciones web y archivos ZIP. Una dirección web solo se escanea con la carta de autorización del dueño vigente."
+      actions={data?.can.manage ? <Button variant="accent" onClick={() => setModal({ type: 'new' })}>+ Nuevo activo</Button> : <></>}
+    >
+      <Card title="Activos">
+        <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos. Empieza por el repositorio del proyecto.' : 'Cargando…'} />
+      </Card>
+      {modal?.type === 'new' && <NewAssetModal repo={data?.repository ?? null} onClose={() => setModal(null)} onDone={done} />}
+      {modal && modal.type !== 'new' && <FileModal kind={modal.type} asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </SecurityShell>
+  )
+}
+
+function NewAssetModal({ repo, onClose, onDone }: { repo: AssetsData['repository']; onClose: () => void; onDone: (m: string) => void }) {
+  const { project } = useProject()
+  const [v, setV] = useState({ kind: 'repo' as Kind, name: '', ref: repo ? `https://github.com/${repo.full_name}` : '', branch: '', criticality: 'alta', environment: '' })
+  const form = useSubmit()
+  return (
+    <Modal
+      title="Nuevo activo"
+      open
+      onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" disabled={form.busy || !v.ref} onClick={() => form.run(async () => onDone((await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/activos`, { ...v, name: v.name || null, branch: v.branch || null, environment: v.environment || null })).data.message))}>Guardar</Button></>}
+    >
+      <SelectField label="Tipo" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as Kind, ref: '' })}>
+        {(Object.keys(KIND) as Kind[]).map((k) => <option key={k} value={k}>{KIND[k]}</option>)}
+      </SelectField>
+      <TextField label={REF[v.kind][0]} placeholder={REF[v.kind][1]} value={v.ref} onChange={(e) => setV({ ...v, ref: e.target.value })} error={form.field('ref')} />
+      <TextField label="Nombre (opcional)" placeholder="Si lo dejas vacío, se usa la referencia" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} error={form.field('name')} />
+      {v.kind === 'repo' && <TextField label="Rama (opcional)" placeholder="main" value={v.branch} onChange={(e) => setV({ ...v, branch: e.target.value })} error={form.field('branch')} />}
+      <SelectField label="Criticidad" value={v.criticality} onChange={(e) => setV({ ...v, criticality: e.target.value })}>
+        <option value="critica">Crítica</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option>
+      </SelectField>
+      <SelectField label="Entorno" value={v.environment} onChange={(e) => setV({ ...v, environment: e.target.value })}>
+        <option value="">—</option>{Object.entries(ENV).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </SelectField>
+      {v.kind === 'url' && <Notice tone="info">Sin una carta firmada por el dueño del sistema y vigente, este activo no podrá usar ZAP. La carta y quién la subió quedan en la bitácora. La subes después de guardar.</Notice>}
+      {v.kind === 'zip' && <Notice tone="info">Después de guardar, sube el archivo ZIP (hasta 50 MB).</Notice>}
+      <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
+    </Modal>
+  )
+}
+
+function FileModal({ kind, asset, onClose, onDone }: { kind: 'letter' | 'zip'; asset: Asset; onClose: () => void; onDone: (m: string) => void }) {
+  const { project } = useProject()
+  const [file, setFile] = useState<File | null>(null)
+  const [expires, setExpires] = useState('')
+  const form = useSubmit()
+  const send = () =>
+    form.run(async () => {
+      const body = new FormData()
+      if (file) body.append('file', file)
+      if (kind === 'letter') body.append('expires_on', expires)
+      const { data } = await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/${kind === 'letter' ? 'carta' : 'archivo'}`, body)
+      onDone(data.message)
+    })
+  return (
+    <Modal title={kind === 'letter' ? `Carta de autorización · ${asset.name}` : `Archivo ZIP · ${asset.name}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" disabled={form.busy || !file || (kind === 'letter' && !expires)} onClick={() => void send()}>Subir</Button></>}>
+      <label className="fl">
+        {kind === 'letter' ? 'Carta de autorización (PDF, hasta 10 MB)' : 'Archivo ZIP (hasta 50 MB)'}
+        <input className="in" type="file" accept={kind === 'letter' ? 'application/pdf,.pdf' : '.zip,application/zip'} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        {form.field('file') && <span className="field-error">{form.field('file')}</span>}
+      </label>
+      {kind === 'letter' && <TextField label="Vigente hasta" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} error={form.field('expires_on')} />}
+      <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
+    </Modal>
+  )
+}
+
+// ---------- Perfiles y escaneos ----------
+
+type Job = JobSummary & { asset: { id: number; name: string; kind: Kind } | null; runner: string | null; requested_by: string | null; log: string | null }
+type Profile = { engines: string[]; schedule: string; run_hour: number; run_weekday: number; timeout_min: number; zap_mode: string }
+
+function ScansTab() {
+  const { project } = useProject()
+  const assets = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
+  const jobs = useApi<{ jobs: Job[]; can: Can }>(`/proyectos/${project.key}/seguridad/escaneos`)
+  const [params, setParams] = useSearchParams()
+  const [upload, setUpload] = useState(false)
+  const [openLog, setOpenLog] = useState<number | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const active = (assets.data?.assets ?? []).filter((a) => a.active)
+  const selected = active.find((a) => String(a.id) === params.get('activo')) ?? active[0]
+  const can = jobs.data?.can
+
+  const act = async (fn: () => Promise<{ data: { message: string } }>) => {
+    try {
+      setToast((await fn()).data.message)
+    } catch (e) {
+      setToast(readError(e).message)
+    }
+    await jobs.reload()
+  }
+
+  const cols: Column<Job>[] = [
+    { key: 's', title: 'Estado', render: (j) => <Chip tone={STATUS[j.status]?.[1] ?? 'gris'}>{STATUS[j.status]?.[0] ?? j.status}</Chip> },
+    { key: 'o', title: 'Origen', render: (j) => <>{SOURCE[j.source] ?? j.source} · {when(j.finished_at ?? j.queued_at)}{j.commit && <div className="muted" style={{ fontSize: 12 }}><code>{j.commit}</code>{j.branch ? ` · ${j.branch}` : ''}</div>}</> },
+    { key: 'a', title: 'Activo', render: (j) => j.asset?.name ?? '—' },
+    {
+      key: 'r',
+      title: 'Resultado',
+      render: (j) => (
+        <>
+          {j.status === 'terminado' ? result(j.summary) : j.status === 'en_cola' ? 'Esperando un runner libre' : j.error ?? '—'}
+          <div className="muted" style={{ fontSize: 12 }}>{[j.engines.join(', '), j.zap_mode ? `ZAP ${j.zap_mode}` : '', dur(j.duration_seconds), j.runner].filter(Boolean).join(' · ')}</div>
+        </>
+      ),
+    },
+    {
+      key: 'x',
+      title: '',
+      render: (j) => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {can?.scan && j.status === 'en_cola' && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/cancelar`))}>Cancelar</Button>}
+          {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
+          {j.log && <Button small aria-expanded={openLog === j.id} onClick={() => setOpenLog(openLog === j.id ? null : j.id)}>Bitácora</Button>}
+        </div>
+      ),
+    },
+  ]
+  const logJob = jobs.data?.jobs.find((j) => j.id === openLog)
+
+  return (
+    <SecurityShell slug="escaneos">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(460px, 100%), 1fr))', gap: 20, alignItems: 'start' }}>
+      {selected ? (
+        <ProfileCard
+          key={selected.id}
+          asset={selected}
+          assets={active}
+          can={can ?? { scan: false, manage: false }}
+          onPick={(id) => setParams({ activo: String(id) })}
+          onSaved={(m) => { setToast(m); void assets.reload() }}
+          onQueued={(m) => { setToast(m); void jobs.reload() }}
+        />
+      ) : (
+        <Card title="Perfil de escaneo"><span className="muted">{assets.data ? <>Primero registra un activo en <Link to={`/proyectos/${project.key}/seguridad/activos`}>Activos</Link>.</> : 'Cargando…'}</span></Card>
+      )}
+      <Card title="Historial de escaneos">
+        {can?.scan && active.length > 0 && <div><Button small onClick={() => setUpload(true)}>Subir archivo de resultados</Button></div>}
+        <Table columns={cols} rows={jobs.data?.jobs ?? []} rowKey={(j) => j.id} empty={jobs.data ? 'Todavía no hay escaneos.' : 'Cargando…'} />
+        {logJob?.log && (
+          <pre aria-label={`Bitácora del escaneo ${logJob.id}`} style={{ margin: 0, padding: 14, background: '#0F1B2D', color: '#E6EDF7', borderRadius: 10, fontSize: 12.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 280, overflowY: 'auto' }}>{logJob.log}</pre>
+        )}
+      </Card>
+      </div>
+      {upload && <UploadModal assets={active} onClose={() => setUpload(false)} onDone={(m) => { setUpload(false); setToast(m); setTimeout(() => void jobs.reload(), 1500) }} />}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </SecurityShell>
+  )
+}
+
+function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued }: { asset: Asset & { profile: Profile | null }; assets: Asset[]; can: Can; onPick: (id: number) => void; onSaved: (m: string) => void; onQueued: (m: string) => void }) {
+  const { project } = useProject()
+  const p = asset.profile
+  const [v, setV] = useState<Profile>({ engines: p?.engines ?? ENGINES_FOR[asset.kind], schedule: p?.schedule ?? 'manual', run_hour: p?.run_hour ?? 2, run_weekday: p?.run_weekday ?? 1, timeout_min: p?.timeout_min ?? 30, zap_mode: p?.zap_mode ?? 'pasivo' })
+  const form = useSubmit()
+  const queue = useSubmit()
+  const allowed = ENGINES_FOR[asset.kind]
+
+  return (
+    <Card title="Perfil de escaneo">
+      <SelectField label="Activo" value={asset.id} onChange={(e) => onPick(Number(e.target.value))}>
+        {assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </SelectField>
+      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <legend className="fl" style={{ marginBottom: 4 }}>Motores</legend>
+        {Object.entries(ENGINES).map(([k, label]) => (
+          <label key={k} className="check" style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', alignItems: 'flex-start', ...(allowed.includes(k) ? {} : { opacity: 0.5 }) }}>
+            <input type="checkbox" style={{ marginTop: 3 }} disabled={!can.manage || !allowed.includes(k)} checked={v.engines.includes(k)} onChange={(e) => setV({ ...v, engines: e.target.checked ? [...v.engines, k] : v.engines.filter((x) => x !== k) })} />
+            <span><b>{label.split(' · ')[0]}</b> · {label.split(' · ').slice(1).join(' · ')}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="grid-form">
+        <SelectField label="Frecuencia" value={v.schedule} disabled={!can.manage} onChange={(e) => setV({ ...v, schedule: e.target.value })}>
+          <option value="manual">Manual</option><option value="diario">Diario</option><option value="semanal">Semanal</option>
+        </SelectField>
+        {v.schedule !== 'manual' && (
+          <SelectField label="Hora" value={v.run_hour} disabled={!can.manage} onChange={(e) => setV({ ...v, run_hour: Number(e.target.value) })}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+          </SelectField>
+        )}
+        {v.schedule === 'semanal' && (
+          <SelectField label="Día" value={v.run_weekday} disabled={!can.manage} onChange={(e) => setV({ ...v, run_weekday: Number(e.target.value) })}>
+            {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
+          </SelectField>
+        )}
+        <SelectField label="Tiempo máximo" value={v.timeout_min} disabled={!can.manage} onChange={(e) => setV({ ...v, timeout_min: Number(e.target.value) })}>
+          <option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>60 minutos</option>
+        </SelectField>
+        {asset.kind === 'url' && (
+          <SelectField label="Modo de ZAP" value={v.zap_mode} disabled={!can.manage} onChange={(e) => setV({ ...v, zap_mode: e.target.value })}>
+            <option value="pasivo">Pasivo (rápido, solo observa)</option><option value="activo">Activo (completo, envía ataques de prueba)</option>
+          </SelectField>
+        )}
+      </div>
+      <span className="muted" style={{ fontSize: 12.5 }}>«En cada push» se hace desde el CI del equipo (pestaña Conectar CI). Con el aviso de GitHub (D-01) también podrá hacerlo el runner.</span>
+      <Notice tone="ok">{form.ok ?? queue.ok}</Notice>
+      <Notice>{form.error?.message ?? queue.error?.message ?? null}</Notice>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {can.manage && <Button variant="primary" disabled={form.busy || v.engines.length === 0} onClick={() => void form.run(async () => { const { data } = await api.put<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/perfil`, v); onSaved(data.message) })}>Guardar perfil</Button>}
+        {can.scan && <Button disabled={queue.busy} onClick={() => void queue.run(async () => { const { data } = await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/escaneos`, { asset_id: asset.id }); onQueued(data.message) })}>Escanear ahora</Button>}
+      </div>
+    </Card>
+  )
+}
+
+function UploadModal({ assets, onClose, onDone }: { assets: Asset[]; onClose: () => void; onDone: (m: string) => void }) {
+  const { project } = useProject()
+  const [assetId, setAssetId] = useState(String(assets[0]?.id ?? ''))
+  const [files, setFiles] = useState<File[]>([])
+  const form = useSubmit()
+  return (
+    <Modal
+      title="Subir archivo de resultados"
+      open
+      onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" disabled={form.busy || files.length === 0} onClick={() => form.run(async () => { const body = new FormData(); body.append('asset_id', assetId); files.forEach((f) => body.append('files[]', f)); onDone((await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/escaneos/subir`, body)).data.message) })}>Subir</Button></>}
+    >
+      <SelectField label="Activo" value={assetId} onChange={(e) => setAssetId(e.target.value)}>
+        {assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </SelectField>
+      <label className="fl">
+        Archivos (hasta 10, de 20 MB cada uno)
+        <input className="in" type="file" multiple accept=".sarif,.json" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+      </label>
+      <span className="muted" style={{ fontSize: 12.5 }}>Se aceptan SARIF 2.1 (Opengrep, Semgrep, Gitleaks, Trivy), JSON de Trivy, JSON de ZAP y SBOM CycloneDX o SPDX. Los secretos que traigan se borran antes de guardar.</span>
+      <Notice>{form.error ? form.error.message : null}</Notice>
+    </Modal>
+  )
+}
+
+// ---------- Conectar CI ----------
+
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="card card-sec" aria-label={`Paso ${n}`}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+        <span className="av" style={{ flex: 'none' }}>{n}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, flex: 1 }}>
+          <h2 style={{ fontSize: 16 }}>{title}</h2>
+          {children}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+type CiData = { url: string; project: string; tokens: { id: number; name: string; prefix: string; expires_at: string; last_used_at: string | null; revoked: boolean; usable: boolean; created_by: string | null }[]; last: (JobSummary & { files: number }) | null; can: Can }
+
+function CiTab() {
+  const { project } = useProject()
+  const { data, reload } = useApi<CiData>(`/proyectos/${project.key}/seguridad/ci`)
+  const [ci, setCi] = useState<'gh' | 'gl'>('gh')
+  const [name, setName] = useState('GitHub Actions')
+  const [token, setToken] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const form = useSubmit()
+  const template = ci === 'gh' ? githubActions(project.key) : gitlabCi(project.key)
+
+  return (
+    <SecurityShell slug="ci" intro="Con esto, cada cambio en el repositorio se escanea en el CI del equipo y los resultados llegan solos a este proyecto. El código no sale del CI: solo se envían los resultados.">
+      <Step n={1} title="Crea un token del proyecto">
+        <span className="muted" style={{ fontSize: 13.5 }}>Solo sirve para enviar resultados a este proyecto, vence en 1 año y se puede revocar. Se muestra una sola vez.</span>
+        {data?.can.manage ? (
+          <>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ flex: '1 1 220px' }}><TextField label="Nombre del token" value={name} onChange={(e) => setName(e.target.value)} error={form.field('name')} /></div>
+              <Button variant="primary" disabled={form.busy || !name.trim()} onClick={() => void form.run(async () => { const { data: r } = await api.post<{ data: { token: string }; message: string }>(`/proyectos/${project.key}/seguridad/ci/tokens`, { name }); setToken(r.data.token); await reload(); return r.message })}>Crear token</Button>
+            </div>
+            {token && <Notice tone="info">Token (cópialo ahora, no se vuelve a mostrar): <code style={{ overflowWrap: 'anywhere' }}>{token}</code></Notice>}
+            <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
+            {data.tokens.length > 0 && (
+              <Table
+                columns={[
+                  { key: 'n', title: 'Token', render: (t) => <><b>{t.name}</b><div className="muted" style={{ fontSize: 12 }}><code>{t.prefix}…</code>{t.created_by ? ` · ${t.created_by}` : ''}</div></> },
+                  { key: 'e', title: 'Estado', render: (t) => (t.revoked ? <Chip tone="gris">Revocado</Chip> : t.usable ? <Chip tone="ok">Vigente hasta {new Date(t.expires_at).toLocaleDateString('es-PE')}</Chip> : <Chip tone="crit">Vencido</Chip>) },
+                  { key: 'u', title: 'Último uso', render: (t) => (t.last_used_at ? when(t.last_used_at) : 'Nunca') },
+                  { key: 'x', title: '', render: (t) => t.usable && <Button small onClick={async () => { if (!window.confirm(`¿Revocar el token «${t.name}»? El CI que lo use dejará de enviar resultados.`)) return; try { setToast((await api.delete<{ message: string }>(`/proyectos/${project.key}/seguridad/ci/tokens/${t.id}`)).data.message); await reload() } catch (e) { setToast(readError(e).message) } }}>Revocar</Button> },
+                ] satisfies Column<CiData['tokens'][number]>[]}
+                rows={data.tokens}
+                rowKey={(t) => t.id}
+              />
+            )}
+          </>
+        ) : (
+          <span className="muted" style={{ fontSize: 13.5 }}>Pídele el token a quien administra la seguridad del proyecto.</span>
+        )}
+      </Step>
+      <Step n={2} title="Guárdalo como secreto del repositorio">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, max-content) 1fr', gap: '6px 12px', fontSize: 13.5 }}>
+          <code>TASKFLOW_URL</code><code style={{ overflowWrap: 'anywhere' }}>{data?.url ?? '…'}</code>
+          <code>TASKFLOW_TOKEN</code><span>el token del paso 1</span>
+        </div>
+        <span className="muted" style={{ fontSize: 12.5 }}>La plantilla ya indica el proyecto ({project.key}).</span>
+      </Step>
+      <Step n={3} title="Copia la plantilla en tu repositorio">
+        <div className="tabs" role="tablist" style={{ gap: 16 }}>
+          <button type="button" role="tab" aria-selected={ci === 'gh'} className={`tb${ci === 'gh' ? ' on' : ''}`} onClick={() => setCi('gh')}>GitHub Actions</button>
+          <button type="button" role="tab" aria-selected={ci === 'gl'} className={`tb${ci === 'gl' ? ' on' : ''}`} onClick={() => setCi('gl')}>GitLab CI</button>
+        </div>
+        <span style={{ fontSize: 13.5 }}>Archivo: <code>{ci === 'gh' ? '.github/workflows/taskflow-audit.yml' : '.gitlab-ci.yml (agrega este trabajo)'}</code></span>
+        <pre style={{ margin: 0, padding: 12, background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 12, overflowX: 'auto', maxHeight: 360 }}>{template}</pre>
+        <span className="muted" style={{ fontSize: 12.5 }}>Cada motor va fijado por versión y huella SHA-256, y la acción de checkout por su commit (después del ataque a Trivy de 2026 no se usan etiquetas sueltas).</span>
+        <div><Button small onClick={() => void navigator.clipboard.writeText(template).then(() => setToast('Plantilla copiada.'))}>Copiar plantilla completa</Button></div>
+      </Step>
+      <Step n={4} title="Comprueba el primer envío">
+        {data?.last ? (
+          <span style={{ fontSize: 13.5 }}>
+            <Chip tone={STATUS[data.last.status]?.[1] ?? 'gris'}>{STATUS[data.last.status]?.[0] ?? data.last.status}</Chip> Último envío desde el CI: {when(data.last.queued_at)} · {data.last.files} archivo(s) · {data.last.status === 'terminado' ? result(data.last.summary) : data.last.error ?? 'procesando'}
+          </span>
+        ) : (
+          <span className="muted" style={{ fontSize: 13.5 }}>Todavía no llegó ningún envío del CI.</span>
+        )}
+        <div><Button small onClick={() => void reload()}>Volver a revisar</Button></div>
+      </Step>
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </SecurityShell>
+  )
+}

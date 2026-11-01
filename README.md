@@ -7,5 +7,6 @@ Gestor de proyectos de software con control de calidad y seguridad: ninguna vers
 | `backend/` | API en Laravel 13 sobre PostgreSQL |
 | `frontend/` | Aplicación web en React, TypeScript y Vite |
 | `docker/`, `docker-compose.yml` | Base de datos y correo de pruebas para desarrollo |
+| `runner/` | Runner de escaneo (Docker): Opengrep, Gitleaks, Trivy y Syft; y otro con ZAP |
 
 Este repositorio lleva solo código. La documentación (instalación, avances, pendientes, manual por rol) y el prototipo de referencia se entregan aparte.

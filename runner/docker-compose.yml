@@ -1,0 +1,35 @@
+# Runners de TaskFlow Audit. Cada uno necesita su token (Plataforma › Runners o Configuración ›
+# Integraciones externas) en runner/.env, que nunca va al repositorio:
+#   TFA_URL=https://tf.empresa.pe
+#   TFA_RUNNER_TOKEN=tfr_…          (runner de código)
+#   TFA_DAST_TOKEN=tfr_…            (runner DAST)
+# Para más runners de código: docker compose up -d --scale runner-codigo=3
+# Los runners no tienen acceso a la base de datos: solo hablan con la API.
+services:
+  runner-codigo:
+    build: { context: ., dockerfile: Dockerfile }
+    image: taskflow-runner-codigo:1.0.0
+    restart: unless-stopped
+    environment:
+      TFA_URL: ${TFA_URL}
+      TFA_RUNNER_TOKEN: ${TFA_RUNNER_TOKEN}
+    volumes:
+      - trivy-cache:/home/runner/.cache/trivy
+    read_only: true
+    tmpfs: [/tmp:size=2g]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  runner-dast:
+    build: { context: ., dockerfile: Dockerfile.dast }
+    image: taskflow-runner-dast:1.0.0
+    restart: unless-stopped
+    profiles: [dast]
+    environment:
+      TFA_URL: ${TFA_URL}
+      TFA_RUNNER_TOKEN: ${TFA_DAST_TOKEN}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+volumes:
+  trivy-cache:

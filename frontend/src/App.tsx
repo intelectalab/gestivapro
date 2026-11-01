@@ -16,6 +16,8 @@ import { AccessPage, AppearancePage, GeneralPage, MailPage } from './pages/confi
 import { HomePage } from './pages/HomePage'
 import { PendingPage } from './pages/PendingPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
+import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
+import { SecurityRoute } from './pages/projects/SecurityPages'
 import { BacklogPage } from './pages/projects/BacklogPage'
 import { BoardPage } from './pages/projects/BoardPage'
 import { CodeRoute } from './pages/projects/CodePages'
@@ -76,6 +78,7 @@ function ConfigRoute() {
     acceso: <AccessPage />,
     auditoria: <AuditLogPage />,
     tipos: <TypesPage />,
+    integraciones: <IntegrationsConfigPage />,
   }
   const meta = CONFIG_TABS.find((t) => t.slug === tab)
   if (meta?.perm && !can(meta.perm)) return <PendingPage />
@@ -88,6 +91,7 @@ function PlatformRoute() {
   if (!me?.user.is_platform_admin) return <PendingPage />
   if (tab === 'organizaciones') return <OrganizationsPage />
   if (tab === 'usuarios') return <PlatformUsersPage />
+  if (tab === 'runners') return <RunnersPage />
   return <PendingPlatformTab slug={tab} />
 }
 
@@ -147,6 +151,8 @@ export default function App() {
               <Route path="equipo" element={<TeamPage />} />
               <Route path="actividad" element={<ActivityPage />} />
               <Route path="versiones" element={<VersionsPage />} />
+              <Route path="seguridad" element={<SecurityRoute />} />
+              <Route path="seguridad/:tab" element={<SecurityRoute />} />
               <Route path="codigo" element={<CodeRoute />} />
               <Route path="codigo/:tab" element={<CodeRoute />} />
               <Route path="ciclo" element={<CycleRoute />} />

@@ -13,13 +13,13 @@ const TABS: { slug: string; label: string; sprint?: string; isNew?: boolean }[] 
   { slug: 'actividad', label: 'Actividad', sprint: 'S9' },
   { slug: 'incidentes', label: 'Incidentes', sprint: 'S9' },
   { slug: 'auditoria', label: 'Auditoría global', sprint: 'S9' },
-  { slug: 'runners', label: 'Runners', sprint: 'S4', isNew: true },
+  { slug: 'runners', label: 'Runners', isNew: true },
   { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', isNew: true },
 ]
 
 const KIND: Record<string, string> = { interna: 'Interna', saas: 'SaaS', dedicada: 'Dedicada' }
 
-function PlatformLayout({ title, intro, actions, children }: { title: string; intro: string; actions?: ReactNode; children: ReactNode }) {
+export function PlatformLayout({ title, intro, actions, children }: { title: string; intro: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <AppShell
       crumb="Proyectos › Plataforma"

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Activity;
 use App\Models\CiRun;
+use App\Models\CiToken;
 use App\Models\Environment;
 use App\Models\Issue;
 use App\Models\IssueCodeLink;
@@ -17,17 +18,24 @@ use App\Models\RepoPullRequest;
 use App\Models\RepoRelease;
 use App\Models\Repository;
 use App\Models\Role;
+use App\Models\ScanJob;
+use App\Models\ScanProfile;
+use App\Models\SecAsset;
 use App\Models\Sprint;
 use App\Models\User;
 use App\Models\Version;
+use App\Models\VulnIntel;
 use App\Models\Webhook;
 use App\Models\WorkflowState;
 use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Projects\IssueService;
 use App\Support\Projects\ProjectFactory;
+use App\Support\Security\ScanIngest;
+use App\Support\Security\Scanning;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -94,6 +102,7 @@ class DemoProjects
                 if ($key === 'PCL') {
                     $this->fillPcl($project, $carla, $people);
                     $this->fillPclDelivery($project, $carla, $people);
+                    $this->fillPclSecurity($project, $carla, $people);
                 } else {
                     foreach (['Configurar el ambiente de pruebas', 'Revisar requisitos con el cliente', 'Primera versión del módulo principal'] as $i => $title) {
                         $this->issues->create($project, ['type_id' => IssueType::where('key', $i === 2 ? 'historia' : 'tarea')->value('id'), 'title' => $title, 'priority' => 'media', 'points' => [2, 3, 8][$i]], $carla, false);
@@ -214,6 +223,69 @@ class DemoProjects
         $this->activity($project, $carla, 'deploy.status', 'Marcó el despliegue de 2.3.1 en Producción como revertido', $this->at(6, '21:00'));
 
         Webhook::create(['project_id' => $project->id, 'name' => 'Slack del equipo', 'url' => 'https://hooks.slack.com/services/T000/B000/demo', 'format' => 'slack', 'secret_encrypted' => Str::random(40), 'events' => ['deployment.created', 'lifecycle.phase', 'release.published'], 'active' => false, 'created_by' => $carla->id]);
+    }
+
+    /**
+     * PCL · Seguridad, como el prototipo: repositorio, sitio de QA con carta vigente, sitio de Producción
+     * con la carta vencida e imagen de contenedor; escaneos con resultados de ejemplo (sin motores reales).
+     */
+    private function fillPclSecurity(Project $project, User $carla, $people): void
+    {
+        $ingest = app(ScanIngest::class);
+        $assets = [];
+        foreach ([
+            ['repo', 'pcl/portal-pagos', 'https://github.com/pcl/portal-pagos', 'alta', null, 'main'],
+            ['url', 'https://qa.pagos-pcl.pe', 'https://qa.pagos-pcl.pe', 'alta', 'qa', null],
+            ['url', 'https://pagos-pcl.pe', 'https://pagos-pcl.pe', 'critica', 'produccion', null],
+            ['image', 'pcl/api-pagos:2.4.0', 'pcl/api-pagos:2.4.0', 'media', 'qa', null],
+        ] as [$kind, $name, $ref, $crit, $env, $branch]) {
+            $asset = SecAsset::create(['project_id' => $project->id, 'kind' => $kind, 'name' => $name, 'ref' => $ref, 'branch' => $branch, 'criticality' => $crit, 'environment' => $env, 'created_by' => $carla->id]);
+            ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($kind), 'schedule' => $kind === 'repo' ? 'diario' : 'manual', 'run_hour' => 2, 'timeout_min' => $kind === 'url' ? 60 : 30, 'zap_mode' => $kind === 'url' ? 'activo' : 'pasivo']);
+            $assets[] = $asset;
+        }
+        [$repo, $qa, $prod, $image] = $assets;
+
+        // Cartas de autorización de demostración: QA vigente hasta fin de año, Producción vencida.
+        foreach ([[$qa, now()->endOfYear()], [$prod, today()->subMonth()->endOfMonth()]] as [$asset, $until]) {
+            $pdf = "%PDF-1.4\n% Carta de autorización de demostración para {$asset->ref}\n%%EOF\n";
+            $sha = hash('sha256', $pdf);
+            $path = "sec/{$project->org_id}/cartas/{$asset->id}-{$sha}.pdf";
+            Storage::disk('local')->put($path, $pdf);
+            $asset->forceFill(['auth_path' => $path, 'auth_sha256' => $sha, 'auth_expires_on' => $until->toDateString(), 'auth_uploaded_by' => $carla->id, 'auth_uploaded_at' => now()->subMonths(2)])->save();
+        }
+
+        // EPSS y KEV de ejemplo para los CVE de la demostración (en producción se descargan cada día).
+        VulnIntel::upsert([
+            ['cve' => 'CVE-2021-23337', 'epss' => 0.3412, 'percentile' => 0.97, 'epss_date' => today()->toDateString(), 'kev' => false, 'kev_date' => null, 'updated_at' => now()],
+            ['cve' => 'CVE-2024-4577', 'epss' => 0.944, 'percentile' => 0.999, 'epss_date' => today()->toDateString(), 'kev' => true, 'kev_date' => '2024-06-12', 'updated_at' => now()],
+        ], ['cve'], ['epss', 'percentile', 'epss_date', 'kev', 'kev_date', 'updated_at']);
+
+        $demo = fn (string $file) => ['name' => $file, 'content' => (string) file_get_contents(resource_path("security/demo/{$file}"))];
+        $scan = function (SecAsset $asset, string $source, array $files, Carbon $at, int $seconds, ?string $commit = null) use ($ingest, $carla): void {
+            $job = ScanJob::create(['project_id' => $asset->project_id, 'asset_id' => $asset->id, 'source' => $source, 'status' => 'procesando', 'requested_by' => $source === 'subido' ? $carla->id : null, 'commit_sha' => $commit, 'branch' => $asset->branch, 'queued_at' => $at, 'started_at' => $at]);
+            $ingest->store($job, $files);
+            $ingest->process($job->fresh());
+            $job->refresh()->forceFill(['finished_at' => $at->copy()->addSeconds($seconds)])->save();
+        };
+        $scan($image, 'subido', [$demo('trivy.json')], $this->at(8, '11:00'), 95);
+        $scan($qa, 'ci', [$demo('zap.json')], $this->at(1, '22:10'), 41 * 60);
+        $scan($repo, 'ci', [$demo('opengrep.sarif'), $demo('gitleaks.sarif'), $demo('trivy.json'), $demo('sbom.cdx.json')], $this->at(0, '09:36'), 372, $this->commitSha('a1f9c2e'));
+
+        // Un diario que se pasó de tiempo y uno manual esperando runner.
+        $failed = ScanJob::create(['project_id' => $project->id, 'asset_id' => $repo->id, 'source' => 'diario', 'status' => 'fallo', 'engines' => Scanning::defaultEngines('repo'), 'error' => 'Tiempo máximo excedido.', 'queued_at' => $this->at(8, '02:00'), 'started_at' => $this->at(8, '02:00'), 'finished_at' => $this->at(8, '02:35')]);
+        $failed->appendLog('Trabajo tomado por runner-codigo-1');
+        $failed->appendLog('trivy: tiempo máximo excedido');
+        $failed->save();
+        app(Scanning::class)->queue($repo, 'manual', $carla);
+
+        // Token de CI de demostración (su valor no se guarda: solo se ve que existe).
+        $plain = 'tfc_'.Str::random(40);
+        CiToken::create(['project_id' => $project->id, 'name' => 'GitHub Actions', 'prefix' => substr($plain, 0, 8), 'token_hash' => hash('sha256', $plain), 'expires_at' => now()->addYear(), 'last_used_at' => $this->at(0, '09:36'), 'created_by' => $carla->id]);
+    }
+
+    private function commitSha(string $short): string
+    {
+        return $short.substr(sha1($short), 0, 33);
     }
 
     private function at(int $daysAgo, string $time): Carbon

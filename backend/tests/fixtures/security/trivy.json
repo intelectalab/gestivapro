@@ -1,0 +1,69 @@
+{
+ "SchemaVersion": 2,
+ "ArtifactName": ".",
+ "ArtifactType": "filesystem",
+ "Results": [
+  {
+   "Target": "composer.lock",
+   "Class": "lang-pkgs",
+   "Type": "composer",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2024-4577",
+     "PkgName": "php",
+     "InstalledVersion": "8.1.0",
+     "FixedVersion": "8.1.29",
+     "Severity": "CRITICAL",
+     "Title": "PHP-CGI argument injection",
+     "CweIDs": [
+      "CWE-78"
+     ],
+     "CVSS": {
+      "nvd": {
+       "V3Score": 9.8
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23337",
+     "PkgName": "lodash",
+     "InstalledVersion": "4.17.20",
+     "FixedVersion": "4.17.21",
+     "Severity": "MEDIUM",
+     "Title": "Command injection in template",
+     "CweIDs": [
+      "CWE-94"
+     ],
+     "CVSS": {
+      "nvd": {
+       "V3Score": 7.2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "Target": ".env.production",
+   "Class": "secret",
+   "Secrets": [
+    {
+     "RuleID": "stripe-secret-token",
+     "Category": "Stripe",
+     "Severity": "CRITICAL",
+     "Title": "Stripe Secret Key",
+     "StartLine": 3,
+     "EndLine": 3,
+     "Match": "STRIPE_KEY=sk_test_TFAEJEMPLOFALSO",
+     "Code": {
+      "Lines": [
+       {
+        "Number": 3,
+        "Content": "STRIPE_KEY=sk_test_TFAEJEMPLOFALSO"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S3 · Código y ciclo de vida'
+export const VERSION = 'S4 · Seguridad: activos y escaneos'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -56,6 +56,14 @@ export const SCREENS = {
   orquestacion: { path: '/proyectos/PCL/ciclo/orquestacion', title: 'Orquestación', as: 'lider', wait: 'Fases y puertas' },
   integraciones: { path: '/proyectos/PCL/configuracion/integraciones', title: 'Integraciones', as: 'lider', wait: 'Runner de escaneo' },
   cicloGeneral: { path: '/ciclo-de-vida', title: 'Ciclo de vida de todos los proyectos', as: 'revision', wait: 'Portal de Pagos PCL' },
+  seguridad: { path: '/proyectos/PCL/seguridad', title: 'Seguridad del proyecto', as: 'lider', wait: 'Hallazgos abiertos por prioridad' },
+  activos: { path: '/proyectos/PCL/seguridad/activos', title: 'Activos', as: 'lider', wait: 'pcl/portal-pagos' },
+  escaneos: { path: '/proyectos/PCL/seguridad/escaneos', title: 'Perfiles y escaneos', as: 'lider', wait: 'Historial de escaneos' },
+  escaneosDev: { path: '/proyectos/PCL/seguridad/escaneos', title: 'Escaneos del proyecto', as: 'dev', wait: 'Historial de escaneos' },
+  conectarCi: { path: '/proyectos/PCL/seguridad/ci', title: 'Conectar CI', as: 'lider', wait: 'Copia la plantilla' },
+  seguridadQa: { path: '/proyectos/PCL/seguridad', title: 'Seguridad para QA', as: 'qa', wait: 'Hallazgos abiertos por prioridad' },
+  runners: { path: '/plataforma/runners', title: 'Plataforma · Runners', as: 'superadmin', wait: 'Runners' },
+  integracionesExternas: { path: '/configuracion/integraciones', title: 'Integraciones externas', as: 'superadmin', wait: 'Modo sin internet' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -182,6 +190,26 @@ const CODE_LEAD = [
   ], 'integraciones'),
 ]
 
+/** S4: seguridad del proyecto. */
+const SEC_LEAD = [
+  P('Seguridad del proyecto', [
+    'El resumen muestra los hallazgos abiertos por prioridad, cuántos están en el catálogo KEV (vulnerabilidades que ya se explotan) y el último escaneo de cada activo. La atención de hallazgos con plazos llega en S5.',
+    'La prioridad sube si la vulnerabilidad está en KEV, si su probabilidad de explotación (EPSS) es de 10 % o más, o si el activo es de criticidad Alta o Crítica. Cada hallazgo guarda el motivo.',
+  ], 'seguridad'),
+  P('Activos', [
+    'Registra lo que se evalúa: el repositorio, las direcciones web, las imágenes de contenedor o un ZIP con el código de una entrega.',
+    'Una dirección web solo se escanea con ZAP si tiene la carta de autorización del dueño vigente (PDF). Cuando vence, ZAP se deshabilita hasta que subas otra.',
+  ], 'activos'),
+  P('Perfiles y escaneos', [
+    'Por activo eliges los motores, la frecuencia (manual, diaria o semanal), el tiempo máximo y, en direcciones web, si ZAP es pasivo (solo observa) o activo (envía ataques de prueba).',
+    '«Escanear ahora» deja el trabajo en cola: lo toma un runner libre. También puedes subir a mano archivos de resultados (SARIF, JSON de Trivy o de ZAP). En el historial ves lo nuevo, lo repetido y lo cerrado, y la bitácora de cada escaneo.',
+  ], 'escaneos'),
+  P('Conectar el CI', [
+    'Crea un token del proyecto (solo sirve para enviar resultados, vence en un año y se puede revocar), guárdalo como secreto del repositorio y copia la plantilla de GitHub Actions o GitLab CI. El código no sale del CI: solo llegan los resultados.',
+    'Las claves que encuentre Gitleaks nunca se guardan: TaskFlow solo anota el archivo y la línea.',
+  ], 'conectarCi'),
+]
+
 const ADMIN = [
   P('Usuarios e invitaciones', [
     'En Configuración · Usuarios ves a las personas de tu organización, su rol, si usan segundo factor, si están bloqueadas y su último ingreso.',
@@ -222,6 +250,11 @@ export const ROLES = [
         'Con «+ Nueva organización» escribe el nombre, el tipo y el correo de su administrador: le llega la invitación. «Suspender» corta el ingreso de toda la organización sin borrar sus datos.',
       ], 'plataformaOrgs'),
       P('Usuarios de la plataforma', ['Busca a cualquier persona por nombre o correo. Puedes desbloquear una cuenta bloqueada por intentos, suspenderla o reactivarla.'], 'plataformaUsuarios'),
+      P('Runners', [
+        'Los runners ejecutan los escáneres en contenedores aparte: no tocan la base de datos y solo hablan con TaskFlow por la API. Registra uno, copia su token (se muestra una sola vez) en el servidor del runner y levántalo con Docker.',
+        'El de código corre Opengrep, Gitleaks, Trivy y Syft; el DAST corre ZAP. Con «Revocar» su token deja de servir y lo que tenía tomado vuelve a la cola.',
+      ], 'runners'),
+      P('Integraciones externas y modo sin internet', ['EPSS y el catálogo KEV se descargan cada día. Con el modo sin internet no sale ninguna conexión y subes los archivos a mano; la prioridad de los hallazgos se recalcula al cargarlos.'], 'integracionesExternas'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       ...ADMIN,
@@ -239,15 +272,15 @@ export const ROLES = [
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [...LEAD, ...CODE_LEAD, ...WORK, ...CODE_WORK],
-    coming: [['Seguridad: activos y escaneos', 'S4'], ['Entrega con el Estándar mínimo y semáforo', 'S5'], ['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
+    sections: [...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...WORK, ...CODE_WORK],
+    coming: [ ['Entrega con el Estándar mínimo y semáforo', 'S5'], ['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
   },
   {
     file: 'Manual-Desarrollador',
     name: 'Desarrollador',
     intro: 'Trabaja sus incidencias y corrige los hallazgos de seguridad que le asignan.',
-    sections: [...WORK, ...CODE_WORK, P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
-    coming: [['Escaneos de seguridad desde el CI', 'S4'], ['Atender hallazgos con plazo', 'S5'], ['Registrar horas con el temporizador', 'S6']],
+    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
+    coming: [['Atender hallazgos con plazo', 'S5'], ['Registrar horas con el temporizador', 'S6']],
   },
   {
     file: 'Manual-QA-y-Revision',
@@ -257,11 +290,12 @@ export const ROLES = [
       P('Verificar en el flujo', ['QA puede mover incidencias a «Hecho» y marcar los criterios de aceptación aunque no pueda editar su contenido. Si una transición requiere aprobación, queda registrado quién aprobó.'], 'listaQa'),
       ...WORK,
       ...CODE_WORK,
+      P('Seguridad', ['QA ve la seguridad de sus proyectos y puede lanzar escaneos o subir resultados. El Área de revisión ve la seguridad de todos los proyectos.'], 'seguridadQa'),
       P('Aprobar puertas del ciclo de vida', ['QA y el Área de revisión aprueban las puertas manuales (por ejemplo «Pruebas de QA aprobadas») y avanzan la fase cuando todo cumple.'], 'cicloQa'),
       P('Ciclo de vida de todos los proyectos', ['En el menú Ciclo de vida ves la fase de cada proyecto, cuántas puertas cumplen y qué lo está frenando.'], 'cicloGeneral'),
       P('Bitácora', ['El Área de revisión ve todos los proyectos (aunque sean privados) y puede consultar la bitácora de la organización en Configuración · Auditoría. Puede comentar, pero no editar.'], 'bitacora'),
     ],
-    coming: [['Lanzar escaneos y revisar resultados', 'S4'], ['Verificar la entrega punto por punto y semáforo de entregas', 'S5']],
+    coming: [['Verificar la entrega punto por punto y semáforo de entregas', 'S5']],
   },
   {
     file: 'Manual-Auditor',

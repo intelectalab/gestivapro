@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Support\Security;
+
+use App\Models\Repository;
+use App\Models\ScanArtifact;
+use App\Models\ScanJob;
+use App\Models\ScanProfile;
+use App\Models\ScanRunner;
+use App\Models\SecAsset;
+use App\Models\User;
+use App\Support\Projects\Activities;
+use App\Support\Tenancy\OrgContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Cola de escaneos del runner: qué motores aplican a cada tipo de activo, poner un escaneo en cola
+ * (con sus reglas: ZAP solo con carta vigente, un ZIP necesita su archivo, uno a la vez por activo),
+ * entregar trabajos a los runners y cortar los que pasaron su tiempo máximo.
+ */
+class Scanning
+{
+    /** Días que se guardan los archivos originales de resultados (S4-8). Los hallazgos se conservan. */
+    public const ARTIFACT_DAYS = 180;
+
+    public function __construct(private readonly OrgContext $context) {}
+
+    /** @return list<string> */
+    public static function enginesFor(string $kind): array
+    {
+        return match ($kind) {
+            'url' => ['zap'],
+            'image' => ['trivy', 'syft'],
+            default => ['opengrep', 'gitleaks', 'trivy', 'syft'],
+        };
+    }
+
+    /** @return list<string> */
+    public static function defaultEngines(string $kind): array
+    {
+        return self::enginesFor($kind);
+    }
+
+    public function queue(SecAsset $asset, string $source, ?User $by): ScanJob
+    {
+        $profile = ScanProfile::where('asset_id', $asset->id)->first();
+        $engines = array_values(array_intersect($profile?->engines ?? self::defaultEngines($asset->kind), self::enginesFor($asset->kind)));
+
+        $problem = match (true) {
+            ! $asset->active => 'Ese activo está retirado.',
+            $engines === [] => 'El perfil del activo no tiene motores.',
+            $asset->kind === 'url' && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
+            $asset->kind === 'zip' && ! $asset->file_path => 'Primero sube el archivo ZIP del activo.',
+            ScanJob::where('asset_id', $asset->id)->whereIn('status', ['en_cola', 'corriendo'])->exists() => 'Ya hay un escaneo de este activo en cola o corriendo.',
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['asset_id' => $problem]);
+        }
+
+        $job = new ScanJob([
+            'project_id' => $asset->project_id,
+            'asset_id' => $asset->id,
+            'source' => $source,
+            'status' => 'en_cola',
+            'engines' => $engines,
+            'zap_mode' => $asset->kind === 'url' ? ($profile?->zap_mode ?? 'pasivo') : null,
+            'timeout_min' => $profile?->timeout_min ?? 30,
+            'requested_by' => $by?->id,
+            'branch' => $asset->kind === 'repo' ? ($asset->branch ?: null) : null,
+            'queued_at' => now(),
+        ]);
+        $job->org_id = $asset->org_id;
+        $job->appendLog('En cola ('.($by ? "pedido por {$by->name}" : "programado: {$source}").') · motores: '.implode(', ', $engines));
+        $job->save();
+        $profile?->forceFill(['last_run_at' => now()])->save();
+        Activities::log($asset->project, null, 'security.queue', "Puso en cola el escaneo de {$asset->name}");
+
+        return $job;
+    }
+
+    /**
+     * Entrega al runner el trabajo en cola más antiguo que puede hacer (por clase y organización).
+     *
+     * @return array<string, mixed>|null datos del trabajo para el runner, o null si no hay
+     */
+    public function claim(ScanRunner $runner): ?array
+    {
+        return $this->context->runAsSystem(function () use ($runner): ?array {
+            return DB::transaction(function () use ($runner): ?array {
+                $job = ScanJob::with('asset')->where('status', 'en_cola')
+                    ->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))
+                    ->whereHas('asset', fn ($q) => $runner->kind === 'dast' ? $q->where('kind', 'url') : $q->where('kind', '!=', 'url'))
+                    ->orderBy('queued_at')->lock('for update skip locked')->first(); // dos runners no toman el mismo
+                if (! $job) {
+                    return null;
+                }
+                // La carta pudo vencer mientras el trabajo esperaba.
+                if ($job->asset->kind === 'url' && ! $job->asset->authorizationValid()) {
+                    $job->appendLog('No se ejecutó: la carta de autorización ya no está vigente.');
+                    $job->forceFill(['status' => 'fallo', 'error' => 'La carta de autorización venció.', 'finished_at' => now()])->save();
+
+                    return null;
+                }
+
+                $job->appendLog("Trabajo {$job->id} tomado por {$runner->name}");
+                $job->forceFill(['status' => 'corriendo', 'runner_id' => $runner->id, 'started_at' => now(), 'attempts' => $job->attempts + 1])->save();
+
+                return $this->payload($job);
+            });
+        });
+    }
+
+    /** Corta los trabajos que pasaron su tiempo máximo (más 5 minutos de margen). */
+    public function expire(): int
+    {
+        return $this->context->runAsSystem(function (): int {
+            $count = 0;
+            foreach (ScanJob::where('status', 'corriendo')->get() as $job) {
+                if ($job->started_at && $job->started_at->copy()->addMinutes($job->timeout_min + 5)->isPast()) {
+                    $job->appendLog('Tiempo máximo excedido');
+                    $job->forceFill(['status' => 'fallo', 'error' => 'Tiempo máximo excedido.', 'finished_at' => now()])->save();
+                    $count++;
+                }
+            }
+
+            return $count;
+        });
+    }
+
+    /** Borra los archivos originales de resultados de más de 180 días (los hallazgos no se tocan). */
+    public function purgeArtifacts(): int
+    {
+        return $this->context->runAsSystem(function (): int {
+            $count = 0;
+            ScanArtifact::where('created_at', '<', now()->subDays(self::ARTIFACT_DAYS))->chunkById(200, function ($artifacts) use (&$count): void {
+                foreach ($artifacts as $artifact) {
+                    Storage::disk('local')->delete($artifact->path);
+                    $artifact->delete();
+                    $count++;
+                }
+            });
+
+            return $count;
+        });
+    }
+
+    /** Lo que el runner necesita para un trabajo. El token de GitHub va solo aquí y solo mientras dura el trabajo. */
+    private function payload(ScanJob $job): array
+    {
+        $asset = $job->asset;
+        $source = match ($asset->kind) {
+            'repo' => ['type' => 'git', 'url' => $asset->ref.'.git', 'branch' => $job->branch, 'token' => $this->repoToken($asset)],
+            'zip' => ['type' => 'zip', 'download' => "/api/runner/trabajos/{$job->id}/archivo", 'sha256' => $asset->file_sha256],
+            'image' => ['type' => 'image', 'image' => $asset->ref],
+            'url' => ['type' => 'url', 'url' => $asset->ref, 'zap_mode' => $job->zap_mode],
+        };
+
+        return ['id' => $job->id, 'engines' => $job->engines, 'timeout_min' => $job->timeout_min, 'source' => $source];
+    }
+
+    /** Token del repositorio de GitHub del proyecto (S3), si el activo es ese mismo repositorio. */
+    private function repoToken(SecAsset $asset): ?string
+    {
+        $repo = Repository::where('project_id', $asset->project_id)->first();
+        if (! $repo || ! $repo->hasToken()) {
+            return null;
+        }
+
+        return strtolower(rtrim($asset->ref, '/')) === strtolower('https://github.com/'.$repo->fullName()) ? (string) $repo->token_encrypted : null;
+    }
+}

@@ -1,0 +1,91 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "Opengrep",
+     "rules": [
+      {
+       "id": "php.lang.security.injection.tainted-sql-string",
+       "shortDescription": {
+        "text": "Consulta SQL armada con datos del usuario"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "properties": {
+        "tags": [
+         "CWE-89: SQL Injection",
+         "OWASP-A03"
+        ],
+        "security-severity": "8.8"
+       }
+      },
+      {
+       "id": "php.lang.security.weak-crypto.md5",
+       "shortDescription": {
+        "text": "Uso de MD5 para contraseñas"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "properties": {
+        "tags": [
+         "CWE-327"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "results": [
+    {
+     "ruleId": "php.lang.security.injection.tainted-sql-string",
+     "level": "error",
+     "message": {
+      "text": "La búsqueda de pagos concatena el texto del usuario."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///github/workspace/app/Pagos/Buscar.php"
+        },
+        "region": {
+         "startLine": 42,
+         "snippet": {
+          "text": "$sql = \"SELECT * FROM pagos WHERE ref = '\" . $_GET['q'] . \"'\";"
+         }
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "primaryLocationLineHash": "a1b2c3d4"
+     }
+    },
+    {
+     "ruleId": "php.lang.security.weak-crypto.md5",
+     "level": "warning",
+     "message": {
+      "text": "md5() no es seguro para contraseñas."
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "../../app/Auth/Legacy.php"
+        },
+        "region": {
+         "startLine": 17
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

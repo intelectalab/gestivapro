@@ -14,6 +14,7 @@ class SystemEndpointsTest extends TestCase
             ->assertJsonPath('data.ok', true)
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin')
             ->assertHeaderMissing('X-Powered-By');
         $this->assertStringContainsString("frame-ancestors 'none'", $response->headers->get('Content-Security-Policy'));
     }

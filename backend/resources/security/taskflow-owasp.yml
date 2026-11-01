@@ -1,0 +1,180 @@
+# Reglas propias de TaskFlow Audit para Opengrep (basadas en OWASP Top 10 y CWE).
+# Escritas por el equipo: no usan las reglas de Semgrep ni de opengrep-rules, cuya licencia
+# no permite ofrecerlas como servicio (ver D-07).
+rules:
+  # ---------- A03 · Inyección ----------
+  - id: tfa.php.sqli.concat
+    languages: [php]
+    severity: ERROR
+    message: La consulta SQL se arma pegando datos del usuario. Usa consultas preparadas (parámetros).
+    metadata: {cwe: ["CWE-89: SQL Injection"], owasp: ["A03:2021"], security-severity: "8.8"}
+    patterns:
+      - pattern-either:
+          - pattern: $DB->query("..." . $_GET[...] . "...")
+          - pattern: $DB->query("..." . $_POST[...] . "...")
+          - pattern: $DB->query("..." . $_REQUEST[...] . "...")
+          - pattern: mysqli_query($C, "..." . $_GET[...] . "...")
+          - pattern: mysqli_query($C, "..." . $_POST[...] . "...")
+          - pattern: DB::raw("..." . $X . "...")
+          - pattern: DB::select("..." . $X . "...")
+          - pattern: $Q->whereRaw("..." . $X . "...")
+
+  - id: tfa.php.sqli.string-var
+    languages: [php]
+    severity: ERROR
+    message: La consulta SQL se arma pegando datos del usuario. Usa consultas preparadas (parámetros).
+    metadata: {cwe: ["CWE-89: SQL Injection"], owasp: ["A03:2021"], security-severity: "8.8"}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $SQL = "..." . $_GET[...] . "...";
+              ...
+              $DB->query($SQL);
+          - pattern: |
+              $SQL = "..." . $_POST[...] . "...";
+              ...
+              $DB->query($SQL);
+          - pattern: |
+              $SQL = "..." . $_GET[...] . "...";
+          - pattern: |
+              $SQL = "..." . $_POST[...] . "...";
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?i).*(sql|query|consulta).*
+
+  - id: tfa.js.sqli.template
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: La consulta SQL se arma con texto interpolado. Usa parámetros ($1, ?) del controlador de base.
+    metadata: {cwe: ["CWE-89: SQL Injection"], owasp: ["A03:2021"], security-severity: "8.8"}
+    pattern-either:
+      - pattern: $DB.query(`...${$X}...`, ...)
+      - pattern: $DB.query("..." + $X + "...", ...)
+      - pattern: $DB.query("..." + $X, ...)
+      - pattern: $DB.raw(`...${$X}...`)
+
+  - id: tfa.python.sqli.format
+    languages: [python]
+    severity: ERROR
+    message: La consulta SQL se arma con formato de texto. Pasa los valores como parámetros a execute().
+    metadata: {cwe: ["CWE-89: SQL Injection"], owasp: ["A03:2021"], security-severity: "8.8"}
+    pattern-either:
+      - pattern: $CUR.execute(f"...")
+      - pattern: $CUR.execute("..." % $X)
+      - pattern: $CUR.execute("..." + $X)
+      - pattern: $CUR.execute("...".format(...))
+
+  - id: tfa.java.sqli.concat
+    languages: [java]
+    severity: ERROR
+    message: La consulta SQL se arma concatenando texto. Usa PreparedStatement con parámetros.
+    metadata: {cwe: ["CWE-89: SQL Injection"], owasp: ["A03:2021"], security-severity: "8.8"}
+    pattern-either:
+      - pattern: (java.sql.Statement $S).executeQuery("..." + $X)
+      - pattern: (java.sql.Statement $S).execute("..." + $X)
+      - pattern: $S.createStatement().executeQuery("..." + $X)
+
+  - id: tfa.php.command-injection
+    languages: [php]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema con datos del usuario. Evítalo o usa escapeshellarg().
+    metadata: {cwe: ["CWE-78: OS Command Injection"], owasp: ["A03:2021"], security-severity: "9.8"}
+    pattern-either:
+      - pattern: exec("..." . $_GET[...] . "...", ...)
+      - pattern: system("..." . $_GET[...] . "...", ...)
+      - pattern: shell_exec("..." . $_GET[...] . "...")
+      - pattern: passthru("..." . $_GET[...] . "...", ...)
+      - pattern: exec($_GET[...], ...)
+      - pattern: system($_GET[...], ...)
+      - pattern: shell_exec($_GET[...])
+
+  - id: tfa.python.command-injection
+    languages: [python]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema armado como texto. Pasa una lista de argumentos sin shell=True.
+    metadata: {cwe: ["CWE-78: OS Command Injection"], owasp: ["A03:2021"], security-severity: "9.8"}
+    pattern-either:
+      - pattern: os.system(f"...")
+      - pattern: os.system("..." + $X)
+      - pattern: subprocess.$F(f"...", ..., shell=True, ...)
+      - pattern: subprocess.$F("..." + $X, ..., shell=True, ...)
+
+  - id: tfa.code-eval
+    languages: [javascript, typescript, python, php]
+    severity: ERROR
+    message: eval() ejecuta texto como código. Si el texto viene del usuario, es ejecución remota de código.
+    metadata: {cwe: ["CWE-95: Eval Injection"], owasp: ["A03:2021"], security-severity: "9.0"}
+    pattern-either:
+      - pattern: eval($X)
+
+  # ---------- A03 · XSS ----------
+  - id: tfa.php.xss.echo-input
+    languages: [php]
+    severity: ERROR
+    message: Se muestra en la página un dato del usuario sin escapar. Usa htmlspecialchars() o la plantilla del framework.
+    metadata: {cwe: ["CWE-79: Cross-site Scripting"], owasp: ["A03:2021"], security-severity: "6.1"}
+    pattern-either:
+      - pattern: echo $_GET[...];
+      - pattern: echo $_POST[...];
+      - pattern: echo $_REQUEST[...];
+      - pattern: echo "..." . $_GET[...] . "...";
+      - pattern: print $_GET[...];
+
+  - id: tfa.js.xss.inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: innerHTML o dangerouslySetInnerHTML con datos variables permite XSS. Usa textContent o sanea el HTML.
+    metadata: {cwe: ["CWE-79: Cross-site Scripting"], owasp: ["A03:2021"], security-severity: "6.1"}
+    pattern-either:
+      - pattern: $EL.innerHTML = $X
+      - pattern: $EL.outerHTML = $X
+      - pattern: document.write($X)
+      - pattern: <$C dangerouslySetInnerHTML={...} />
+
+  # ---------- A02 · Criptografía débil ----------
+  - id: tfa.weak-hash.password
+    languages: [php, python, javascript, typescript]
+    severity: WARNING
+    message: MD5 o SHA-1 no sirven para contraseñas. Usa password_hash() (PHP), bcrypt o Argon2.
+    metadata: {cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"], owasp: ["A02:2021"], security-severity: "5.9"}
+    pattern-either:
+      - pattern: md5($X)
+      - pattern: sha1($X)
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash("sha1")
+
+  - id: tfa.tls.verify-disabled
+    languages: [python, javascript, typescript, php]
+    severity: WARNING
+    message: Se desactiva la verificación del certificado TLS. Cualquiera en la red podría leer o cambiar los datos.
+    metadata: {cwe: ["CWE-295: Improper Certificate Validation"], owasp: ["A02:2021"], security-severity: "7.4"}
+    pattern-either:
+      - pattern: requests.$M(..., verify=False, ...)
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: curl_setopt($C, CURLOPT_SSL_VERIFYPEER, false)
+      - pattern: curl_setopt($C, CURLOPT_SSL_VERIFYPEER, 0)
+
+  # ---------- A08 · Deserialización ----------
+  - id: tfa.insecure-deserialization
+    languages: [php, python]
+    severity: ERROR
+    message: Deserializar datos no confiables permite ejecutar código. Usa JSON.
+    metadata: {cwe: ["CWE-502: Deserialization of Untrusted Data"], owasp: ["A08:2021"], security-severity: "8.1"}
+    pattern-either:
+      - pattern: unserialize($_GET[...])
+      - pattern: unserialize($_POST[...])
+      - pattern: unserialize($_COOKIE[...])
+      - pattern: pickle.loads($X)
+      - pattern: yaml.load($X)
+
+  # ---------- A05 · Configuración ----------
+  - id: tfa.debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: El modo de depuración muestra código y datos internos al público. Apágalo en producción.
+    metadata: {cwe: ["CWE-489: Active Debug Code"], owasp: ["A05:2021"], security-severity: "5.3"}
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: DEBUG = True

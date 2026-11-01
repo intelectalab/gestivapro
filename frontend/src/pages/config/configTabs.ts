@@ -14,7 +14,7 @@ export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?:
   { slug: 'seguridad', label: 'Seguridad y entrega', sprint: 'S5', isNew: true },
   { slug: 'estandar', label: 'Estándar mínimo', sprint: 'S5', isNew: true },
   { slug: 'licencias', label: 'Licencias', sprint: 'S10', isNew: true },
-  { slug: 'integraciones', label: 'Integraciones externas', sprint: 'S4', isNew: true },
+  { slug: 'integraciones', label: 'Integraciones externas', perm: 'settings_manage', isNew: true },
   { slug: 'asistente-ia', label: 'Asistente con IA', sprint: 'S12', isNew: true },
   { slug: 'normas', label: 'Normas', sprint: 'S11', isNew: true },
 ]

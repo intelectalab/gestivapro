@@ -1,0 +1,416 @@
+<?php
+
+namespace App\Http\Controllers\Api\Projects;
+
+use App\Models\CiToken;
+use App\Models\Finding;
+use App\Models\Project;
+use App\Models\Repository;
+use App\Models\ScanJob;
+use App\Models\ScanProfile;
+use App\Models\ScanRunner;
+use App\Models\SecAsset;
+use App\Support\Audit\AuditLogger;
+use App\Support\Projects\Activities;
+use App\Support\Security\ScanIngest;
+use App\Support\Security\Scanning;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Proyecto · Seguridad (S4): resumen, activos (con carta de autorización para DAST y archivo ZIP),
+ * perfiles, escaneos (escanear ahora, subir resultados, cancelar, reintentar) y tokens del CI.
+ * Ver: «Ver seguridad». Escanear o subir: «Lanzar escaneos». Activos, cartas, perfiles y tokens: «Administrar seguridad».
+ */
+class SecurityController extends ProjectBaseController
+{
+    public function summary(Request $request, Project $project): JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_view');
+        $open = Finding::where('project_id', $project->id)->whereIn('status', ['nuevo', 'abierto']);
+        $byPriority = (clone $open)->selectRaw('priority, count(*) as n')->groupBy('priority')->pluck('n', 'priority');
+        $kev = (clone $open)->whereNotNull('cve')->whereIn('cve', fn ($q) => $q->select('cve')->from('vuln_intel')->where('kev', true))->count();
+        $assets = SecAsset::where('project_id', $project->id)->where('active', true)->orderBy('id')->get();
+        $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->where('status', 'terminado')->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
+        $openByAsset = (clone $open)->selectRaw('asset_id, count(*) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
+
+        return response()->json(['data' => [
+            'open' => ['critica' => (int) ($byPriority['critica'] ?? 0), 'alta' => (int) ($byPriority['alta'] ?? 0), 'media' => (int) ($byPriority['media'] ?? 0), 'baja' => (int) ($byPriority['baja'] ?? 0)],
+            'kev' => $kev,
+            'last_scan_at' => $last->max('finished_at')?->toIso8601String(),
+            'verified_month' => Finding::where('project_id', $project->id)->where('status', 'cerrado')->where('closed_at', '>=', now()->startOfMonth())->count(),
+            'reopened' => Finding::where('project_id', $project->id)->where('reopened_count', '>', 0)->whereIn('status', ['nuevo', 'abierto'])->count(),
+            'assets' => $assets->map(fn (SecAsset $a) => $this->assetRow($a) + [
+                'open' => (int) ($openByAsset[$a->id] ?? 0),
+                'last' => isset($last[$a->id]) ? $this->jobSummary($last[$a->id]) : null,
+            ])->values(),
+            'can' => $this->can($request, $project),
+        ]]);
+    }
+
+    public function assets(Request $request, Project $project): JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_view');
+        $assets = SecAsset::with('profile')->where('project_id', $project->id)->orderByDesc('active')->orderBy('id')->get();
+        $openByAsset = Finding::where('project_id', $project->id)->whereIn('status', ['nuevo', 'abierto'])->selectRaw('asset_id, count(*) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
+        $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->whereIn('status', ['terminado', 'fallo'])->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
+        $repo = Repository::where('project_id', $project->id)->first();
+
+        return response()->json(['data' => [
+            'assets' => $assets->map(fn (SecAsset $a) => $this->assetRow($a) + [
+                'open' => (int) ($openByAsset[$a->id] ?? 0),
+                'last_scan_at' => isset($last[$a->id]) ? $last[$a->id]->finished_at?->toIso8601String() : null,
+                'profile' => $a->profile ? $a->profile->only(['engines', 'schedule', 'run_hour', 'run_weekday', 'timeout_min', 'zap_mode']) : null,
+            ])->values(),
+            'repository' => $repo ? ['full_name' => $repo->fullName(), 'has_token' => $repo->hasToken()] : null,
+            'can' => $this->can($request, $project),
+        ]]);
+    }
+
+    public function storeAsset(Request $request, Project $project, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $data = $request->validate($this->assetRules(true));
+        $data['ref'] = $this->checkRef($data['kind'], trim($data['ref']));
+        if (SecAsset::where('project_id', $project->id)->where('kind', $data['kind'])->where('ref', $data['ref'])->where('active', true)->exists()) {
+            return $this->fieldError('ref', 'Ese activo ya está registrado en el proyecto.');
+        }
+
+        $data['name'] = trim((string) ($data['name'] ?? '')) ?: Str::limit($data['ref'], 150, ''); // vacío = la referencia
+        $asset = SecAsset::create($data + ['project_id' => $project->id, 'created_by' => $request->user()->id]);
+        ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => 'manual', 'timeout_min' => 30, 'zap_mode' => 'pasivo']);
+        $audit->record('security.asset', "Registró el activo {$asset->name} en {$project->key}", $asset);
+        Activities::log($project, null, 'security.asset', "Registró el activo {$asset->name}");
+
+        return response()->json(['data' => ['id' => $asset->id], 'message' => $asset->kind === 'url' ? 'Activo registrado. Sube la carta de autorización para poder usar ZAP.' : 'Activo registrado.'], 201);
+    }
+
+    public function updateAsset(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        $data = $request->validate($this->assetRules(false));
+        $before = $model->only(array_keys($data));
+        $model->update($data);
+        $audit->record('security.asset', ($model->active ? 'Cambió' : 'Retiró').' el activo '.$model->name." en {$project->key}", $model, $before, $model->only(array_keys($data)));
+
+        return response()->json(['message' => $model->active ? 'Activo guardado.' : 'Activo retirado: ya no se escanea y sus hallazgos se conservan.']);
+    }
+
+    /** Carta de autorización (PDF) para el escaneo dinámico de una dirección web. */
+    public function uploadAuthorization(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if ($model->kind !== 'url') {
+            return response()->json(['message' => 'La carta de autorización solo se pide para direcciones web.'], 422);
+        }
+        $data = $request->validate([
+            'file' => ['required', 'file', 'max:10240'],
+            'expires_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:'.now()->addYears(3)->toDateString()],
+        ], ['file.max' => 'La carta no puede pasar de 10 MB.', 'expires_on.after' => 'La vigencia debe ser una fecha futura.', 'expires_on.before' => 'La vigencia no puede pasar de 3 años.']);
+
+        $content = (string) file_get_contents($data['file']->getRealPath());
+        // Se revisa el contenido, no la extensión: un PDF empieza con «%PDF-».
+        if (! str_starts_with($content, '%PDF-')) {
+            return $this->fieldError('file', 'El archivo no es un PDF.');
+        }
+        $sha = hash('sha256', $content);
+        $path = "sec/{$model->org_id}/cartas/{$model->id}-{$sha}.pdf";
+        Storage::disk('local')->put($path, $content);
+        $model->forceFill(['auth_path' => $path, 'auth_sha256' => $sha, 'auth_expires_on' => $data['expires_on'], 'auth_uploaded_by' => $request->user()->id, 'auth_uploaded_at' => now()])->save();
+        $audit->record('security.authorization', "Subió la carta de autorización de {$model->name} (vigente hasta {$model->auth_expires_on->format('d/m/Y')})", $model, null, ['sha256' => $sha, 'vigente_hasta' => $data['expires_on']]);
+
+        return response()->json(['message' => 'Carta guardada. ZAP queda habilitado para este activo hasta el '.$model->auth_expires_on->format('d/m/Y').'.']);
+    }
+
+    public function downloadAuthorization(Project $project, int $asset): StreamedResponse|JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if (! $model->auth_path) {
+            return response()->json(['message' => 'Este activo no tiene carta.'], 404);
+        }
+
+        return Storage::disk('local')->download($model->auth_path, "carta-{$model->id}.pdf", ['Content-Type' => 'application/pdf']);
+    }
+
+    /** Archivo ZIP del código de una entrega (activo de tipo ZIP). */
+    public function uploadZip(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if ($model->kind !== 'zip') {
+            return response()->json(['message' => 'Solo los activos de tipo ZIP llevan archivo.'], 422);
+        }
+        $request->validate(['file' => ['required', 'file', 'max:51200']], ['file.max' => 'El ZIP no puede pasar de 50 MB.']);
+        $content = (string) file_get_contents($request->file('file')->getRealPath());
+        if (! str_starts_with($content, "PK\x03\x04")) {
+            return $this->fieldError('file', 'El archivo no es un ZIP.');
+        }
+        $sha = hash('sha256', $content);
+        $path = "sec/{$model->org_id}/zip/{$model->id}-{$sha}.zip";
+        Storage::disk('local')->put($path, $content);
+        $model->forceFill(['file_path' => $path, 'file_sha256' => $sha, 'file_bytes' => strlen($content)])->save();
+        $audit->record('security.zip', "Subió el ZIP de {$model->name}", $model, null, ['sha256' => $sha]);
+
+        return response()->json(['message' => 'ZIP guardado.']);
+    }
+
+    public function updateProfile(Request $request, Project $project, int $asset): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        $data = $request->validate([
+            'engines' => ['required', 'array', 'min:1'],
+            'engines.*' => [Rule::in(Scanning::enginesFor($model->kind))],
+            'schedule' => ['required', Rule::in(['manual', 'diario', 'semanal'])],
+            'run_hour' => ['required', 'integer', 'between:0,23'],
+            'run_weekday' => ['nullable', 'integer', 'between:1,7'],
+            'timeout_min' => ['required', Rule::in([15, 30, 60])],
+            'zap_mode' => ['nullable', Rule::in(['pasivo', 'activo'])],
+        ], ['engines.*.in' => 'Ese motor no aplica a este tipo de activo.']);
+
+        ScanProfile::updateOrCreate(['asset_id' => $model->id], ['engines' => array_values(array_unique($data['engines'])), 'run_weekday' => $data['run_weekday'] ?? 1, 'zap_mode' => $data['zap_mode'] ?? 'pasivo'] + $data);
+        Activities::log($project, null, 'security.profile', "Cambió el perfil de escaneo de {$model->name}");
+
+        return response()->json(['message' => 'Perfil guardado.']);
+    }
+
+    public function jobs(Request $request, Project $project): JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_view');
+        $jobs = ScanJob::with(['asset:id,name,kind', 'runner:id,name', 'requester:id,name'])->where('project_id', $project->id)->orderByDesc('queued_at')->orderByDesc('id')->limit(50)->get();
+
+        return response()->json(['data' => [
+            'jobs' => $jobs->map(fn (ScanJob $j) => $this->jobSummary($j) + [
+                'asset' => $j->asset?->only(['id', 'name', 'kind']),
+                'runner' => $j->runner?->name,
+                'requested_by' => $j->requester?->name,
+                'log' => $j->log,
+            ])->values(),
+            'can' => $this->can($request, $project),
+        ]]);
+    }
+
+    /** «Escanear ahora»: deja el trabajo en cola para un runner. */
+    public function scanNow(Request $request, Project $project, Scanning $scanning): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_scan');
+        $data = $request->validate(['asset_id' => ['required', 'integer']]);
+        $asset = $this->findAsset($project, (int) $data['asset_id']);
+        $job = $scanning->queue($asset, 'manual', $request->user());
+
+        $waiting = ScanRunner::where('status', 'activo')->where(fn ($q) => $q->whereNull('org_id')->orWhere('org_id', $project->org_id))->exists();
+
+        return response()->json(['data' => ['id' => $job->id], 'message' => $waiting ? 'Escaneo en cola: lo toma el próximo runner libre.' : 'Escaneo en cola, pero no hay runners registrados: corre cuando se instale uno (Plataforma › Runners).'], 201);
+    }
+
+    public function cancel(Project $project, int $job): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_scan');
+        $model = ScanJob::where('project_id', $project->id)->findOrFail($job);
+        if ($model->status !== 'en_cola') {
+            return response()->json(['message' => 'Solo se cancela un escaneo que todavía está en cola.'], 422);
+        }
+        $model->appendLog('Cancelado por '.request()->user()->name);
+        $model->forceFill(['status' => 'cancelado', 'finished_at' => now()])->save();
+
+        return response()->json(['message' => 'Escaneo cancelado.']);
+    }
+
+    public function retry(Request $request, Project $project, int $job, Scanning $scanning): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_scan');
+        $model = ScanJob::with('asset')->where('project_id', $project->id)->findOrFail($job);
+        if (! in_array($model->status, ['fallo', 'cancelado'], true) || in_array($model->source, ['ci', 'subido'], true)) {
+            return response()->json(['message' => 'Solo se reintenta un escaneo del runner que falló o se canceló.'], 422);
+        }
+        $scanning->queue($model->asset, 'manual', $request->user());
+
+        return response()->json(['message' => 'Escaneo en cola otra vez.'], 201);
+    }
+
+    /** Subir archivos de resultados a mano (por ejemplo, de un escaneo hecho en otra máquina). */
+    public function upload(Request $request, Project $project, ScanIngest $ingest): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_scan');
+        $request->validate([
+            'asset_id' => ['required', 'integer'],
+            'files' => ['required', 'array', 'min:1', 'max:'.ScanIngest::MAX_FILES],
+            'files.*' => ['file', 'max:'.(ScanIngest::MAX_BYTES / 1024)],
+        ], ['files.max' => 'Se pueden subir hasta '.ScanIngest::MAX_FILES.' archivos a la vez.', 'files.*.max' => 'Cada archivo puede pesar hasta 20 MB.']);
+        $asset = $this->findAsset($project, (int) $request->input('asset_id'));
+        if (! $asset->active) {
+            return response()->json(['message' => 'Ese activo está retirado.'], 422);
+        }
+
+        $job = ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'subido', 'status' => 'procesando', 'requested_by' => $request->user()->id, 'queued_at' => now(), 'started_at' => now()]);
+        $job->appendLog('Subido por '.$request->user()->name.' · '.count($request->file('files')).' archivo(s)');
+        $job->save();
+        $ingest->store($job, $request->file('files'));
+
+        return response()->json(['data' => ['id' => $job->id], 'message' => 'Archivos recibidos. Se procesan en unos segundos.'], 202);
+    }
+
+    // ---------- Conectar CI ----------
+
+    public function ci(Request $request, Project $project): JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_view');
+        $manage = $this->projects->can($request->user(), $project, 'sec_manage');
+        $lastCi = ScanJob::where('project_id', $project->id)->where('source', 'ci')->orderByDesc('queued_at')->first();
+
+        return response()->json(['data' => [
+            'url' => rtrim((string) config('app.url'), '/'),
+            'project' => $project->key,
+            'tokens' => $manage ? CiToken::with('creator:id,name')->where('project_id', $project->id)->orderByDesc('id')->get()->map(fn (CiToken $t) => [
+                'id' => $t->id,
+                'name' => $t->name,
+                'prefix' => $t->prefix,
+                'expires_at' => $t->expires_at->toIso8601String(),
+                'last_used_at' => $t->last_used_at?->toIso8601String(),
+                'revoked' => $t->revoked_at !== null,
+                'usable' => $t->isUsable(),
+                'created_by' => $t->creator?->name,
+            ])->values() : [],
+            'last' => $lastCi ? $this->jobSummary($lastCi) + ['files' => $lastCi->artifacts()->count()] : null,
+            'can' => $this->can($request, $project),
+        ]]);
+    }
+
+    public function createToken(Request $request, Project $project, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:80']]);
+        if (CiToken::where('project_id', $project->id)->whereNull('revoked_at')->where('expires_at', '>', now())->count() >= 5) {
+            return response()->json(['message' => 'Un proyecto puede tener hasta 5 tokens vigentes. Revoca alguno.'], 422);
+        }
+        $plain = 'tfc_'.Str::random(40);
+        $token = CiToken::create(['project_id' => $project->id, 'name' => $data['name'], 'prefix' => substr($plain, 0, 8), 'token_hash' => hash('sha256', $plain), 'expires_at' => now()->addYear(), 'created_by' => $request->user()->id]);
+        $audit->record('security.ci_token', "Creó el token de CI «{$token->name}» ({$token->prefix}…) en {$project->key}", $token);
+
+        return response()->json(['data' => ['token' => $plain], 'message' => 'Token creado. Cópialo ahora: no se vuelve a mostrar.'], 201);
+    }
+
+    public function revokeToken(Project $project, int $token, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = CiToken::where('project_id', $project->id)->findOrFail($token);
+        $model->forceFill(['revoked_at' => now()])->save();
+        $audit->record('security.ci_token_revoke', "Revocó el token de CI «{$model->name}» ({$model->prefix}…) en {$project->key}", $model);
+
+        return response()->json(['message' => 'Token revocado: el CI ya no puede enviar resultados con él.']);
+    }
+
+    // ---------- Ayudantes ----------
+
+    private function findAsset(Project $project, int $id): SecAsset
+    {
+        $asset = SecAsset::where('project_id', $project->id)->find($id);
+        if (! $asset) {
+            abort(response()->json(['message' => 'No encontramos ese activo.'], 404));
+        }
+
+        return $asset;
+    }
+
+    /** @return array<string, mixed> */
+    private function assetRow(SecAsset $a): array
+    {
+        return [
+            'id' => $a->id,
+            'kind' => $a->kind,
+            'name' => $a->name,
+            'ref' => $a->ref,
+            'branch' => $a->branch,
+            'criticality' => $a->criticality,
+            'environment' => $a->environment,
+            'active' => $a->active,
+            'authorization' => $a->kind === 'url' ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
+            'file' => $a->kind === 'zip' ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256] : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function jobSummary(ScanJob $j): array
+    {
+        return [
+            'id' => $j->id,
+            'source' => $j->source,
+            'status' => $j->status,
+            'engines' => $j->engines ?? [],
+            'zap_mode' => $j->zap_mode,
+            'summary' => $j->summary,
+            'error' => $j->error,
+            'commit' => $j->commit_sha ? substr($j->commit_sha, 0, 7) : null,
+            'branch' => $j->branch,
+            'queued_at' => $j->queued_at?->toIso8601String(),
+            'started_at' => $j->started_at?->toIso8601String(),
+            'finished_at' => $j->finished_at?->toIso8601String(),
+            'duration_seconds' => $j->started_at && $j->finished_at ? (int) $j->started_at->diffInSeconds($j->finished_at) : null,
+        ];
+    }
+
+    /** @return array<string, bool> */
+    private function can(Request $request, Project $project): array
+    {
+        $open = ! $project->isArchived();
+
+        return [
+            'scan' => $open && $this->projects->can($request->user(), $project, 'sec_scan'),
+            'manage' => $open && $this->projects->can($request->user(), $project, 'sec_manage'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function assetRules(bool $creating): array
+    {
+        $req = $creating ? 'required' : 'sometimes';
+
+        return [
+            'kind' => [$creating ? 'required' : 'prohibited', Rule::in(SecAsset::KINDS)],
+            'name' => ['nullable', 'string', 'min:2', 'max:150'],
+            'ref' => [$creating ? 'required' : 'prohibited', 'string', 'max:500'],
+            'branch' => ['nullable', 'string', 'max:120', 'regex:/^[A-Za-z0-9._\/-]+$/'],
+            'criticality' => [$req, Rule::in(SecAsset::CRITICALITIES)],
+            'environment' => ['nullable', Rule::in(SecAsset::ENVIRONMENTS)],
+            'active' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /** Revisa la referencia según el tipo de activo y la deja en forma normal. */
+    private function checkRef(string $kind, string $ref): string
+    {
+        $ok = match ($kind) {
+            'repo' => preg_match('#^https://(github\.com|gitlab\.com|bitbucket\.org)/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+?(\.git)?/?$#', $ref) === 1,
+            'url' => filter_var($ref, FILTER_VALIDATE_URL) !== false && in_array(parse_url($ref, PHP_URL_SCHEME), ['http', 'https'], true) && ! parse_url($ref, PHP_URL_USER),
+            'image' => preg_match('#^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]{1,128})?(@sha256:[a-f0-9]{64})?$#', $ref) === 1,
+            'zip' => preg_match('/^[\w .()-]{1,150}\.zip$/i', $ref) === 1,
+        };
+        if (! $ok) {
+            $this->fieldError('ref', match ($kind) {
+                'repo' => 'Escribe la dirección del repositorio, por ejemplo https://github.com/pcl/portal-pagos',
+                'url' => 'Escribe una dirección web completa, por ejemplo https://qa.pagos-pcl.pe',
+                'image' => 'Escribe la imagen y su etiqueta, por ejemplo pcl/api-pagos:2.4.0',
+                default => 'Escribe el nombre del archivo, por ejemplo entrega-v2.4.zip',
+            }, true);
+        }
+
+        return $kind === 'repo' ? preg_replace('#(\.git)?/?$#', '', $ref) : rtrim($ref, '/');
+    }
+
+    private function fieldError(string $field, string $message, bool $abort = false): JsonResponse
+    {
+        $response = response()->json(['message' => $message, 'errors' => [$field => [$message]]], 422);
+        if ($abort) {
+            abort($response);
+        }
+
+        return $response;
+    }
+}

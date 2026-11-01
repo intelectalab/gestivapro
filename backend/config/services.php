@@ -33,6 +33,12 @@ return [
         'api' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
 
+    // Inteligencia pública de vulnerabilidades (S4): EPSS de FIRST y catálogo KEV de CISA.
+    'intel' => [
+        'epss' => env('INTEL_EPSS_URL', 'https://epss.empiricalsecurity.com/epss_scores-current.csv.gz'),
+        'kev' => env('INTEL_KEV_URL', 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

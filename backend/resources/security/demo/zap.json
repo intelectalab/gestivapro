@@ -1,0 +1,43 @@
+{
+ "@programName": "ZAP",
+ "@version": "2.16.0",
+ "site": [
+  {
+   "@name": "https://qa.pagos-pcl.pe",
+   "alerts": [
+    {
+     "pluginid": "40012",
+     "alert": "Cross Site Scripting (Reflected)",
+     "riskcode": "3",
+     "confidence": "2",
+     "cweid": "79",
+     "desc": "<p>Se refleja la entrada del usuario sin escapar.</p>",
+     "solution": "<p>Escapa la salida.</p>",
+     "instances": [
+      {
+       "uri": "https://qa.pagos-pcl.pe/buscar?q=%3Cscript%3E",
+       "method": "GET",
+       "param": "q",
+       "evidence": "<script>alert(1)</script>"
+      }
+     ]
+    },
+    {
+     "pluginid": "10038",
+     "alert": "Content Security Policy (CSP) Header Not Set",
+     "riskcode": "2",
+     "confidence": "3",
+     "cweid": "693",
+     "desc": "Falta la cabecera CSP.",
+     "solution": "Agrega Content-Security-Policy.",
+     "instances": [
+      {
+       "uri": "https://qa.pagos-pcl.pe/",
+       "method": "GET"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

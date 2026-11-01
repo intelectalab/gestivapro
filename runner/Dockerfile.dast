@@ -1,0 +1,13 @@
+# Runner DAST de TaskFlow Audit: ZAP 2.17.0 fijado por su huella. Solo escanea direcciones web con
+# carta de autorización vigente (lo controla TaskFlow antes de entregar el trabajo).
+FROM zaproxy/zap-stable:2.17.0@sha256:030d3df57735dacbb83464854758e674dd9ad01d79d12a129a8e58b1fd384238
+
+COPY agent.py /opt/taskflow/agent.py
+# ZAP escribe su informe en /zap/wrk: la carpeta debe ser del usuario zap (no de root).
+USER root
+RUN mkdir -p /zap/wrk && chown zap:zap /zap/wrk
+USER zap
+WORKDIR /zap/wrk
+# Java por IPv4: en muchas redes de contenedores no hay ruta IPv6 («Network is unreachable»).
+ENV TFA_RUNNER_KIND=dast _JAVA_OPTIONS=-Djava.net.preferIPv4Stack=true
+ENTRYPOINT ["python3", "-u", "/opt/taskflow/agent.py"]

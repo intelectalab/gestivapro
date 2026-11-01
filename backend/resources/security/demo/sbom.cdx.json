@@ -1,0 +1,14 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.5",
+ "components": [
+  {
+   "name": "lodash",
+   "version": "4.17.20"
+  },
+  {
+   "name": "laravel/framework",
+   "version": "11.0.0"
+  }
+ ]
+}
