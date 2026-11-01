@@ -170,3 +170,16 @@ textarea.in { resize: vertical; font-family: var(--font-body); line-height: 1.5;
 .details .in { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 13.5px; }
 .cell-edit { border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 6px; font: inherit; color: inherit; width: 100%; box-sizing: border-box; }
 .cell-edit:hover, .cell-edit:focus { border-color: var(--border-strong); background: var(--surface); }
+
+/* S5 · Hallazgos: barra de acciones en lote, ficha (datos, código, historial) */
+.sel-bar { background: var(--brand); color: #fff; border-radius: 12px; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+.finding-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 960px) { .finding-grid { grid-template-columns: minmax(0, 1fr); } }
+.kv { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 8px 14px; font-size: 13.5px; margin: 0; }
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; }
+@media (max-width: 560px) { .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; } .kv dd { margin-bottom: 8px; } }
+pre.code-block { margin: 0; padding: 14px 16px; background: #0f1b2d; color: #d7e3f4; border-radius: 12px; font: 12.5px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; }
+.ev-row { display: flex; gap: 10px; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.kpi-link { color: inherit; text-decoration: none; display: grid; }
+.kpi-link:hover .kpi { border-color: var(--border-strong); }

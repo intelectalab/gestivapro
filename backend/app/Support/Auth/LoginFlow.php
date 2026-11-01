@@ -6,6 +6,7 @@ use App\Models\EmailLoginCode;
 use App\Models\LoginAttempt;
 use App\Models\User;
 use App\Support\Mail\OrgMailer;
+use App\Support\Notify\Notifier;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -143,6 +144,14 @@ class LoginFlow
         $request->session()->regenerate();
 
         $user->forceFill(['failed_logins' => 0, 'locked_until' => null, 'last_login_at' => now()])->saveQuietly();
+        // S5-10: aviso si entra desde una dirección que no usó en los últimos 90 días (y no es su primer ingreso).
+        $successes = LoginAttempt::where('user_id', $user->id)->where('success', true)->where('created_at', '>=', now()->subDays(90));
+        if ((clone $successes)->exists() && ! (clone $successes)->where('ip', $request->ip())->exists()) {
+            app(Notifier::class)->accountAlert($user, 'new_device', 'Ingreso a tu cuenta desde un equipo o red nuevos', [
+                'Alguien entró a tu cuenta el '.now()->format('d/m/Y H:i').' desde una dirección que no usabas.',
+                'Si fuiste tú, no hagas nada. Si no, cambia tu contraseña y revisa tus sesiones en Mi cuenta.',
+            ]);
+        }
         $this->log($user->email, $user, $request, true, null);
 
         // Si pertenece a una sola organización activa, entra directo a ella.
@@ -199,6 +208,12 @@ class LoginFlow
             $data['locked_until'] = now()->addMinutes($policy['lock_minutes']);
         }
         $user->forceFill($data)->saveQuietly();
+        if ($failed === $policy['max_attempts']) {
+            app(Notifier::class)->accountAlert($user, 'account_locked', 'Tu cuenta se bloqueó por intentos fallidos', [
+                "Hubo {$failed} intentos de ingreso con una contraseña incorrecta; el ingreso quedó bloqueado {$policy['lock_minutes']} minutos.",
+                'Si no fuiste tú, cambia tu contraseña y activa el segundo factor en Mi cuenta.',
+            ]);
+        }
     }
 
     private function hashCode(string $code): string

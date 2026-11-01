@@ -5,12 +5,16 @@ use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CiUploadController;
 use App\Http\Controllers\Api\GitHubWebhookController;
+use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\InvitationController;
+use App\Http\Controllers\Api\OpsController;
 use App\Http\Controllers\Api\OrgSettingsController;
 use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PlatformController;
 use App\Http\Controllers\Api\Projects\CodeController;
+use App\Http\Controllers\Api\Projects\DeliveryController;
 use App\Http\Controllers\Api\Projects\DeploymentController;
+use App\Http\Controllers\Api\Projects\FindingController;
 use App\Http\Controllers\Api\Projects\IntegrationController;
 use App\Http\Controllers\Api\Projects\IssueController;
 use App\Http\Controllers\Api\Projects\LifecycleController;
@@ -32,6 +36,8 @@ use Illuminate\Support\Facades\Route;
 */
 Route::get('/apariencia', [SystemController::class, 'appearance'])->name('api.appearance');
 Route::get('/estado', [SystemController::class, 'status'])->name('api.status');
+// S5 · Salud para un monitor externo: solo bien o mal, sin detalles.
+Route::get('/salud', [OpsController::class, 'status'])->middleware('throttle:60,1')->name('api.health');
 Route::get('/organizaciones/{orgId}/{kind}', [OrgSettingsController::class, 'image'])->whereIn('kind', ['logo', 'favicon'])->name('api.org.image');
 
 Route::get('/auth/paso', [AuthController::class, 'pending'])->name('api.auth.pending');
@@ -94,6 +100,7 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::put('/acceso', [OrgSettingsController::class, 'updateAccess'])->name('api.org.access');
                 Route::put('/correo', [OrgSettingsController::class, 'updateMail'])->name('api.org.mail');
                 Route::post('/correo/prueba', [OrgSettingsController::class, 'testMail'])->middleware('throttle:5,1')->name('api.org.mail.test');
+                Route::put('/seguridad-entrega', [OrgSettingsController::class, 'updateDelivery'])->name('api.org.delivery');
             });
 
             Route::middleware('org:users_manage')->group(function () {
@@ -124,6 +131,15 @@ Route::middleware('auth:sanctum')->group(function () {
         // Proyectos e incidencias (S2). Cada controlador revisa los permisos del proyecto.
         Route::middleware('org')->group(function () {
             Route::get('/mi-trabajo', [MyWorkController::class, 'index'])->name('api.my_work');
+
+            // S5 · Inicio, semáforo de entregas y avisos
+            Route::get('/inicio', [HomeController::class, 'home'])->name('api.home');
+            Route::get('/entregas', [HomeController::class, 'semaphore'])->name('api.semaphore');
+            Route::get('/avisos', [HomeController::class, 'notices'])->name('api.notices');
+            Route::post('/avisos/leidos', [HomeController::class, 'readAllNotices'])->name('api.notices.read_all');
+            Route::post('/avisos/{notice}/leido', [HomeController::class, 'readNotice'])->whereNumber('notice')->name('api.notices.read');
+            Route::get('/avisos/preferencias', [HomeController::class, 'noticePrefs'])->name('api.notices.prefs');
+            Route::put('/avisos/preferencias', [HomeController::class, 'updateNoticePrefs'])->name('api.notices.prefs.update');
             Route::get('/org/tipos', [MyWorkController::class, 'types'])->name('api.org.types');
             Route::patch('/org/tipos/{type}', [MyWorkController::class, 'updateType'])->middleware('org:settings_manage')->name('api.org.types.update');
 
@@ -183,6 +199,13 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/despliegues', [DeploymentController::class, 'store'])->middleware('throttle:10,1')->name('api.deployments.store');
                 Route::patch('/despliegues/{deployment}', [DeploymentController::class, 'update'])->whereNumber('deployment')->name('api.deployments.update');
 
+                // S5 · Entrega y Estándar mínimo
+                Route::get('/entrega', [DeliveryController::class, 'show'])->name('api.delivery');
+                Route::post('/entrega/forzar', [DeliveryController::class, 'force'])->middleware('throttle:10,1')->name('api.delivery.force');
+                Route::post('/entrega/puntos/{code}', [DeliveryController::class, 'check'])->where('code', '[SFsf][0-9]{1,2}')->middleware('throttle:30,1')->name('api.delivery.check');
+                Route::delete('/entrega/puntos/{code}', [DeliveryController::class, 'uncheck'])->where('code', '[SFsf][0-9]{1,2}')->name('api.delivery.uncheck');
+                Route::get('/entrega/puntos/{code}/archivo', [DeliveryController::class, 'evidence'])->where('code', '[SFsf][0-9]{1,2}')->name('api.delivery.evidence');
+
                 // S3 · Ciclo de vida
                 Route::get('/ciclo', [LifecycleController::class, 'show'])->name('api.projects.lifecycle');
                 Route::put('/ciclo', [LifecycleController::class, 'configure'])->name('api.projects.lifecycle.configure');
@@ -210,6 +233,14 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::post('/activos/{asset}/archivo', [SecurityController::class, 'uploadZip'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.zip');
                     Route::put('/activos/{asset}/perfil', [SecurityController::class, 'updateProfile'])->whereNumber('asset')->name('api.security.assets.profile');
                     Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');
+                    // S5 · Hallazgos
+                    Route::get('/hallazgos', [FindingController::class, 'index'])->name('api.findings');
+                    Route::post('/hallazgos/lote', [FindingController::class, 'bulk'])->middleware('throttle:20,1')->name('api.findings.bulk');
+                    Route::get('/hallazgos/{finding}', [FindingController::class, 'show'])->whereNumber('finding')->name('api.findings.show');
+                    Route::patch('/hallazgos/{finding}', [FindingController::class, 'update'])->whereNumber('finding')->name('api.findings.update');
+                    Route::post('/hallazgos/{finding}/incidencia', [FindingController::class, 'createIssue'])->whereNumber('finding')->name('api.findings.issue');
+                    Route::post('/hallazgos/{finding}/decision', [FindingController::class, 'decide'])->whereNumber('finding')->name('api.findings.decide');
+                    Route::delete('/hallazgos/{finding}/decision', [FindingController::class, 'revokeDecision'])->whereNumber('finding')->name('api.findings.decide.revoke');
                     Route::post('/escaneos', [SecurityController::class, 'scanNow'])->middleware('throttle:20,1')->name('api.security.jobs.store');
                     Route::post('/escaneos/subir', [SecurityController::class, 'upload'])->middleware('throttle:20,1')->name('api.security.jobs.upload');
                     Route::post('/escaneos/{job}/cancelar', [SecurityController::class, 'cancel'])->whereNumber('job')->name('api.security.jobs.cancel');
@@ -245,6 +276,11 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/integraciones', [RunnersController::class, 'updateIntel'])->name('api.platform.intel');
             Route::post('/integraciones/{source}/archivo', [RunnersController::class, 'uploadIntel'])->whereIn('source', ['epss', 'kev'])->middleware('throttle:10,1')->name('api.platform.intel.upload');
             Route::post('/integraciones/sincronizar', [RunnersController::class, 'syncIntel'])->middleware('throttle:3,1')->name('api.platform.intel.sync');
+            // S5 · copias y salud
+            Route::get('/copias', [OpsController::class, 'index'])->name('api.platform.backups');
+            Route::post('/copias', [OpsController::class, 'store'])->middleware('throttle:10,1')->name('api.platform.backups.store');
+            Route::post('/copias/{backup}/descargar', [OpsController::class, 'download'])->whereNumber('backup')->middleware('throttle:10,1')->name('api.platform.backups.download');
+            Route::get('/salud', [OpsController::class, 'health'])->name('api.platform.health');
         });
     });
 });

@@ -4,6 +4,8 @@ namespace App\Support\Security;
 
 use App\Models\Finding;
 use App\Models\VulnIntel;
+use App\Support\Delivery\DeliverySettings;
+use App\Support\Delivery\Findings;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -161,12 +163,12 @@ class IntelSync
     private function recompute(): void
     {
         $this->context->runAsSystem(function (): void {
-            Finding::with('asset:id,criticality')->whereNotNull('cve')->whereIn('status', ['nuevo', 'abierto'])->chunkById(500, function ($findings): void {
+            Finding::with('asset:id,criticality')->whereNotNull('cve')->whereIn('status', Finding::OPEN)->chunkById(500, function ($findings): void {
                 $intel = VulnIntel::whereIn('cve', $findings->pluck('cve')->unique())->get()->keyBy('cve');
                 foreach ($findings as $f) {
-                    $p = Priority::compute($f->severity, $f->cve, $f->asset->criticality, $intel[$f->cve] ?? null);
+                    $p = Priority::compute($f->severity, $f->cve, $f->asset->criticality, $intel[$f->cve] ?? null, $f->cvss, DeliverySettings::forOrg($f->org_id));
                     if ($p['priority'] !== $f->priority || $p['reason'] !== $f->priority_reason) {
-                        $f->forceFill(['priority' => $p['priority'], 'priority_reason' => $p['reason']])->save();
+                        $f->forceFill(['priority' => $p['priority'], 'priority_reason' => $p['reason']] + ($p['priority'] !== $f->priority ? ['due_on' => Findings::dueOn($f->org_id, $p['priority'], $f->first_seen_at)] : []))->save();
                     }
                 }
             });

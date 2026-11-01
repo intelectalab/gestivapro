@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { NewBadge } from '../components/ui'
+import { HelpButton } from '../help/HelpButton'
+import { NoticeBell } from '../pages/delivery/NoticeBell'
 import { NewProjectButton } from '../pages/projects/NewProjectModal'
 import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
@@ -117,7 +119,7 @@ function SubNav({ children }: { children: ReactNode }) {
   )
 }
 
-export function AppShell({ crumb, title, actions, tabs, nav, navContext, children }: { crumb: string; title: string; actions?: ReactNode; tabs?: ReactNode; nav?: NavItem[]; navContext?: ReactNode; children: ReactNode }) {
+export function AppShell({ crumb, title, actions, search, tabs, nav, navContext, children }: { crumb: string; title: string; actions?: ReactNode; search?: ReactNode; tabs?: ReactNode; nav?: NavItem[]; navContext?: ReactNode; children: ReactNode }) {
   const { pathname } = useLocation()
   // El menú del celular queda abierto solo en la página donde se abrió: al navegar se cierra.
   const [openOn, setOpenOn] = useState<string | null>(null)
@@ -139,20 +141,15 @@ export function AppShell({ crumb, title, actions, tabs, nav, navContext, childre
             <div className="crumb">{trail}</div>
             <h1>{title}</h1>
           </div>
-          <label className="tf-search">
-            Buscar
-            <input type="search" placeholder="Buscar o ejecutar un comando…" disabled title="La búsqueda llega en S7b" />
-          </label>
+          {search ?? (
+            <label className="tf-search">
+              Buscar
+              <input type="search" placeholder="Buscar o ejecutar un comando…" disabled title="La búsqueda llega en S7b" />
+            </label>
+          )}
           <span className="tf-actions">{actions ?? <NewProjectButton />}</span>
-          <Link className="btn tf-iconbtn" to="/ayuda" aria-label="Ayuda de esta pantalla">
-            ?
-          </Link>
-          <button type="button" className="btn tf-iconbtn" aria-label="Notificaciones (llegan en S5)" title="Las notificaciones llegan en S5" disabled>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-              <path d="M10 21a2 2 0 0 0 4 0" />
-            </svg>
-          </button>
+          <HelpButton />
+          <NoticeBell />
           <UserMenu />
         </header>
         {tabs && <SubNav>{tabs}</SubNav>}

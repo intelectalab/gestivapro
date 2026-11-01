@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
  * Qué puede hacer una persona dentro de un proyecto:
  *  - el Administrador de la organización: todo;
  *  - quien ve todos los proyectos (Área de revisión): ver, comentar, exportar, ver el código y la seguridad, y aprobar puertas del ciclo;
+ *    con «Aceptar riesgos / Forzar entregas en todos los proyectos» (S5), además esos dos permisos en cada proyecto;
  *  - un integrante: los permisos de su rol de proyecto;
  *  - cualquiera de la organización, si el proyecto es visible para la organización: solo ver.
  * Un proyecto archivado es de solo lectura (salvo para quien lo administra, que puede reactivarlo).
@@ -44,6 +45,12 @@ class ProjectAccess
 
         if (in_array('projects_all', $orgPerms, true)) {
             $perms = array_merge($perms, ['view', 'comment', 'export', 'code_view', 'sec_view']);
+            if (in_array('risk_accept_all', $orgPerms, true)) {
+                $perms[] = 'sec_accept';
+            }
+            if (in_array('delivery_force_all', $orgPerms, true)) {
+                $perms[] = 'delivery_force';
+            }
         }
         if ($project->visibility === 'organizacion' && $this->access->membership($user) !== null) {
             $perms[] = 'view';

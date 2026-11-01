@@ -9,6 +9,9 @@ use App\Models\ScanArtifact;
 use App\Models\ScanJob;
 use App\Models\SecAsset;
 use App\Models\VulnIntel;
+use App\Support\Delivery\DeliverySettings;
+use App\Support\Delivery\Findings;
+use App\Support\Notify\Notifier;
 use App\Support\Projects\Activities;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -21,13 +24,18 @@ use Throwable;
  *  1. los guarda tal cual, fuera de la carpeta pública, con su huella (se conservan 180 días);
  *  2. después de responder, los lee y consolida los hallazgos del activo por su huella:
  *     nuevo (no se había visto), repetido (ya estaba) o cerrado (estaba abierto y este escaneo,
- *     con el mismo motor, ya no lo encontró). Si un hallazgo cerrado vuelve a aparecer, se reabre.
+ *     con el mismo motor, ya no lo encontró). Si un hallazgo cerrado o marcado como corregido vuelve
+ *     a aparecer, se reabre (S5). Falso positivo y riesgo aceptado se respetan;
+ *  3. avisa al momento a los líderes si apareció un hallazgo crítico nuevo.
  */
 class ScanIngest
 {
     public const MAX_FILES = 10;
 
     public const MAX_BYTES = 20 * 1024 * 1024;
+
+    /** @var list<Finding> hallazgos críticos nuevos del escaneo que se está procesando */
+    private array $newCritical = [];
 
     /**
      * Guarda los archivos del trabajo y deja el proceso para después de responder.
@@ -60,6 +68,7 @@ class ScanIngest
         $engines = [];
         $counts = ['nuevos' => 0, 'repetidos' => 0, 'cerrados' => 0, 'componentes' => 0];
         $errors = [];
+        $this->newCritical = [];
 
         try {
             DB::transaction(function () use ($job, $asset, &$seen, &$engines, &$counts, &$errors): void {
@@ -88,9 +97,13 @@ class ScanIngest
 
                 // Lo que estaba abierto, lo buscó el mismo motor y ya no apareció: se cierra.
                 if ($engines !== []) {
-                    $counts['cerrados'] = Finding::where('asset_id', $asset->id)->whereIn('status', ['nuevo', 'abierto'])
-                        ->whereIn('engine', array_keys($engines))->whereNotIn('fingerprint', array_keys($seen) ?: [''])
-                        ->update(['status' => 'cerrado', 'closed_at' => now(), 'updated_at' => now()]);
+                    $toClose = Finding::where('asset_id', $asset->id)->whereIn('status', Finding::OPEN)
+                        ->whereIn('engine', array_keys($engines))->whereNotIn('fingerprint', array_keys($seen) ?: [''])->get();
+                    foreach ($toClose as $finding) {
+                        $finding->forceFill(['status' => 'cerrado', 'closed_at' => now()])->save();
+                        Findings::log($finding, null, "El escaneo #{$job->id} ya no lo encontró: se cerró");
+                    }
+                    $counts['cerrados'] = $toClose->count();
                 }
             });
         } catch (Throwable $e) {
@@ -114,6 +127,16 @@ class ScanIngest
             'finished_at' => now(),
         ])->save();
 
+        if ($this->newCritical !== []) {
+            $notifier = app(Notifier::class);
+            $n = count($this->newCritical);
+            $first = $this->newCritical[0];
+            $notifier->send($notifier->projectLeads($job->project), 'finding_critical',
+                $n === 1 ? "Hallazgo crítico nuevo en {$job->project->name}: {$first->title}" : "{$n} hallazgos críticos nuevos en {$job->project->name}",
+                $n === 1 ? "/proyectos/{$job->project->key}/seguridad/hallazgos/{$first->id}" : "/proyectos/{$job->project->key}/seguridad/hallazgos",
+                $job->project, true, "scan:{$job->id}:critical");
+        }
+
         Activities::log($job->project, null, 'security.scan', "Escaneo de {$asset->name}: {$counts['nuevos']} nuevos, {$counts['repetidos']} repetidos y {$counts['cerrados']} cerrados");
     }
 
@@ -124,22 +147,35 @@ class ScanIngest
     private function upsert(ScanJob $job, SecAsset $asset, array $f): bool
     {
         $intel = ! empty($f['cve']) ? VulnIntel::find($f['cve']) : null;
-        $priority = Priority::compute($f['severity'], $f['cve'] ?? null, $asset->criticality, $intel);
+        $priority = Priority::compute($f['severity'], $f['cve'] ?? null, $asset->criticality, $intel, isset($f['cvss']) ? (float) $f['cvss'] : null, DeliverySettings::forOrg($asset->org_id));
         $finding = Finding::where('asset_id', $asset->id)->where('fingerprint', $f['fingerprint'])->first();
         $isNew = $finding === null;
 
         $finding ??= new Finding(['project_id' => $asset->project_id, 'asset_id' => $asset->id, 'fingerprint' => $f['fingerprint'], 'status' => 'nuevo', 'first_seen_job_id' => $job->id, 'first_seen_at' => now()]);
         $finding->fill(array_intersect_key($f, array_flip(['title', 'category', 'engine', 'rule_id', 'cwe', 'cve', 'package', 'package_version', 'fixed_version', 'cvss', 'severity', 'file', 'line', 'location', 'snippet', 'description'])));
+        $priorityChanged = $isNew || $finding->priority !== $priority['priority'];
         $finding->fill(['priority' => $priority['priority'], 'priority_reason' => $priority['reason'], 'last_seen_job_id' => $job->id, 'last_seen_at' => now()]);
-        if (! $isNew) {
-            if ($finding->status === 'cerrado') {
-                $finding->reopened_count++;
-                $finding->closed_at = null;
-            }
-            $finding->status = 'abierto';
+        if ($priorityChanged) {
+            $finding->due_on = Findings::dueOn($asset->org_id, $priority['priority'], $finding->first_seen_at);
+        }
+        $reopened = null;
+        if (! $isNew && in_array($finding->status, ['cerrado', 'corregido'], true)) {
+            $reopened = $finding->status === 'cerrado' ? "Se volvió a ver en el escaneo #{$job->id}: se reabrió" : "Estaba marcado como corregido, pero el escaneo #{$job->id} lo volvió a ver";
+            $finding->reopened_count++;
+            $finding->closed_at = null;
+            $finding->fixed_at = null;
+            $finding->status = $finding->assignee_id || $finding->issue_id ? 'en_correccion' : 'nuevo';
         }
         $finding->org_id = $asset->org_id;
         $finding->save();
+        if ($isNew) {
+            Findings::log($finding, null, "Primera vez visto en el escaneo #{$job->id} ({$f['engine']})");
+            if ($finding->priority === 'critica') {
+                $this->newCritical[] = $finding;
+            }
+        } elseif ($reopened) {
+            Findings::log($finding, null, $reopened);
+        }
 
         $occurrence = new FindingOccurrence(['finding_id' => $finding->id, 'job_id' => $job->id, 'engine' => $f['engine']]);
         $occurrence->org_id = $asset->org_id;

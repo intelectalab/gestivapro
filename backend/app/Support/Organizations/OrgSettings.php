@@ -44,6 +44,20 @@ class OrgSettings
             'billing' => true,
         ],
         'labels' => [],
+        // S5 · «Seguridad y entrega»: plazos de corrección (días), cómo se calcula la prioridad, bloqueo y avisos.
+        'delivery' => [
+            'sla_critica' => 7,
+            'sla_alta' => 30,
+            'sla_media' => 90,
+            'sla_baja' => 180,
+            'cvss_critical' => 9.0, // en activos de criticidad alta o crítica
+            'cvss_high' => 7.0,
+            'epss_high' => 10, // %
+            'block_from' => 'alta', // critica | alta | media
+            'warn_days' => 3,
+            'require_threat_model' => false, // llega en S13
+            'scan_timeout' => 30,
+        ],
     ];
 
     /** Módulos que se pueden apagar, con el nombre que ve la gente. */

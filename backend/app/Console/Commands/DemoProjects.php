@@ -5,7 +5,10 @@ namespace App\Console\Commands;
 use App\Models\Activity;
 use App\Models\CiRun;
 use App\Models\CiToken;
+use App\Models\DeliveryCheck;
 use App\Models\Environment;
+use App\Models\Finding;
+use App\Models\FindingEvent;
 use App\Models\Issue;
 use App\Models\IssueCodeLink;
 use App\Models\IssueType;
@@ -28,6 +31,8 @@ use App\Models\VulnIntel;
 use App\Models\Webhook;
 use App\Models\WorkflowState;
 use App\Support\Delivery\DeploymentRegistry;
+use App\Support\Delivery\Findings;
+use App\Support\Delivery\Standard;
 use App\Support\Projects\IssueService;
 use App\Support\Projects\ProjectFactory;
 use App\Support\Security\ScanIngest;
@@ -103,6 +108,7 @@ class DemoProjects
                     $this->fillPcl($project, $carla, $people);
                     $this->fillPclDelivery($project, $carla, $people);
                     $this->fillPclSecurity($project, $carla, $people);
+                    $this->fillPclFindings($project, $carla, $people);
                 } else {
                     foreach (['Configurar el ambiente de pruebas', 'Revisar requisitos con el cliente', 'Primera versión del módulo principal'] as $i => $title) {
                         $this->issues->create($project, ['type_id' => IssueType::where('key', $i === 2 ? 'historia' : 'tarea')->value('id'), 'title' => $title, 'priority' => 'media', 'points' => [2, 3, 8][$i]], $carla, false);
@@ -110,8 +116,111 @@ class DemoProjects
                 }
             }
 
+            if ($created > 0) {
+                $this->fillOtherDeliveries($carla);
+            }
+
             return $created;
         });
+    }
+
+    /**
+     * S5: hallazgos de PCL atendidos de distintas formas (como el prototipo) y evidencias de la entrega 2.4.
+     * La 2.4 queda en rojo: hay hallazgos críticos abiertos y puntos sin evidencia.
+     */
+    private function fillPclFindings(Project $project, User $carla, $people): void
+    {
+        $findings = app(Findings::class);
+        $issues = Issue::where('project_id', $project->id)->get()->keyBy('number');
+        $byRule = Finding::where('project_id', $project->id)->orderBy('id')->get();
+        $pick = fn (string $rule) => $byRule->first(fn (Finding $f) => $f->rule_id === $rule && $f->isOpen());
+        $seen = function (?Finding $f, int $daysAgo): void {
+            if ($f) {
+                $f->forceFill(['first_seen_at' => now()->subDays($daysAgo)])->save();
+                $f->forceFill(['due_on' => Findings::dueOn($f->org_id, $f->priority, $f->first_seen_at)])->save();
+                FindingEvent::where('finding_id', $f->id)->update(['created_at' => $f->first_seen_at]);
+            }
+        };
+
+        if ($sql = $pick('php.lang.security.injection.tainted-sql-string')) {
+            $seen($sql, 5);
+            $findings->assign($sql, $people['luis'], $carla);
+            $sql->forceFill(['issue_id' => $issues[87]->id])->save();
+            Findings::log($sql, $carla, 'Vinculó la incidencia PCL-87');
+        }
+        if ($stripe = $pick('stripe-secret-token')) {
+            $seen($stripe, 9);
+            $findings->assign($stripe, $people['luis'], $carla);
+        }
+        if ($lodash = $pick('CVE-2021-23337')) {
+            $seen($lodash, 12);
+            $findings->assign($lodash, $people['luis'], $carla);
+            $lodash->forceFill(['issue_id' => $issues[88]->id])->save();
+        }
+        if ($csp = $pick('10038')) {
+            $csp->forceFill(['issue_id' => $issues[91]->id])->save();
+        }
+        if ($md5 = $pick('php.lang.security.weak-crypto.md5')) {
+            $findings->assign($md5, $people['luis'], $carla);
+            $findings->setStatus($md5, 'corregido', $people['luis']);
+        }
+        if ($aws = $pick('aws-access-token')) {
+            $findings->decide($aws, 'falso_positivo', 'Es la clave de ejemplo de la documentación de AWS (AKIA…EXAMPLE) que usan las pruebas, no una clave real.', null, $carla);
+        }
+        $csp2 = $byRule->filter(fn (Finding $f) => $f->rule_id === '10038' && $f->isOpen())->skip(1)->first();
+        if ($csp2) {
+            $findings->decide($csp2, 'riesgo_aceptado', 'Solo accesible en red interna hasta la versión 2.5, cuando se publica con la CSP nueva.', today()->addDays(60)->toDateString(), $carla);
+        }
+
+        // Evidencias de la versión 2.4 (las demás quedan pendientes).
+        $version = Version::where('project_id', $project->id)->where('name', '2.4')->first();
+        foreach ([
+            ['S7', 'Pruebas de acceso con dos usuarios: ninguno ve pagos del otro (ver prueba IdorTest).', 'https://github.com/pcl/portal-pagos/actions/runs/9014', 'rocio'],
+            ['S8', 'Bloqueo de 15 minutos tras 5 intentos, probado en QA (PCL-85).', 'https://github.com/pcl/portal-pagos/pull/209', 'rocio'],
+            ['S9', 'Contraseñas con bcrypt (Hash::make); sin usuarios por defecto en la base de producción.', 'https://github.com/pcl/portal-pagos/blob/main/app/Models/User.php', 'luis'],
+            ['S10', 'Comprobantes: solo PDF/JPG de 5 MB, guardados en storage/app fuera de public.', 'https://github.com/pcl/portal-pagos/pull/198', 'luis'],
+            ['F2', 'Prueba con k6: 200 usuarios simultáneos, tiempo medio 380 ms.', 'https://github.com/pcl/portal-pagos/wiki/Carga-2.4', 'rocio'],
+            ['F5', 'Form Requests en todos los formularios de pago y registro.', 'https://github.com/pcl/portal-pagos/pull/196', 'luis'],
+        ] as [$code, $evidence, $link, $who]) {
+            DeliveryCheck::create(['project_id' => $project->id, 'version_id' => $version->id, 'code' => $code, 'result' => 'cumple', 'evidence' => $evidence, 'link' => $link, 'checked_by' => $people[$who]->id, 'checked_at' => now()->subDays(2)]);
+        }
+    }
+
+    /**
+     * S5: una versión próxima en los demás proyectos, para que el semáforo tenga de todo:
+     * CRM en verde (escaneos limpios, CI correcto y evidencias), CIT y ERP en ámbar (sin escaneos),
+     * TEC en rojo (un punto marcado como no cumple) y NE sin el Estándar mínimo.
+     */
+    private function fillOtherDeliveries(User $carla): void
+    {
+        foreach (['CIT' => ['1.3', 6], 'CRM' => ['3.1', 12], 'ERP' => ['0.9', 2], 'TEC' => ['2.0', 20], 'NE' => ['1.0', 30]] as $key => [$name, $days]) {
+            $project = Project::where('key', $key)->first();
+            if (! $project || Version::where('project_id', $project->id)->exists()) {
+                continue;
+            }
+            $version = Version::create(['project_id' => $project->id, 'name' => $name, 'release_on' => today()->addDays($days), 'status' => 'en_curso']);
+            if ($key === 'NE') {
+                $project->forceFill(['apply_delivery_standard' => false])->save();
+            }
+            if ($key === 'TEC') {
+                DeliveryCheck::create(['project_id' => $project->id, 'version_id' => $version->id, 'code' => 'S14', 'result' => 'falla', 'evidence' => 'La prueba de aislamiento mostró cursos de otra empresa en el reporte general.', 'checked_by' => $carla->id, 'checked_at' => now()->subDay()]);
+            }
+            if ($key !== 'CRM') {
+                continue;
+            }
+            $repo = Repository::create(['project_id' => $project->id, 'owner' => 'gsc', 'name' => 'crm-saas', 'default_branch' => 'main', 'hook_token' => Str::random(48), 'sync_enabled' => false, 'last_synced_at' => now(), 'connected_by' => $carla->id]);
+            CiRun::create(['repository_id' => $repo->id, 'external_id' => 7100, 'number' => 412, 'name' => 'CI', 'branch' => 'main', 'head_sha' => $this->commitSha('c0ffee1'), 'result' => 'correcto', 'summary' => '128 pruebas correctas', 'steps' => ['Pruebas', 'Seguridad'], 'duration_seconds' => 420, 'started_at' => $this->at(0, '08:10')]);
+            foreach ([['repo', 'gsc/crm-saas', 'https://github.com/gsc/crm-saas', ['opengrep', 'gitleaks', 'trivy']], ['url', 'https://qa.crm.gsc.pe', 'https://qa.crm.gsc.pe', ['zap']]] as [$kind, $assetName, $ref, $engines]) {
+                $asset = SecAsset::create(['project_id' => $project->id, 'kind' => $kind, 'name' => $assetName, 'ref' => $ref, 'criticality' => 'media', 'environment' => $kind === 'url' ? 'qa' : null, 'created_by' => $carla->id]);
+                ScanProfile::create(['asset_id' => $asset->id, 'engines' => $engines, 'schedule' => 'semanal', 'timeout_min' => 30, 'zap_mode' => 'pasivo']);
+                ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'ci', 'status' => 'terminado', 'engines' => $engines, 'summary' => ['nuevos' => 0, 'repetidos' => 0, 'cerrados' => 0, 'componentes' => 0, 'motores' => $engines], 'queued_at' => $this->at(1, '02:00'), 'started_at' => $this->at(1, '02:00'), 'finished_at' => $this->at(1, '02:20')]);
+            }
+            foreach (Standard::items() as $item) {
+                if ($item['kind'] !== 'auto') {
+                    DeliveryCheck::create(['project_id' => $project->id, 'version_id' => $version->id, 'code' => $item['code'], 'result' => 'cumple', 'evidence' => 'Revisado en la preparación de la versión 3.1.', 'link' => 'https://github.com/gsc/crm-saas/wiki/Entrega-3.1', 'checked_by' => $carla->id, 'checked_at' => now()->subDay()]);
+                }
+            }
+        }
     }
 
     private function fillPcl(Project $project, User $carla, $people): void

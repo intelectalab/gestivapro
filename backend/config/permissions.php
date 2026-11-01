@@ -18,6 +18,8 @@ return [
             'audit_log_view' => ['Ver la bitácora', 'Consultar el registro de todo lo que se hizo'],
             'projects_create' => ['Crear proyectos', 'Crear proyectos nuevos en la organización'],
             'projects_all' => ['Ver todos los proyectos', 'Ver todos los proyectos aunque no sea miembro'],
+            'risk_accept_all' => ['Aceptar riesgos en todos los proyectos', 'Marcar falso positivo o riesgo aceptado en cualquier proyecto que ve'],
+            'delivery_force_all' => ['Forzar entregas en todos los proyectos', 'Liberar una versión con puntos pendientes en cualquier proyecto, con motivo y segundo factor'],
         ],
         'project' => [
             'view' => ['Ver', 'Ver el proyecto y sus incidencias'],
@@ -48,7 +50,7 @@ return [
     'roles' => [
         'org' => [
             'admin' => ['Administrador', 'Toda la organización: usuarios, roles, apariencia y ajustes', '*'],
-            'revision' => ['Área de revisión', 'Ve todos los proyectos para verificar entregas; no configura la organización', ['projects_all', 'audit_log_view']],
+            'revision' => ['Área de revisión', 'Ve todos los proyectos para verificar entregas; no configura la organización', ['projects_all', 'audit_log_view', 'risk_accept_all', 'delivery_force_all']],
             'lider_proyectos' => ['Líder de proyectos', 'Crea proyectos y queda como líder de los que crea', ['projects_create']],
             'usuario' => ['Usuario', 'Solo sus proyectos', []],
         ],

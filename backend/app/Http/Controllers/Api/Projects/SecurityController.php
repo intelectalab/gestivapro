@@ -11,6 +11,7 @@ use App\Models\ScanProfile;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Support\Audit\AuditLogger;
+use App\Support\Delivery\DeliverySettings;
 use App\Support\Projects\Activities;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
@@ -31,7 +32,7 @@ class SecurityController extends ProjectBaseController
     public function summary(Request $request, Project $project): JsonResponse
     {
         $this->authorizeProject($project, 'sec_view');
-        $open = Finding::where('project_id', $project->id)->whereIn('status', ['nuevo', 'abierto']);
+        $open = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN);
         $byPriority = (clone $open)->selectRaw('priority, count(*) as n')->groupBy('priority')->pluck('n', 'priority');
         $kev = (clone $open)->whereNotNull('cve')->whereIn('cve', fn ($q) => $q->select('cve')->from('vuln_intel')->where('kev', true))->count();
         $assets = SecAsset::where('project_id', $project->id)->where('active', true)->orderBy('id')->get();
@@ -43,7 +44,9 @@ class SecurityController extends ProjectBaseController
             'kev' => $kev,
             'last_scan_at' => $last->max('finished_at')?->toIso8601String(),
             'verified_month' => Finding::where('project_id', $project->id)->where('status', 'cerrado')->where('closed_at', '>=', now()->startOfMonth())->count(),
-            'reopened' => Finding::where('project_id', $project->id)->where('reopened_count', '>', 0)->whereIn('status', ['nuevo', 'abierto'])->count(),
+            'reopened' => Finding::where('project_id', $project->id)->where('reopened_count', '>', 0)->whereIn('status', Finding::OPEN)->count(),
+            'overdue' => (clone $open)->whereDate('due_on', '<', today())->count(),
+            'due_soon' => (clone $open)->whereBetween('due_on', [today()->toDateString(), today()->addDays(7)->toDateString()])->count(),
             'assets' => $assets->map(fn (SecAsset $a) => $this->assetRow($a) + [
                 'open' => (int) ($openByAsset[$a->id] ?? 0),
                 'last' => isset($last[$a->id]) ? $this->jobSummary($last[$a->id]) : null,
@@ -56,7 +59,7 @@ class SecurityController extends ProjectBaseController
     {
         $this->authorizeProject($project, 'sec_view');
         $assets = SecAsset::with('profile')->where('project_id', $project->id)->orderByDesc('active')->orderBy('id')->get();
-        $openByAsset = Finding::where('project_id', $project->id)->whereIn('status', ['nuevo', 'abierto'])->selectRaw('asset_id, count(*) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
+        $openByAsset = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->selectRaw('asset_id, count(*) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
         $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->whereIn('status', ['terminado', 'fallo'])->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
         $repo = Repository::where('project_id', $project->id)->first();
 
@@ -82,7 +85,7 @@ class SecurityController extends ProjectBaseController
 
         $data['name'] = trim((string) ($data['name'] ?? '')) ?: Str::limit($data['ref'], 150, ''); // vacío = la referencia
         $asset = SecAsset::create($data + ['project_id' => $project->id, 'created_by' => $request->user()->id]);
-        ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => 'manual', 'timeout_min' => 30, 'zap_mode' => 'pasivo']);
+        ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => 'manual', 'timeout_min' => (int) DeliverySettings::forOrg($project->org_id)['scan_timeout'], 'zap_mode' => 'pasivo']);
         $audit->record('security.asset', "Registró el activo {$asset->name} en {$project->key}", $asset);
         Activities::log($project, null, 'security.asset', "Registró el activo {$asset->name}");
 

@@ -122,13 +122,13 @@ class SecurityScanTest extends TestCase
         $this->sendFromCi([UploadedFile::fake()->createWithContent('opengrep.sarif', json_encode($sarif))])->assertStatus(202);
         $second = $this->asSystem(fn () => ScanJob::latest('id')->first());
         $this->assertEquals(['nuevos' => 0, 'repetidos' => 1, 'cerrados' => 1], array_intersect_key($second->summary, array_flip(['nuevos', 'repetidos', 'cerrados'])));
-        $this->assertSame('abierto', $this->asSystem(fn () => $sql->fresh())->status);
+        $this->assertSame('nuevo', $this->asSystem(fn () => $sql->fresh())->status);
         $this->assertSame(3, $this->asSystem(fn () => Finding::where('engine', 'trivy')->where('status', 'nuevo')->count())); // Trivy no se envió: no se cierra lo suyo
 
         // Si el MD5 vuelve a aparecer, se reabre.
         $this->sendFromCi([$this->fixture('opengrep.sarif')])->assertStatus(202);
         $md5 = $this->asSystem(fn () => Finding::where('rule_id', 'like', '%md5%')->first());
-        $this->assertSame('abierto', $md5->status);
+        $this->assertSame('nuevo', $md5->status);
         $this->assertSame(1, $md5->reopened_count);
     }
 

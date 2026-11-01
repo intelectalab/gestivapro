@@ -6,6 +6,7 @@ use App\Http\Middleware\RequirePlatformAdmin;
 use App\Http\Middleware\ResetOrgContext;
 use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\Ops\ErrorLog;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -35,6 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // S5 · Cada error reportado queda agrupado en Plataforma › Copias y salud (sin datos personales).
+        $exceptions->report(fn (Throwable $e) => ErrorLog::capture($e));
         // Límite de pedidos: mensaje en español y cuánto esperar.
         $exceptions->render(fn (ThrottleRequestsException $e, Request $request) => $request->is('api/*') || $request->expectsJson()
             ? response()->json(['message' => 'Demasiados intentos. Espera '.max(1, (int) ceil(((int) ($e->getHeaders()['Retry-After'] ?? 60)) / 60)).' minuto(s) y vuelve a intentar.'], 429, $e->getHeaders())

@@ -8,6 +8,7 @@ import { useProject, when } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { githubActions, gitlabCi } from './ciTemplates'
+import { FindingsTab } from './FindingsPages'
 import { ProjectShell } from './ProjectRoute'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
@@ -16,7 +17,7 @@ const TABS = [
   { slug: '', label: 'Resumen', title: 'Seguridad' },
   { slug: 'activos', label: 'Activos', title: 'Activos' },
   { slug: 'escaneos', label: 'Perfiles y escaneos', title: 'Perfiles y escaneos' },
-  { slug: 'hallazgos', label: 'Hallazgos', title: 'Hallazgos', sprint: 'S5' },
+  { slug: 'hallazgos', label: 'Hallazgos', title: 'Hallazgos' },
   { slug: 'componentes', label: 'Componentes', title: 'Componentes', sprint: 'S10' },
   { slug: 'ci', label: 'Conectar CI', title: 'Conectar CI' },
   { slug: 'riesgo-ia', label: 'Riesgo IA', title: 'Riesgo IA', sprint: 'S12' },
@@ -79,21 +80,22 @@ export function SecurityRoute() {
     case 'activos': return <AssetsTab />
     case 'escaneos': return <ScansTab />
     case 'ci': return <CiTab />
+    case 'hallazgos': return <FindingsTab />
     default: return <SummaryTab />
   }
 }
 
-function SecurityShell({ slug, intro, actions, children }: { slug: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function SecurityShell({ slug, title, intro, actions, children }: { slug: string; title?: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const { project } = useProject()
   const meta = TABS.find((t) => t.slug === slug) ?? TABS[0]
   return (
     <ProjectShell
-      title={meta.title}
+      title={title ?? meta.title}
       actions={actions}
       tabs={
         <nav className="tabs" aria-label="Pestañas de Seguridad">
           {TABS.map((t) => (
-            <NavLink key={t.slug} end to={`/proyectos/${project.key}/seguridad${t.slug ? `/${t.slug}` : ''}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
+            <NavLink key={t.slug} end={t.slug !== 'hallazgos'} to={`/proyectos/${project.key}/seguridad${t.slug ? `/${t.slug}` : ''}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
               {t.label}
             </NavLink>
           ))}
@@ -118,7 +120,7 @@ function StatCard({ value, label, sub, color }: { value: ReactNode; label: strin
 
 // ---------- Resumen ----------
 
-type Summary = { open: Record<'critica' | 'alta' | 'media' | 'baja', number>; kev: number; last_scan_at: string | null; verified_month: number; reopened: number; assets: (Asset & { last: JobSummary | null })[]; can: Can }
+type Summary = { open: Record<'critica' | 'alta' | 'media' | 'baja', number>; kev: number; last_scan_at: string | null; verified_month: number; reopened: number; overdue: number; due_soon: number; assets: (Asset & { last: JobSummary | null })[]; can: Can }
 
 function SummaryTab() {
   const { project } = useProject()
@@ -163,16 +165,16 @@ function SummaryTab() {
       }
     >
       <div className="grid-kpi">
-        <StatCard color="#E5484D" value={data?.open.critica ?? '—'} label="Críticos abiertos" sub={data ? `${data.kev} en catálogo KEV` : undefined} />
-        <StatCard color="#F59E0B" value={data?.open.alta ?? '—'} label="Altos abiertos" sub="Asignar llega en S5" />
-        <StatCard color="#9AA4B2" value="—" label="SLA vencidos" sub="Plazos en S5" />
-        <StatCard color="#9AA4B2" value="—" label="Vencen en 7 días" sub="Plazos en S5" />
-        <StatCard color="#22A55A" value={data?.verified_month ?? '—'} label="Cerrados este mes" sub={data ? `${data.reopened} reabiertos` : undefined} />
+        <Link className="kpi-link" to={`/proyectos/${project.key}/seguridad/hallazgos?priority=critica`}><StatCard color="#E5484D" value={data?.open.critica ?? '—'} label="Críticos abiertos" sub={data ? `${data.kev} en catálogo KEV` : undefined} /></Link>
+        <Link className="kpi-link" to={`/proyectos/${project.key}/seguridad/hallazgos?priority=alta`}><StatCard color="#F59E0B" value={data?.open.alta ?? '—'} label="Altos abiertos" /></Link>
+        <Link className="kpi-link" to={`/proyectos/${project.key}/seguridad/hallazgos?sla=vencidos`}><StatCard color="#E5484D" value={data?.overdue ?? '—'} label="SLA vencidos" /></Link>
+        <Link className="kpi-link" to={`/proyectos/${project.key}/seguridad/hallazgos?sla=7dias`}><StatCard color="#F59E0B" value={data?.due_soon ?? '—'} label="Vencen en 7 días" /></Link>
+        <Link className="kpi-link" to={`/proyectos/${project.key}/seguridad/hallazgos?status=cerrado`}><StatCard color="#22A55A" value={data?.verified_month ?? '—'} label="Cerrados este mes" sub={data ? `${data.reopened} reabiertos` : undefined} /></Link>
       </div>
       <Card title="Hallazgos abiertos por prioridad">
         {(['critica', 'alta', 'media', 'baja'] as const).map((p) => (
           <div key={p} style={{ display: 'grid', gridTemplateColumns: '80px 1fr 40px', gap: 10, alignItems: 'center', fontSize: 14 }}>
-            <span>{LEVEL[p][0]}</span>
+            <Link to={`/proyectos/${project.key}/seguridad/hallazgos?priority=${p}`}>{LEVEL[p][0]}</Link>
             <div className="bar" role="progressbar" aria-label={`Prioridad ${LEVEL[p][0]}`} aria-valuenow={data?.open[p] ?? 0} aria-valuemin={0} aria-valuemax={total || 1}>
               <i style={{ width: `${total && data?.open[p] ? Math.max(2, (100 * data.open[p]) / total) : 0}%`, background: `var(--chip-${p === 'critica' ? 'crit' : p})` }} />
             </div>
@@ -182,7 +184,7 @@ function SummaryTab() {
         <span className="muted" style={{ fontSize: 12.5 }}>La prioridad combina la severidad, la probabilidad de explotación (EPSS), el catálogo KEV y la criticidad del activo.</span>
       </Card>
       <Card title="Entrega de la versión" isNew>
-        <span className="muted" style={{ fontSize: 13.5 }}>El semáforo de entrega con el Estándar mínimo llega en S5.</span>
+        <span className="muted" style={{ fontSize: 13.5 }}>El semáforo de la versión con el Estándar mínimo está en <Link to={`/proyectos/${project.key}/entrega`}>Entrega</Link>.</span>
       </Card>
       <Card title="Último escaneo por activo">
         <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos.' : 'Cargando…'} />

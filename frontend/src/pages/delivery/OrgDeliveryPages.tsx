@@ -1,0 +1,226 @@
+import { useState, type ChangeEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { Notice } from '../../components/feedback'
+import { SelectField, TextField } from '../../components/forms'
+import { Button, Card, EmptyState, ProgressBar } from '../../components/ui'
+import { AppShell } from '../../layout/AppShell'
+import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
+import { useApi } from '../../lib/useApi'
+import { useSubmit } from '../../lib/useSubmit'
+import { ConfigLayout } from '../config/ConfigLayout'
+import { dmy, LIGHT_SHORT, type Light } from './shared'
+import './delivery.css'
+
+type SemRow = { key: string; name: string; kind: string; light: Light; version: string | null; date: string | null; this_week: boolean; pending: string[]; pass_count: number; findings: number; owner: string | null; forced: boolean }
+type Semaphore = { rows: SemRow[]; counts: { rojo: number; ambar: number; verde: number; this_week: number }; warn_days: number }
+
+/** Semáforo de entregas (S5): qué proyectos pueden pasar a Producción, cuáles no y qué entregas vienen. */
+export function SemaphorePage() {
+  const { data, error } = useApi<Semaphore>('/entregas')
+  const [filter, setFilter] = useState<'todos' | 'semana' | 'rojo'>('todos')
+  const navigate = useNavigate()
+  const rows = (data?.rows ?? []).filter((r) => (filter === 'semana' ? r.this_week : filter === 'rojo' ? r.light === 'rojo' : true))
+
+  return (
+    <AppShell crumb="Proyectos › Organización" title="Semáforo de entregas" actions={<></>}>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+        Para el área de revisión: qué proyectos pueden pasar a Producción, cuáles no y qué entregas vienen. Se avisa {data?.warn_days ?? 3} días antes de cada entrega con puntos pendientes.
+      </p>
+      {error && <EmptyState title={error} />}
+      <div className="dl-kpis">
+        <div className="card dl-kpi"><span className="dl-dot rojo" /><div><b>{data?.counts.rojo ?? '—'}</b><div className="muted">En rojo · fallas</div></div></div>
+        <div className="card dl-kpi"><span className="dl-dot ambar" /><div><b>{data?.counts.ambar ?? '—'}</b><div className="muted">En ámbar · pendientes</div></div></div>
+        <div className="card dl-kpi"><span className="dl-dot verde" /><div><b>{data?.counts.verde ?? '—'}</b><div className="muted">En verde · listos</div></div></div>
+        <div className="card dl-kpi"><div><b style={{ color: 'var(--brand-link)' }}>{data?.counts.this_week ?? '—'}</b><div className="muted">Entregas esta semana</div></div></div>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Filtro">
+        {([['todos', 'Todos'], ['semana', 'Solo esta semana'], ['rojo', 'Solo en rojo']] as const).map(([k, label]) => (
+          <button key={k} type="button" className={`btn${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <section className="card" style={{ overflow: 'hidden', padding: 0 }}>
+        <div className="t-wrap">
+          <table className="t">
+            <thead>
+              <tr>
+                <th scope="col">Estado</th>
+                <th scope="col">Proyecto</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Próxima versión</th>
+                <th scope="col">Puntos pendientes</th>
+                <th scope="col">Hallazgos que bloquean</th>
+                <th scope="col">Responsable</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="muted">{data ? 'No hay proyectos con el Estándar mínimo para este filtro.' : 'Cargando…'}</td>
+                </tr>
+              )}
+              {rows.map((r) => (
+                <tr key={r.key} style={{ cursor: 'pointer' }} onClick={() => navigate(`/proyectos/${r.key}/entrega`)}>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <span className={`dl-dot ${r.light}`} /> <span style={{ fontWeight: 600 }}>{LIGHT_SHORT[r.light]}</span>
+                    {r.forced && <div className="muted" style={{ fontSize: 12 }}>forzada</div>}
+                  </td>
+                  <td>
+                    <Link to={`/proyectos/${r.key}/entrega`} style={{ fontWeight: 600, textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>{r.name}</Link>
+                  </td>
+                  <td>{r.kind}</td>
+                  <td>
+                    {r.version ?? <span className="muted">Sin versión</span>}
+                    {r.date && <div className="muted" style={{ fontSize: 12 }}>{dmy(r.date)}</div>}
+                  </td>
+                  <td>{r.pending.length ? (r.pending.length > 6 ? `${r.pending.slice(0, 6).join(', ')} y ${r.pending.length - 6} más` : r.pending.join(', ')) : <span className="muted">Ninguno</span>}</td>
+                  <td>{r.findings || <span className="muted">0</span>}</td>
+                  <td>{r.owner ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </AppShell>
+  )
+}
+
+type Home = { metrics: { key: string; value: number; label: string; link: string }[]; projects: { key: string; name: string; pct: number; light: Light | null }[]; show_security: boolean }
+
+const KPI_COLOR: Record<string, string> = { my_issues: 'var(--info)', overdue: 'var(--danger)', upcoming: 'var(--accent)', red: 'var(--danger)' }
+
+/** Inicio (dashboard mínimo de S5): 4 números y el avance de cada proyecto con su semáforo. El completo llega en S8. */
+export function HomeDashboard() {
+  const { me, can } = useSession()
+  const first = me?.user.name.split(' ')[0] ?? ''
+  const { data } = useApi<Home>('/inicio')
+  const metrics = (data?.metrics ?? []).filter((m) => data?.show_security || !['overdue', 'red'].includes(m.key))
+
+  return (
+    <AppShell crumb="Proyectos" title="Dashboard">
+      <div>
+        <h2 style={{ fontSize: 20, margin: 0 }}>Hola, {first}</h2>
+        <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
+          {me?.organization ? `${me.organization.name} · ${me.role?.name ?? ''}` : 'Todavía no estás en ninguna organización.'}
+        </p>
+      </div>
+      {me?.organization && (
+        <>
+          <Card title="Métricas principales">
+            <div className="home-kpis">
+              {metrics.map((m) => (
+                <Link key={m.key} to={m.link} className={`card home-kpi${['overdue', 'red'].includes(m.key) ? ' nw' : ''}`} style={{ borderLeftColor: KPI_COLOR[m.key] }}>
+                  <b>{m.value}</b>
+                  <span>{m.label}</span>
+                </Link>
+              ))}
+              {!data && <p className="muted">Cargando…</p>}
+            </div>
+          </Card>
+          <Card title="Avance de proyectos">
+            {data?.projects.length === 0 && <p className="muted" style={{ margin: 0 }}>Todavía no participas en ningún proyecto.</p>}
+            <div>
+              {data?.projects.map((p) => (
+                <Link key={p.key} className="home-proj" to={p.light ? `/proyectos/${p.key}/entrega` : `/proyectos/${p.key}/resumen`}>
+                  <span className="name">{p.name}</span>
+                  <span className="bar"><ProgressBar value={p.pct} /></span>
+                  <span className="pct muted">{p.pct} %</span>
+                  {p.light ? (
+                    <span title={`Semáforo de entrega: ${LIGHT_SHORT[p.light]}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, width: 64 }}>
+                      <span className={`dl-dot ${p.light}`} /> {LIGHT_SHORT[p.light]}
+                    </span>
+                  ) : (
+                    <span className="muted" style={{ fontSize: 12.5, width: 64 }}>—</span>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </Card>
+        </>
+      )}
+      {(can('users_manage') || !me?.user.mfa_enabled) && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {can('users_manage') && <Link className="btn" to="/configuracion/usuarios">Invitar a tu equipo</Link>}
+          {!me?.user.mfa_enabled && <Link className="btn" to="/mi-cuenta/segundo-factor">Activar el segundo factor</Link>}
+        </div>
+      )}
+    </AppShell>
+  )
+}
+
+type DeliverySettings = { sla_critica: number; sla_alta: number; sla_media: number; sla_baja: number; cvss_critical: number; cvss_high: number; epss_high: number; block_from: 'critica' | 'alta' | 'media'; warn_days: number; require_threat_model: boolean; scan_timeout: number }
+
+/** Configuración · Seguridad y entrega (S5): plazos, prioridad, bloqueo de Producción y avisos. */
+export function DeliverySettingsPage() {
+  const { data } = useApi<{ delivery: DeliverySettings }>('/org/configuracion')
+  return (
+    <ConfigLayout title="Seguridad y entrega" intro="Valores de toda la organización. Cada cambio queda en la auditoría con el valor anterior y el nuevo, y se aplica a los hallazgos nuevos.">
+      {data ? <DeliverySettingsForm initial={data.delivery} /> : <p className="muted">Cargando…</p>}
+    </ConfigLayout>
+  )
+}
+
+function DeliverySettingsForm({ initial }: { initial: DeliverySettings }) {
+  const [v, setV] = useState(initial)
+  const form = useSubmit()
+  const num = (k: keyof DeliverySettings) => (e: ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })
+  const { require_threat_model: _ignored, ...body } = v
+
+  return (
+    <>
+      <Card title="Plazos de corrección (SLA)">
+        <div className="grid-form">
+          <TextField label="Prioridad crítica" type="number" min={1} max={90} value={v.sla_critica} onChange={num('sla_critica')} hint="días" error={form.field('sla_critica')} />
+          <TextField label="Prioridad alta" type="number" min={1} max={180} value={v.sla_alta} onChange={num('sla_alta')} hint="días" error={form.field('sla_alta')} />
+          <TextField label="Prioridad media" type="number" min={1} max={365} value={v.sla_media} onChange={num('sla_media')} hint="días" error={form.field('sla_media')} />
+          <TextField label="Prioridad baja" type="number" min={1} max={730} value={v.sla_baja} onChange={num('sla_baja')} hint="días" error={form.field('sla_baja')} />
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>El plazo se cuenta desde la primera vez que se vio el hallazgo.</p>
+      </Card>
+      <Card title="Cómo se calcula la prioridad">
+        <div className="grid-form">
+          <TextField label="CVSS para crítica" type="number" step={0.1} min={4} max={10} value={v.cvss_critical} onChange={num('cvss_critical')} hint="en activos de criticidad alta o crítica" error={form.field('cvss_critical')} />
+          <TextField label="CVSS para alta" type="number" step={0.1} min={1} max={10} value={v.cvss_high} onChange={num('cvss_high')} error={form.field('cvss_high')} />
+          <TextField label="EPSS para alta (%)" type="number" step={1} min={1} max={100} value={v.epss_high} onChange={num('epss_high')} hint="probabilidad de explotación en 30 días" error={form.field('epss_high')} />
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Todo lo que esté en el catálogo KEV (explotado activamente) es siempre crítico.</p>
+      </Card>
+      <Card title="Entregas">
+        <div className="grid-form">
+          <SelectField label="Bloquea Producción desde" value={v.block_from} onChange={(e) => setV({ ...v, block_from: e.target.value as DeliverySettings['block_from'] })} error={form.field('block_from')}>
+            <option value="critica">Crítica</option>
+            <option value="alta">Alta</option>
+            <option value="media">Media</option>
+          </SelectField>
+          <TextField label="Avisar antes de la entrega" type="number" min={1} max={30} value={v.warn_days} onChange={num('warn_days')} hint="días" error={form.field('warn_days')} />
+        </div>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
+          <input type="checkbox" checked={false} disabled />
+          <span>
+            Exigir modelo de amenazas aprobado antes de la fase de construcción <span className="muted">(llega en S13)</span>
+          </span>
+        </label>
+      </Card>
+      <Card title="Escaneos y archivos">
+        <div className="grid-form">
+          <SelectField label="Tiempo máximo por defecto" value={String(v.scan_timeout)} onChange={(e) => setV({ ...v, scan_timeout: Number(e.target.value) })} error={form.field('scan_timeout')}>
+            {[15, 30, 60].map((m) => <option key={m} value={m}>{m} minutos</option>)}
+          </SelectField>
+          <TextField label="Guardar archivos crudos" value="180 días" readOnly disabled hint="los hallazgos se conservan" />
+          <TextField label="Tamaño máximo de un resultado" value="20 MB" readOnly disabled />
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>El tiempo máximo se aplica a los perfiles de escaneo nuevos. El segundo factor de los administradores se cambia en Seguridad de acceso.</p>
+      </Card>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Button variant="primary" disabled={form.busy} onClick={() => form.run(async () => (await api.put<{ message: string }>('/org/seguridad-entrega', body)).data.message)}>
+          {form.busy ? 'Guardando…' : 'Guardar cambios'}
+        </Button>
+      </div>
+      <Notice tone="ok">{form.ok}</Notice>
+      <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : form.error ? form.error.message : null}</Notice>
+    </>
+  )
+}

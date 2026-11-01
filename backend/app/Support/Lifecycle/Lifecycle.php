@@ -12,6 +12,7 @@ use App\Models\Project;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\Version;
+use App\Support\Delivery\Standard;
 use App\Support\Integrations\Webhooks;
 use App\Support\Projects\Activities;
 use Illuminate\Support\Collection;
@@ -21,11 +22,16 @@ use Illuminate\Validation\ValidationException;
 /**
  * Ciclo de vida del proyecto: fases en orden (solo una «en curso») y puertas de calidad.
  * Una fase avanza cuando todas sus puertas cumplen; si el proyecto tiene «Bloquear el avance si una
- * puerta falla» apagado, puede avanzar igual y queda anotado. Las puertas de seguridad se muestran,
- * pero llegan en S5/S13 y todavía no bloquean.
+ * puerta falla» apagado, puede avanzar igual y queda anotado. Las puertas de seguridad (S5) salen
+ * del Estándar mínimo: «Sin hallazgos críticos abiertos» mira los hallazgos que bloquean y
+ * «Estándar mínimo completo» el semáforo de la versión; una entrega forzada las deja pasar.
+ * El modelo de amenazas llega en S13 y todavía no bloquea.
  */
 class Lifecycle
 {
+    /** @var array<int, array<string, mixed>> evaluación del Estándar por proyecto, dentro de una misma evaluación del ciclo */
+    private array $standardCache = [];
+
     /** Copia las fases y puertas del modelo elegido (reemplaza las que hubiera). */
     public function initialize(Project $project, ?string $model = null): void
     {
@@ -52,6 +58,7 @@ class Lifecycle
     public function evaluate(Project $project): array
     {
         $phases = LifecyclePhase::with(['gates' => fn ($q) => $q->orderBy('position'), 'gates.approver:id,name', 'approver:id,name'])->where('project_id', $project->id)->orderBy('position')->get();
+        $this->standardCache = [];
         $context = $this->context($project);
         $current = $phases->firstWhere('status', 'en_curso');
 
@@ -185,9 +192,7 @@ class Lifecycle
                 : ['state' => 'pendiente', 'detail' => 'Falta que alguien con «Aprobar» la apruebe'];
         }
         if ($gate->kind === 'security') {
-            $sprint = config("lifecycle.security.{$gate->check_key}.1", 'S5');
-
-            return ['state' => 'proximo', 'detail' => "Llega en {$sprint}; todavía no bloquea"];
+            return $this->securityGate($gate->check_key, $ctx);
         }
 
         return match ($gate->check_key) {
@@ -196,6 +201,38 @@ class Lifecycle
             'production_ok' => $this->deployedOk($ctx, 'produccion', 'Producción'),
             'version_done' => $this->versionDone($ctx),
             default => ['state' => 'falla', 'detail' => 'Comprobación desconocida'],
+        };
+    }
+
+    /** @return array{state: string, detail: string} */
+    private function securityGate(?string $check, array $ctx): array
+    {
+        $project = $ctx['project'];
+        if (! in_array($check, ['no_critical', 'standard_complete'], true)) {
+            return ['state' => 'proximo', 'detail' => 'Llega en '.config("lifecycle.security.{$check}.1", 'S13').'; todavía no bloquea'];
+        }
+        if (! $project->apply_delivery_standard) {
+            return ['state' => 'cumple', 'detail' => 'El proyecto no aplica el Estándar mínimo'];
+        }
+        $eval = $this->standardCache[$project->id] ??= app(Standard::class)->evaluate($project);
+        $forced = $eval['override'] ? ' · entrega forzada por '.$eval['override']['by'] : '';
+
+        if ($check === 'no_critical') {
+            $names = ['critica' => 'crítica', 'alta' => 'alta', 'media' => 'media'];
+
+            return match (true) {
+                $eval['blocking_count'] === 0 => ['state' => 'cumple', 'detail' => 'Ningún hallazgo abierto de prioridad '.$names[$eval['block_from']].' o mayor'],
+                $eval['override'] !== null => ['state' => 'cumple', 'detail' => "{$eval['blocking_count']} hallazgos abiertos{$forced}"],
+                default => ['state' => 'falla', 'detail' => ($eval['blocking_count'] === 1 ? '1 hallazgo abierto' : "{$eval['blocking_count']} hallazgos abiertos").' de prioridad '.$names[$eval['block_from']].' o mayor'],
+            };
+        }
+
+        $version = $eval['version'] ? "Versión {$eval['version']['name']}: " : '';
+
+        return match (true) {
+            $eval['light'] === 'verde' => ['state' => 'cumple', 'detail' => "{$version}{$eval['pass_count']} de {$eval['total']} puntos cumplen"],
+            $eval['override'] !== null => ['state' => 'cumple', 'detail' => "{$version}{$eval['pass_count']} de {$eval['total']}{$forced}"],
+            default => ['state' => $eval['light'] === 'rojo' ? 'falla' : 'pendiente', 'detail' => "{$version}{$eval['pass_count']} de {$eval['total']} puntos cumplen"],
         };
     }
 

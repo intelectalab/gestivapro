@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Organization;
 use App\Models\OrgSetting;
 use App\Support\Audit\AuditLogger;
+use App\Support\Delivery\DeliverySettings;
 use App\Support\Mail\OrgMailer;
 use App\Support\Network\PublicAddress;
 use App\Support\Organizations\Appearance;
@@ -53,6 +54,7 @@ class OrgSettingsController extends Controller
             'modules' => ['values' => $this->settings->get('modules'), 'names' => OrgSettings::MODULES],
             'access' => $this->settings->get('access'),
             'mail' => $mail,
+            'delivery' => $this->settings->get('delivery'),
         ]]);
     }
 
@@ -173,6 +175,33 @@ class OrgSettingsController extends Controller
         $this->settings->put('access', $data, 'Cambió la seguridad de acceso');
 
         return response()->json(['message' => 'Seguridad de acceso guardada.']);
+    }
+
+    /** S5 · «Seguridad y entrega»: plazos, prioridad, bloqueo y avisos. Se aplica a los hallazgos nuevos. */
+    public function updateDelivery(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'sla_critica' => ['required', 'integer', 'min:1', 'max:90'],
+            'sla_alta' => ['required', 'integer', 'min:1', 'max:180'],
+            'sla_media' => ['required', 'integer', 'min:1', 'max:365'],
+            'sla_baja' => ['required', 'integer', 'min:1', 'max:730'],
+            'cvss_critical' => ['required', 'numeric', 'min:4', 'max:10'],
+            'cvss_high' => ['required', 'numeric', 'min:1', 'max:10', 'lte:cvss_critical'],
+            'epss_high' => ['required', 'numeric', 'min:1', 'max:100'],
+            'block_from' => ['required', Rule::in(['critica', 'alta', 'media'])],
+            'warn_days' => ['required', 'integer', 'min:1', 'max:30'],
+            'scan_timeout' => ['required', Rule::in([15, 30, 60])],
+        ], ['cvss_high.lte' => 'El CVSS de «alta» no puede ser mayor que el de «crítica».']);
+        if (! ($data['sla_critica'] <= $data['sla_alta'] && $data['sla_alta'] <= $data['sla_media'] && $data['sla_media'] <= $data['sla_baja'])) {
+            return response()->json(['message' => 'Los plazos deben ir de menor a mayor: crítica ≤ alta ≤ media ≤ baja.', 'errors' => ['sla_critica' => ['Los plazos deben ir de menor a mayor.']]], 422);
+        }
+        $data['cvss_critical'] = (float) $data['cvss_critical'];
+        $data['cvss_high'] = (float) $data['cvss_high'];
+        $data['scan_timeout'] = (int) $data['scan_timeout'];
+        $this->settings->put('delivery', $data, 'Cambió la seguridad y entrega');
+        DeliverySettings::forget($this->context->orgId());
+
+        return response()->json(['message' => 'Guardado. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.']);
     }
 
     public function updateMail(Request $request): JsonResponse

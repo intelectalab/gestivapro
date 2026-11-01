@@ -14,6 +14,7 @@ const TABS: { slug: string; label: string; sprint?: string; isNew?: boolean }[] 
   { slug: 'incidentes', label: 'Incidentes', sprint: 'S9' },
   { slug: 'auditoria', label: 'Auditoría global', sprint: 'S9' },
   { slug: 'runners', label: 'Runners', isNew: true },
+  { slug: 'copias', label: 'Copias de seguridad', isNew: true },
   { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', isNew: true },
 ]
 

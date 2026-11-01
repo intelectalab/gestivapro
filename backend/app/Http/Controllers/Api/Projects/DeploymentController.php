@@ -9,6 +9,7 @@ use App\Models\Version;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\MfaService;
 use App\Support\Delivery\DeploymentRegistry;
+use App\Support\Delivery\Standard;
 use App\Support\Projects\Activities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -96,6 +97,16 @@ class DeploymentController extends ProjectBaseController
         $production = $environment->isProduction();
         if (! $this->projects->can($user, $project, $production ? 'deploy_prod' : 'deploy')) {
             return response()->json(['message' => $production ? 'Solo quien tiene «Desplegar a Producción» puede registrar un despliegue en Producción.' : 'No tienes permiso para registrar despliegues.'], 403);
+        }
+        if ($production && $project->apply_delivery_standard) {
+            // S5-9: con el semáforo en rojo o hallazgos que bloquean no se pasa a Producción, salvo entrega forzada.
+            $standard = app(Standard::class);
+            $eval = $standard->evaluate($project, $version);
+            if (! $standard->allowsProduction($eval)) {
+                $why = $eval['blocking_count'] > 0 ? "{$eval['blocking_count']} hallazgos abiertos que bloquean" : 'puntos del Estándar mínimo que fallan ('.collect($eval['items'])->where('result', 'falla')->pluck('code')->implode(', ').')';
+
+                return response()->json(['message' => "No se puede pasar a Producción: hay {$why}. Corrígelos o pide a quien tiene «Forzar entrega» que la fuerce con motivo en Entrega."], 422);
+            }
         }
         if ($production) {
             if ($user->mfa?->enabled_at === null) {

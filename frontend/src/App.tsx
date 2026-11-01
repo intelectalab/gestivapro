@@ -13,11 +13,16 @@ import { PendingConfigTab } from './pages/config/ConfigLayout'
 import { CONFIG_TABS } from './pages/config/configTabs'
 import { AuditLogPage, RolesPage, UsersPage } from './pages/config/PeoplePages'
 import { AccessPage, AppearancePage, GeneralPage, MailPage } from './pages/config/SettingsPages'
-import { HomePage } from './pages/HomePage'
+import { DeliveryPage } from './pages/delivery/DeliveryPage'
+import { NoticesPage } from './pages/delivery/NoticesPages'
+import { DeliverySettingsPage, HomeDashboard, SemaphorePage } from './pages/delivery/OrgDeliveryPages'
 import { PendingPage } from './pages/PendingPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
+import { BackupsPage } from './pages/platform/OpsPages'
 import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
+import { HelpPage } from './help/HelpPage'
 import { SecurityRoute } from './pages/projects/SecurityPages'
+import { FindingDetailPage } from './pages/projects/FindingsPages'
 import { BacklogPage } from './pages/projects/BacklogPage'
 import { BoardPage } from './pages/projects/BoardPage'
 import { CodeRoute } from './pages/projects/CodePages'
@@ -79,6 +84,7 @@ function ConfigRoute() {
     auditoria: <AuditLogPage />,
     tipos: <TypesPage />,
     integraciones: <IntegrationsConfigPage />,
+    seguridad: <DeliverySettingsPage />,
   }
   const meta = CONFIG_TABS.find((t) => t.slug === tab)
   if (meta?.perm && !can(meta.perm)) return <PendingPage />
@@ -92,6 +98,7 @@ function PlatformRoute() {
   if (tab === 'organizaciones') return <OrganizationsPage />
   if (tab === 'usuarios') return <PlatformUsersPage />
   if (tab === 'runners') return <RunnersPage />
+  if (tab === 'copias') return <BackupsPage />
   return <PendingPlatformTab slug={tab} />
 }
 
@@ -129,13 +136,17 @@ export default function App() {
             <Route path="/elegir-organizacion" element={<Protected allowIncomplete><ChooseOrgPage /></Protected>} />
             <Route path="/mi-cuenta/segundo-factor" element={<Protected allowIncomplete><MfaPage /></Protected>} />
 
-            <Route path="/" element={<Protected><HomePage /></Protected>} />
+            <Route path="/" element={<Protected><HomeDashboard /></Protected>} />
+            <Route path="/entregas" element={<Protected><SemaphorePage /></Protected>} />
+            <Route path="/notificaciones" element={<Protected><NoticesPage /></Protected>} />
             <Route path="/mi-cuenta" element={<Protected><MyAccountPage /></Protected>} />
             <Route path="/configuracion" element={<Protected><ConfigHome /></Protected>} />
             <Route path="/configuracion/:tab" element={<Protected><ConfigRoute /></Protected>} />
             <Route path="/plataforma" element={<Protected><Navigate to="/plataforma/organizaciones" replace /></Protected>} />
             <Route path="/plataforma/:tab" element={<Protected><PlatformRoute /></Protected>} />
             <Route path="/componentes" element={<Protected><ComponentsPage /></Protected>} />
+            <Route path="/ayuda" element={<Protected><HelpPage /></Protected>} />
+            <Route path="/ayuda/:slug" element={<Protected><HelpPage /></Protected>} />
             <Route path="/mi-trabajo" element={<Protected><MyWorkPage /></Protected>} />
             <Route path="/proyectos" element={<Protected><ProjectsPage /></Protected>} />
             <Route path="/proyectos/plantillas" element={<Protected><TemplatesPage /></Protected>} />
@@ -153,6 +164,8 @@ export default function App() {
               <Route path="versiones" element={<VersionsPage />} />
               <Route path="seguridad" element={<SecurityRoute />} />
               <Route path="seguridad/:tab" element={<SecurityRoute />} />
+              <Route path="entrega" element={<DeliveryPage />} />
+              <Route path="seguridad/hallazgos/:id" element={<FindingDetailPage />} />
               <Route path="codigo" element={<CodeRoute />} />
               <Route path="codigo/:tab" element={<CodeRoute />} />
               <Route path="ciclo" element={<CycleRoute />} />

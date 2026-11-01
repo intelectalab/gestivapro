@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, Table, type ChipTone, type Column } from '../../components/ui'
@@ -14,7 +15,7 @@ const STATUS: Record<VersionRow['status'], [string, ChipTone]> = { planificada: 
 
 const date = (iso: string | null) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('es-PE') : '—')
 
-/** Proyecto · Versiones: fecha de entrega, estado e incidencias de cada versión. El Estándar mínimo llega en S5. */
+/** Proyecto · Versiones: fecha de entrega, estado e incidencias de cada versión. El Estándar mínimo de cada versión está en Entrega. */
 export function VersionsPage() {
   const { project, can } = useProject()
   const { data, reload } = useApi<VersionRow[]>(`/proyectos/${project.key}/versiones`)
@@ -28,7 +29,7 @@ export function VersionsPage() {
     { key: 'e', title: 'Estado', render: (v) => <Chip tone={STATUS[v.status][1]}>{STATUS[v.status][0]}</Chip> },
     { key: 'i', title: 'Incidencias', render: (v) => (v.issues ? `${v.issues_done} de ${v.issues} terminadas` : '—') },
     { key: 'd', title: 'Desplegada en', render: (v) => (v.environments.length ? v.environments.join(', ') : '—') },
-    { key: 's', title: 'Estándar mínimo', render: () => <span className="muted">Llega en S5</span> },
+    { key: 's', title: 'Estándar mínimo', render: (v) => (v.status === 'cancelada' ? '—' : <Link to={`/proyectos/${project.key}/entrega?version_id=${v.id}`}>Ver entrega</Link>) },
     { key: 'x', title: '', render: (v) => (manage ? <Button small onClick={() => setEdit(v)}>Editar</Button> : null) },
   ]
 

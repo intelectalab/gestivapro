@@ -64,6 +64,17 @@ export const SCREENS = {
   seguridadQa: { path: '/proyectos/PCL/seguridad', title: 'Seguridad para QA', as: 'qa', wait: 'Hallazgos abiertos por prioridad' },
   runners: { path: '/plataforma/runners', title: 'Plataforma · Runners', as: 'superadmin', wait: 'Runners' },
   integracionesExternas: { path: '/configuracion/integraciones', title: 'Integraciones externas', as: 'superadmin', wait: 'Modo sin internet' },
+  inicioLider: { path: '/', title: 'Inicio con métricas y semáforo', as: 'lider', wait: 'Avance de proyectos' },
+  notificaciones: { path: '/notificaciones', title: 'Notificaciones', as: 'lider', wait: 'Notificaciones' },
+  ayuda: { path: '/ayuda', title: 'Centro de ayuda', as: 'usuario', wait: 'Centro de ayuda' },
+  hallazgos: { path: '/proyectos/PCL/seguridad/hallazgos', title: 'Hallazgos', as: 'lider', wait: 'Consulta SQL armada' },
+  hallazgo: { path: '/proyectos/PCL/seguridad/hallazgos/6', title: 'Ficha del hallazgo', as: 'lider', wait: 'Inyección SQL' },
+  hallazgosDev: { path: '/proyectos/PCL/seguridad/hallazgos?sla=vencidos', title: 'Hallazgos con plazo vencido', as: 'dev', wait: 'Stripe' },
+  entrega: { path: '/proyectos/PCL/entrega', title: 'Entrega · Estándar mínimo', as: 'lider', wait: 'Funcionamiento' },
+  entregaQa: { path: '/proyectos/PCL/entrega', title: 'Verificar la entrega', as: 'qa', wait: 'Funcionamiento' },
+  semaforo: { path: '/entregas', title: 'Semáforo de entregas', as: 'revision', wait: 'CRM - Saas' },
+  configSeguridad: { path: '/configuracion/seguridad', title: 'Seguridad y entrega', as: 'superadmin', wait: 'Plazos de corrección' },
+  copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -103,6 +114,13 @@ export const COMMON = [
     'Guarda los 8 códigos de recuperación en un lugar seguro (puedes descargarlos). No se vuelven a mostrar.',
     'Si tu rol lo exige (por ejemplo, administradores), el sistema te pedirá activarlo antes de dejarte continuar.',
   ], 'segundoFactor'),
+  P('Notificaciones', [
+    'La campana de arriba muestra cuántos avisos tienes sin leer: hallazgos críticos, plazos de corrección por vencer, entregas en rojo, entregas forzadas y avisos de tu cuenta.',
+    'Lo urgente (un hallazgo crítico nuevo, tu cuenta bloqueada, un ingreso desde un equipo nuevo) también llega por correo al momento; lo demás llega en un resumen a las 8:00. En Notificaciones eliges qué tipos no quieres por correo; los avisos de tu cuenta no se pueden apagar.',
+  ], 'notificaciones'),
+  P('Centro de ayuda', [
+    'El botón «?» de cada pantalla abre el artículo que la explica. En el Centro de ayuda también puedes buscar: cada artículo dice qué hacer paso a paso y qué revisar si algo falla.',
+  ], 'ayuda'),
 ]
 
 const WORK = [
@@ -193,7 +211,7 @@ const CODE_LEAD = [
 /** S4: seguridad del proyecto. */
 const SEC_LEAD = [
   P('Seguridad del proyecto', [
-    'El resumen muestra los hallazgos abiertos por prioridad, cuántos están en el catálogo KEV (vulnerabilidades que ya se explotan) y el último escaneo de cada activo. La atención de hallazgos con plazos llega en S5.',
+    'El resumen muestra los hallazgos abiertos por prioridad, cuántos están en el catálogo KEV (vulnerabilidades que ya se explotan), los plazos vencidos y el último escaneo de cada activo. Cada número lleva a la lista filtrada.',
     'La prioridad sube si la vulnerabilidad está en KEV, si su probabilidad de explotación (EPSS) es de 10 % o más, o si el activo es de criticidad Alta o Crítica. Cada hallazgo guarda el motivo.',
   ], 'seguridad'),
   P('Activos', [
@@ -208,6 +226,18 @@ const SEC_LEAD = [
     'Crea un token del proyecto (solo sirve para enviar resultados, vence en un año y se puede revocar), guárdalo como secreto del repositorio y copia la plantilla de GitHub Actions o GitLab CI. El código no sale del CI: solo llegan los resultados.',
     'Las claves que encuentre Gitleaks nunca se guardan: TaskFlow solo anota el archivo y la línea.',
   ], 'conectarCi'),
+  P('Hallazgos', [
+    'Cada hallazgo pasa por Nuevo → En corrección → Corregido (por verificar) → Cerrado. Solo el escaneo lo cierra: si el motor ya no lo encuentra, se cierra; si lo vuelve a ver, se reabre.',
+    'Tiene un plazo de corrección desde la primera vez que se vio (de fábrica: crítica 7 días, alta 30, media 90, baja 180). Filtra por estado, prioridad, plazo vencido o punto del Estándar; selecciona varios para asignarlos, cambiar su estado o crear una incidencia por cada uno.',
+  ], 'hallazgos'),
+  P('Ficha del hallazgo', [
+    'Explica en español qué tipo de debilidad es y cómo corregirla, por qué tiene esa prioridad, dónde está y su historial. Asigna un responsable o crea la incidencia: al terminarla, el hallazgo queda «Corregido (por verificar)».',
+    'Si no es real, márcalo como falso positivo; si se convive con él un tiempo, acepta el riesgo hasta una fecha (máximo 365 días). Las dos cosas piden el permiso «Aceptar riesgos» y una justificación, y quedan en la bitácora.',
+  ], 'hallazgo'),
+  P('Entrega · Estándar mínimo', [
+    'La versión en curso se compara con los 21 puntos del Estándar mínimo. Los automáticos salen de los escaneos y del CI; si no hay un escaneo de los últimos 30 días, quedan «Sin evidencia». Los manuales se marcan con un texto y un enlace o un archivo.',
+    'Rojo: algo falla. Ámbar: falta evidencia. Verde: cumplen los 21. En rojo, o con hallazgos de prioridad alta o mayor abiertos, no se puede registrar el despliegue a Producción. Solo el Área de revisión o el Administrador pueden forzar la entrega, con motivo y su código del segundo factor.',
+  ], 'entrega'),
 ]
 
 const ADMIN = [
@@ -235,6 +265,9 @@ const ADMIN = [
     'Por defecto los avisos salen del correo de la plataforma. Si quieres que salgan de tu propio correo, elige «Servidor SMTP propio» y prueba con «Enviar correo de prueba». La contraseña del correo se guarda cifrada y no se vuelve a mostrar.',
   ], 'correo'),
   P('Bitácora', ['En Configuración · Auditoría queda registrado quién hizo qué, cuándo y con qué valores antes y después. Nadie puede modificarla ni borrarla.'], 'bitacora'),
+  P('Seguridad y entrega', [
+    'Define los plazos de corrección por prioridad, cuándo un CVSS o un EPSS suben la prioridad, desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes de una entrega se avisa. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.',
+  ], 'configSeguridad'),
   P('Tipos de incidencia', ['En Configuración · Tipos de incidencia cambias el nombre y el color de cada tipo o lo desactivas. Un tipo desactivado no se ofrece al crear, pero las incidencias que ya lo usan no cambian.'], 'tipos'),
 ]
 
@@ -254,33 +287,37 @@ export const ROLES = [
         'Los runners ejecutan los escáneres en contenedores aparte: no tocan la base de datos y solo hablan con TaskFlow por la API. Registra uno, copia su token (se muestra una sola vez) en el servidor del runner y levántalo con Docker.',
         'El de código corre Opengrep, Gitleaks, Trivy y Syft; el DAST corre ZAP. Con «Revocar» su token deja de servir y lo que tenía tomado vuelve a la cola.',
       ], 'runners'),
+      P('Copias de seguridad y salud', [
+        'Cada día a las 02:00 se hace una copia cifrada de la base (se guardan 14 diarias y 8 semanales) y cada domingo se prueba restaurarla en una base aparte. Puedes crear una copia antes de un cambio grande y descargarla con tu código del segundo factor; el archivo sigue cifrado.',
+        'Restaurar de verdad se hace solo desde la consola del servidor. La tarjeta de salud muestra la base, la cola, el disco, la última copia y la última prueba; si algo falla te llega un correo. Abajo están los errores recientes, sin datos personales.',
+      ], 'copias'),
       P('Integraciones externas y modo sin internet', ['EPSS y el catálogo KEV se descargan cada día. Con el modo sin internet no sale ninguna conexión y subes los archivos a mano; la prioridad de los hallazgos se recalcula al cargarlos.'], 'integracionesExternas'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       ...ADMIN,
     ],
-    coming: [['Ver la actividad, los incidentes y la bitácora de toda la plataforma', 'S9'], ['Registrar los ejecutores de escaneo (runners)', 'S4'], ['Copias de seguridad y aviso de caída', 'S5']],
+    coming: [['Ver la actividad, los incidentes y la bitácora de toda la plataforma', 'S9'], ['Monitor externo y copia en otro servidor', 'S15']],
   },
   {
     file: 'Manual-Administrador',
     name: 'Administrador de la organización',
     intro: 'Configura su organización: usuarios, roles, apariencia, correo y seguridad de acceso. Por defecto debe usar segundo factor.',
     sections: [...ADMIN, ...LEAD.slice(0, 1)],
-    coming: [['Seguridad y entrega (plazos, qué bloquea Producción)', 'S5']],
+    coming: [['Notificaciones completas, recordatorios y plantillas de correo', 'S7b']],
   },
   {
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...WORK, ...CODE_WORK],
-    coming: [ ['Entrega con el Estándar mínimo y semáforo', 'S5'], ['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
+    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...WORK, ...CODE_WORK],
+    coming: [['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
   },
   {
     file: 'Manual-Desarrollador',
     name: 'Desarrollador',
     intro: 'Trabaja sus incidencias y corrige los hallazgos de seguridad que le asignan.',
-    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
-    coming: [['Atender hallazgos con plazo', 'S5'], ['Registrar horas con el temporizador', 'S6']],
+    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), P('Atender tus hallazgos', ['En Seguridad › Hallazgos filtra los que tienen el plazo vencido o por vencer. Asígnatelo, corrígelo y márcalo como corregido (o termina la incidencia vinculada): el próximo escaneo lo confirma y lo cierra. Si el escaneo lo vuelve a ver, se reabre. No puedes aceptar riesgos ni marcar falsos positivos: pídeselo al líder.'], 'hallazgosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
+    coming: [['Registrar horas con el temporizador', 'S6']],
   },
   {
     file: 'Manual-QA-y-Revision',
@@ -293,9 +330,11 @@ export const ROLES = [
       P('Seguridad', ['QA ve la seguridad de sus proyectos y puede lanzar escaneos o subir resultados. El Área de revisión ve la seguridad de todos los proyectos.'], 'seguridadQa'),
       P('Aprobar puertas del ciclo de vida', ['QA y el Área de revisión aprueban las puertas manuales (por ejemplo «Pruebas de QA aprobadas») y avanzan la fase cuando todo cumple.'], 'cicloQa'),
       P('Ciclo de vida de todos los proyectos', ['En el menú Ciclo de vida ves la fase de cada proyecto, cuántas puertas cumplen y qué lo está frenando.'], 'cicloGeneral'),
+      P('Verificar la entrega', ['QA marca los puntos manuales del Estándar mínimo con su evidencia (texto y enlace, o un PDF o imagen de hasta 10 MB) para la versión. Los puntos automáticos no se marcan a mano: salen de los escaneos y del CI.'], 'entregaQa'),
+      P('Semáforo de entregas', ['El Área de revisión ve en Entregas qué proyectos pueden pasar a Producción (verde), cuáles tienen evidencia pendiente (ámbar) y cuáles fallan (rojo), con su próxima versión, los puntos pendientes y los hallazgos que bloquean. Tres días antes de cada entrega con pendientes llega un aviso.', 'Solo el Área de revisión y el Administrador pueden forzar una entrega en rojo, con un motivo de al menos 20 caracteres y su código del segundo factor; también pueden aceptar riesgos en cualquier proyecto.'], 'semaforo'),
       P('Bitácora', ['El Área de revisión ve todos los proyectos (aunque sean privados) y puede consultar la bitácora de la organización en Configuración · Auditoría. Puede comentar, pero no editar.'], 'bitacora'),
     ],
-    coming: [['Verificar la entrega punto por punto y semáforo de entregas', 'S5']],
+    coming: [['Dashboards y reportes completos', 'S8']],
   },
   {
     file: 'Manual-Auditor',

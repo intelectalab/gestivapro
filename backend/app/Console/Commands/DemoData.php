@@ -73,6 +73,10 @@ class DemoData extends Command
         });
 
         $created = app(DemoProjects::class)->create(Organization::where('slug', 'gsc')->first());
+        if ($created > 0) {
+            // S5: avisos de plazos y entregas como los daría la revisión diaria.
+            $this->callSilently('tfa:delivery-daily');
+        }
 
         $this->info('Listo: '.count(self::PEOPLE)." personas de demostración en 2 organizaciones y {$created} proyectos nuevos. Todas usan la contraseña y la clave 2FA de .env.");
         $this->line('Código 2FA actual (vale 30 s): '.Totp::code($secret, intdiv(time(), 30)));
