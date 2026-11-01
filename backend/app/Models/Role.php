@@ -11,7 +11,7 @@ class Role extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['key', 'name', 'description', 'is_system'];
+    protected $fillable = ['key', 'scope', 'name', 'description', 'is_system'];
 
     protected function casts(): array
     {

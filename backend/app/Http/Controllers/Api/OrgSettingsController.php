@@ -1,0 +1,244 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Organization;
+use App\Models\OrgSetting;
+use App\Support\Audit\AuditLogger;
+use App\Support\Mail\OrgMailer;
+use App\Support\Organizations\Appearance;
+use App\Support\Organizations\BrandColor;
+use App\Support\Organizations\OrgSettings;
+use App\Support\Tenancy\OrgContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/**
+ * Configuración de la organización: general, apariencia (logo, colores, ingreso, pie), etiquetas,
+ * módulos, seguridad de acceso y correo. Cada cambio queda en la bitácora.
+ */
+class OrgSettingsController extends Controller
+{
+    /** Nombres de menús y roles que una organización puede cambiar. */
+    public const LABEL_KEYS = [
+        'menu.dashboard' => 'Dashboard', 'menu.mi_trabajo' => 'Mi trabajo', 'menu.proyectos' => 'Proyectos', 'menu.hoja_de_ruta' => 'Hoja de ruta',
+        'menu.objetivos' => 'Objetivos', 'menu.portafolios' => 'Portafolios', 'menu.ciclo_de_vida' => 'Ciclo de vida', 'menu.equipos' => 'Equipos',
+        'menu.carga' => 'Carga de trabajo', 'menu.reportes' => 'Reportes', 'menu.tiempo' => 'Tiempo', 'menu.filtros' => 'Filtros',
+        'menu.notificaciones' => 'Notificaciones', 'menu.entregas' => 'Entregas', 'menu.auditorias' => 'Auditorías', 'menu.configuracion' => 'Configuración',
+        'menu.plan' => 'Plan y pagos', 'menu.ayuda' => 'Ayuda', 'menu.papelera' => 'Papelera',
+        'proyecto.singular' => 'Proyecto', 'proyecto.plural' => 'Proyectos', 'incidencia.singular' => 'Incidencia', 'incidencia.plural' => 'Incidencias',
+    ];
+
+    public function __construct(private readonly OrgSettings $settings, private readonly OrgContext $context, private readonly AuditLogger $audit) {}
+
+    public function show(Appearance $appearance): JsonResponse
+    {
+        $org = Organization::findOrFail($this->context->orgId());
+        $mail = $this->settings->get('mail');
+        $mail['has_password'] = ! empty($mail['password_encrypted']);
+        unset($mail['password_encrypted']);
+
+        return response()->json(['data' => [
+            'organization' => ['name' => $org->name, 'ruc' => $org->ruc, 'kind' => $org->kind, 'slug' => $org->slug],
+            'general' => $this->settings->get('general'),
+            'appearance' => $appearance->current(),
+            'labels' => ['values' => (object) $this->settings->get('labels'), 'keys' => self::LABEL_KEYS],
+            'modules' => ['values' => $this->settings->get('modules'), 'names' => OrgSettings::MODULES],
+            'access' => $this->settings->get('access'),
+            'mail' => $mail,
+        ]]);
+    }
+
+    public function updateGeneral(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:150'],
+            'ruc' => ['nullable', 'digits:11'],
+            'app_name' => ['required', 'string', 'max:60'],
+            'public_url' => ['nullable', 'url:https,http', 'max:255'],
+            'timezone' => ['required', 'timezone:all'],
+        ]);
+
+        $org = Organization::findOrFail($this->context->orgId());
+        $before = ['nombre' => $org->name, 'ruc' => $org->ruc];
+        $org->update(['name' => $data['name'], 'ruc' => $data['ruc'] ?? null]);
+        if ($before !== ['nombre' => $org->name, 'ruc' => $org->ruc]) {
+            $this->audit->record('org.update', 'Cambió los datos de la organización', $org, $before, ['nombre' => $org->name, 'ruc' => $org->ruc]);
+        }
+        $this->settings->put('general', ['app_name' => $data['app_name'], 'public_url' => $data['public_url'] ?? null, 'timezone' => $data['timezone']], 'Cambió la configuración general');
+
+        return response()->json(['message' => 'Guardado.']);
+    }
+
+    public function updateAppearance(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'display_name' => ['required', 'string', 'max:60'],
+            'primary' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'theme' => ['required', Rule::in(['claro', 'oscuro', 'auto'])],
+            'login_title' => ['required', 'string', 'max:80'],
+            'login_text' => ['nullable', 'string', 'max:300'],
+            'footer' => ['nullable', 'string', 'max:300'],
+        ], ['primary.regex' => 'El color debe tener el formato #RRGGBB.', 'accent.regex' => 'El color debe tener el formato #RRGGBB.']);
+
+        $stored = OrgSetting::where('key', 'appearance')->value('value') ?? [];
+        $this->putAppearance(array_merge($stored, $data), 'Cambió la apariencia');
+        $adjusted = BrandColor::readable($data['primary']) !== strtoupper($data['primary']);
+
+        return response()->json(['message' => $adjusted ? 'Guardado. El color principal se oscureció un poco para que el texto blanco se lea bien.' : 'Guardado.']);
+    }
+
+    /** Logo o favicon: PNG, JPG o WEBP, hasta 1 MB. Se guarda fuera de la carpeta pública (punto S10). */
+    public function uploadImage(Request $request, string $kind): JsonResponse
+    {
+        abort_unless(in_array($kind, ['logo', 'favicon'], true), 404);
+        $request->validate(['file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:1024', 'dimensions:max_width=2000,max_height=2000']], [
+            'file.mimes' => 'La imagen debe ser PNG, JPG o WEBP.', 'file.max' => 'La imagen no debe pesar más de 1 MB.', 'file.dimensions' => 'La imagen no debe medir más de 2000 × 2000 píxeles.',
+        ]);
+
+        $file = $request->file('file');
+        $path = $file->storeAs('organizations/'.$this->context->orgId(), $kind.'-'.now()->format('YmdHis').'.'.$file->extension(), 'local');
+        $stored = OrgSetting::where('key', 'appearance')->value('value') ?? [];
+        $old = $stored[$kind.'_path'] ?? null;
+        $this->putAppearance(array_merge($stored, [$kind.'_path' => $path]), $kind === 'logo' ? 'Cambió el logo' : 'Cambió el favicon');
+        if ($old) {
+            Storage::disk('local')->delete($old);
+        }
+
+        return response()->json(['message' => 'Imagen guardada.']);
+    }
+
+    public function deleteImage(string $kind): JsonResponse
+    {
+        abort_unless(in_array($kind, ['logo', 'favicon'], true), 404);
+        $stored = OrgSetting::where('key', 'appearance')->value('value') ?? [];
+        if (! empty($stored[$kind.'_path'])) {
+            Storage::disk('local')->delete($stored[$kind.'_path']);
+            unset($stored[$kind.'_path']);
+            $this->putAppearance($stored, $kind === 'logo' ? 'Quitó el logo' : 'Quitó el favicon');
+        }
+
+        return response()->json(['message' => 'Imagen quitada.']);
+    }
+
+    /** Imagen pública de la marca (se ve antes de ingresar). */
+    public function image(string $orgId, string $kind): Response
+    {
+        abort_unless(in_array($kind, ['logo', 'favicon'], true) && preg_match('/^[0-9a-f-]{36}$/', $orgId) === 1, 404);
+        $path = $this->context->runForOrg($orgId, fn () => (OrgSetting::where('key', 'appearance')->value('value') ?? [])[$kind.'_path'] ?? null);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'public, max-age=86400', 'Content-Security-Policy' => "default-src 'none'"]);
+    }
+
+    public function updateLabels(Request $request): JsonResponse
+    {
+        $data = $request->validate(['labels' => ['present', 'array'], 'labels.*' => ['nullable', 'string', 'max:40']]);
+        $labels = array_filter(array_intersect_key($data['labels'], self::LABEL_KEYS), fn ($v) => is_string($v) && trim($v) !== '');
+        $this->settings->put('labels', array_map('trim', $labels), 'Cambió las etiquetas');
+
+        return response()->json(['message' => 'Etiquetas guardadas.']);
+    }
+
+    public function updateModules(Request $request): JsonResponse
+    {
+        $data = $request->validate(['modules' => ['required', 'array'], 'modules.*' => ['boolean']]);
+        $unknown = array_diff(array_keys($data['modules']), array_keys(OrgSettings::MODULES));
+        if ($unknown) {
+            return response()->json(['message' => 'Módulo desconocido: '.implode(', ', $unknown).'.'], 422);
+        }
+        $this->settings->put('modules', array_map('boolval', $data['modules']), 'Cambió los módulos');
+
+        return response()->json(['message' => 'Módulos guardados. Al apagar un módulo sus datos se conservan.']);
+    }
+
+    public function updateAccess(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'min_length' => ['required', 'integer', 'min:12', 'max:64'],
+            'expire_days' => ['required', 'integer', 'min:0', 'max:365'],
+            'max_attempts' => ['required', 'integer', 'min:3', 'max:10'],
+            'lock_minutes' => ['required', 'integer', 'min:5', 'max:1440'],
+            'email_code' => ['required', Rule::in(['off', 'always', 'on_failure'])],
+            'mfa' => ['required', Rule::in(['optional', 'admins', 'all'])],
+        ]);
+        $this->settings->put('access', $data, 'Cambió la seguridad de acceso');
+
+        return response()->json(['message' => 'Seguridad de acceso guardada.']);
+    }
+
+    public function updateMail(Request $request): JsonResponse
+    {
+        $data = $this->validateMail($request);
+        $this->settings->put('mail', $data, 'Cambió la configuración de correo');
+
+        return response()->json(['message' => 'Correo guardado.']);
+    }
+
+    public function testMail(Request $request, OrgMailer $mailer): JsonResponse
+    {
+        $data = $this->validateMail($request);
+
+        try {
+            $mailer->sendTest($request->user()->email, $data);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'No se pudo enviar. Revisa el servidor, el puerto, el cifrado y el usuario.'], 422);
+        }
+
+        return response()->json(['message' => 'Enviamos un correo de prueba a '.$request->user()->email.'.']);
+    }
+
+    /** @return array<string, mixed> */
+    private function validateMail(Request $request): array
+    {
+        $data = $request->validate([
+            'mode' => ['required', Rule::in(['platform', 'smtp', 'log'])],
+            'host' => ['required_if:mode,smtp', 'nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9.-]+$/'],
+            'port' => ['required_if:mode,smtp', 'nullable', 'integer', Rule::in([25, 465, 587, 2525])],
+            'encryption' => ['required', Rule::in(['tls', 'ssl', 'none'])],
+            'username' => ['nullable', 'string', 'max:255'],
+            'password' => ['nullable', 'string', 'max:255'],
+            'from_address' => ['nullable', 'email', 'max:255'],
+            'from_name' => ['nullable', 'string', 'max:120'],
+        ], ['port.in' => 'El puerto debe ser 25, 465, 587 o 2525.', 'host.regex' => 'El servidor solo puede tener letras, números, puntos y guiones.']);
+
+        // Un cliente SaaS no puede apuntar el SMTP a la red interna del servidor (evita usarlo para sondear la red).
+        $kind = Organization::find($this->context->orgId())?->kind;
+        if ($data['mode'] === 'smtp' && $kind === 'saas' && ! app()->environment('local', 'testing') && ! $this->isPublicHost($data['host'])) {
+            abort(response()->json(['message' => 'El servidor de correo debe ser una dirección pública de internet.', 'errors' => ['host' => ['El servidor de correo debe ser una dirección pública de internet.']]], 422));
+        }
+
+        $current = $this->settings->get('mail');
+        // Sin contraseña nueva se conserva la guardada; nunca se devuelve al navegador.
+        $data['password_encrypted'] = ! empty($data['password']) ? Crypt::encryptString($data['password']) : $current['password_encrypted'];
+        unset($data['password']);
+
+        return $data;
+    }
+
+    private function isPublicHost(string $host): bool
+    {
+        $ips = gethostbynamel($host) ?: [];
+
+        return $ips !== [] && collect($ips)->every(fn (string $ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false);
+    }
+
+    private function putAppearance(array $value, string $summary): void
+    {
+        $before = OrgSetting::where('key', 'appearance')->value('value') ?? [];
+        $setting = OrgSetting::firstOrNew(['key' => 'appearance']);
+        $setting->value = $value;
+        $setting->updated_by = auth()->id();
+        $setting->save();
+        $this->audit->record('settings.appearance', $summary, null, $before, $value);
+    }
+}

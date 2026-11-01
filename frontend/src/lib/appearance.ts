@@ -9,6 +9,10 @@ export type Appearance = {
   login_text: string
   footer: string | null
   labels: Record<string, string>
+  favicon_url: string | null
+  login_background_url: string | null
+  modules: Record<string, boolean>
+  org_kind?: string | null
 }
 
 /** Valores de fábrica: los mismos que devuelve el backend cuando la organización no eligió los suyos. */
@@ -19,10 +23,14 @@ export const DEFAULT_APPEARANCE: Appearance = {
   accent: '#F4B400',
   theme: 'claro',
   logo_url: null,
-  login_title: 'Gestión de proyectos de software',
+  login_title: 'Proyectos',
   login_text: 'Gestión de proyectos de software con seguridad, Estándar mínimo de entrega y auditorías.',
   footer: null,
   labels: {},
+  favicon_url: null,
+  login_background_url: null,
+  modules: { security: true, delivery: true, audits: true, ai: false, billing: true },
+  org_kind: null,
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/
@@ -43,5 +51,10 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   if (HEX.test(a.accent)) {
     root.style.setProperty('--accent', a.accent)
   }
-  document.title = a.product_name
+  document.title = a.display_name && a.display_name !== a.product_name ? `${a.display_name} · ${a.product_name}` : a.product_name
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  if (icon) {
+    icon.href = a.favicon_url ?? '/favicon.svg'
+    icon.type = a.favicon_url ? '' : 'image/svg+xml'
+  }
 }

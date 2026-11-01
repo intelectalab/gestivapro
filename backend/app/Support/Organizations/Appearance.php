@@ -2,12 +2,13 @@
 
 namespace App\Support\Organizations;
 
+use App\Models\Organization;
 use App\Models\OrgSetting;
 use App\Support\Tenancy\OrgContext;
 
 /**
- * Apariencia que ve la gente de una organización: nombre, colores, pantalla de ingreso,
- * pie y etiquetas. Lo que la organización no eligió sale de los valores de fábrica.
+ * Apariencia que ve la gente de una organización: nombre, logo, colores, tema, pantalla de
+ * ingreso, pie, etiquetas y módulos. Lo que no eligió sale de los valores de fábrica.
  */
 class Appearance
 {
@@ -18,11 +19,17 @@ class Appearance
         'accent' => '#F4B400',
         'theme' => 'claro',
         'logo_url' => null,
-        'login_title' => 'Gestión de proyectos de software',
+        'favicon_url' => null,
+        'login_title' => 'Proyectos',
         'login_text' => 'Gestión de proyectos de software con seguridad, Estándar mínimo de entrega y auditorías.',
+        'login_background_url' => null,
         'footer' => null,
         'labels' => [],
+        'modules' => [],
     ];
+
+    /** Lo que la organización puede guardar (el resto se calcula). */
+    public const EDITABLE = ['display_name', 'primary', 'accent', 'theme', 'login_title', 'login_text', 'footer'];
 
     public function __construct(private readonly OrgContext $context) {}
 
@@ -30,11 +37,21 @@ class Appearance
     public function current(): array
     {
         if (! $this->context->hasOrg()) {
-            return self::DEFAULTS;
+            return self::DEFAULTS + ['modules' => OrgSettings::DEFAULTS['modules']];
         }
 
-        $stored = OrgSetting::where('key', 'appearance')->value('value') ?? [];
+        $rows = OrgSetting::whereIn('key', ['appearance', 'labels', 'modules'])->pluck('value', 'key');
+        $stored = $rows['appearance'] ?? [];
+        $orgId = $this->context->orgId();
 
-        return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+        $data = array_merge(self::DEFAULTS, array_intersect_key($stored, array_flip(self::EDITABLE)));
+        $data['primary'] = BrandColor::readable($data['primary']);
+        $data['logo_url'] = ! empty($stored['logo_path']) ? url("/api/organizaciones/{$orgId}/logo").'?v='.substr(md5($stored['logo_path']), 0, 8) : null;
+        $data['favicon_url'] = ! empty($stored['favicon_path']) ? url("/api/organizaciones/{$orgId}/favicon").'?v='.substr(md5($stored['favicon_path']), 0, 8) : null;
+        $data['labels'] = $rows['labels'] ?? [];
+        $data['modules'] = array_merge(OrgSettings::DEFAULTS['modules'], $rows['modules'] ?? []);
+        $data['org_kind'] = Organization::find($orgId)?->kind;
+
+        return $data;
     }
 }

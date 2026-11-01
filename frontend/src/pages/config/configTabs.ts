@@ -1,0 +1,20 @@
+/** Pestañas de Configuración, en el orden del prototipo. Las que aún no existen dicen en qué sprint llegan. */
+export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?: string; isNew?: boolean }[] = [
+  { slug: 'general', label: 'General', perm: 'settings_manage' },
+  { slug: 'organizacion', label: 'Organización y apariencia', perm: 'settings_manage' },
+  { slug: 'usuarios', label: 'Usuarios', perm: 'users_manage' },
+  { slug: 'roles', label: 'Roles y permisos', perm: 'users_manage' },
+  { slug: 'tipos', label: 'Tipos de incidencia', sprint: 'S2' },
+  { slug: 'correo', label: 'Correo (SMTP)', perm: 'settings_manage' },
+  { slug: 'plantillas-correo', label: 'Plantillas de correo', sprint: 'S7b' },
+  { slug: 'recordatorios', label: 'Recordatorios', sprint: 'S7b' },
+  { slug: 'acceso', label: 'Seguridad de acceso', perm: 'settings_manage' },
+  { slug: 'copias', label: 'Copias de seguridad', sprint: 'S5' },
+  { slug: 'auditoria', label: 'Auditoría', perm: 'audit_log_view' },
+  { slug: 'seguridad', label: 'Seguridad y entrega', sprint: 'S5', isNew: true },
+  { slug: 'estandar', label: 'Estándar mínimo', sprint: 'S5', isNew: true },
+  { slug: 'licencias', label: 'Licencias', sprint: 'S10', isNew: true },
+  { slug: 'integraciones', label: 'Integraciones externas', sprint: 'S4', isNew: true },
+  { slug: 'asistente-ia', label: 'Asistente con IA', sprint: 'S12', isNew: true },
+  { slug: 'normas', label: 'Normas', sprint: 'S11', isNew: true },
+]

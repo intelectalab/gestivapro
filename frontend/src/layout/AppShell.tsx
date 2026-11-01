@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
-import { Link, NavLink } from 'react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { NewBadge } from '../components/ui'
+import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
-import { GLOBAL_NAV } from './navigation'
+import { visibleNav } from './navigation'
 
 const BRAND_ICON = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: 'var(--brand)' }}>
@@ -11,28 +12,31 @@ const BRAND_ICON = (
   </svg>
 )
 
-function Sidebar() {
+function Sidebar({ open }: { open: boolean }) {
   const appearance = useAppearance()
   const label = useLabel()
+  const { me } = useSession()
 
   return (
-    <aside className="tf-side" aria-label="Menú principal">
+    <aside id="tf-menu" className={`tf-side${open ? ' open' : ''}`} aria-label="Menú principal">
       <Link className="tf-brand" to="/" aria-label={`Inicio de ${appearance.display_name}`}>
         {appearance.logo_url ? <img src={appearance.logo_url} alt="" /> : <i>{BRAND_ICON}</i>}
         <b>{appearance.display_name}</b>
       </Link>
-      <div className="tf-ctx">
-        <span className="av">?</span>
-        <span>
-          <b style={{ fontSize: 14 }}>Sin sesión</b>
-          <small>El ingreso llega en S1</small>
-        </span>
-      </div>
-      {GLOBAL_NAV.map((item, i) => {
+      {me && (
+        <Link className="tf-ctx" to="/mi-cuenta">
+          <span className="av">{initials(me.user.name)}</span>
+          <span>
+            <b style={{ fontSize: 14 }}>{me.user.name}</b>
+            <small>{me.user.is_platform_admin ? 'Superadministrador' : (me.role?.name ?? 'Sin organización')}</small>
+          </span>
+        </Link>
+      )}
+      {visibleNav(me, appearance).map((item, i) => {
         if (item.kind === 'section') return <div key={i} className="tf-sec">{item.label}</div>
         if (item.kind === 'divider') return <div key={i} className="tf-div" />
         return (
-          <NavLink key={item.to} to={item.to} end className={({ isActive }) => `nv${isActive ? ' on' : ''}`}>
+          <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => `nv${isActive ? ' on' : ''}`}>
             <span>{label(item.labelKey, item.label)}</span>
             {item.isNew && <NewBadge />}
           </NavLink>
@@ -42,23 +46,120 @@ function Sidebar() {
   )
 }
 
-export function AppShell({ crumb, title, actions, children }: { crumb: string; title: string; actions?: ReactNode; children: ReactNode }) {
+function UserMenu() {
+  const { me, logout } = useSession()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
+  if (!me) return null
+
+  return (
+    <div className="tf-usermenu" ref={ref}>
+      <button type="button" className="tf-avatar" style={{ border: 0, cursor: 'pointer' }} aria-label="Mi cuenta" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {initials(me.user.name)}
+      </button>
+      {open && (
+        <ul>
+          <li className="who">
+            <b>{me.user.name}</b>
+            <div className="muted">{me.user.email}</div>
+            {me.organization && <div className="muted">{me.organization.name}{me.role ? ` · ${me.role.name}` : ''}</div>}
+          </li>
+          <li>
+            <Link to="/mi-cuenta">Mi cuenta</Link>
+          </li>
+          <li>
+            <Link to="/mi-cuenta/segundo-factor">Segundo factor</Link>
+          </li>
+          {me.memberships.length > 1 && (
+            <li>
+              <Link to="/elegir-organizacion">Cambiar de organización</Link>
+            </li>
+          )}
+          <li>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout()
+                navigate('/ingresar')
+              }}
+            >
+              Salir
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Banda de pestañas bajo la cabecera; la pestaña activa siempre queda a la vista. */
+function SubNav({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    ref.current?.querySelector('.tb.on')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [pathname])
+  return (
+    <div className="tf-subnav" ref={ref}>
+      {children}
+    </div>
+  )
+}
+
+export function AppShell({ crumb, title, actions, tabs, children }: { crumb: string; title: string; actions?: ReactNode; tabs?: ReactNode; children: ReactNode }) {
+  const { pathname } = useLocation()
+  // El menú del celular queda abierto solo en la página donde se abrió: al navegar se cierra.
+  const [openOn, setOpenOn] = useState<string | null>(null)
+  const menuOpen = openOn === pathname
+  const setMenuOpen = (fn: (v: boolean) => boolean) => setOpenOn(fn(menuOpen) ? pathname : null)
+  const { footer, display_name } = useAppearance()
+  // La miga empieza con el nombre del sistema que eligió la organización (por defecto «Proyectos»).
+  const trail = crumb.replace(/^Proyectos/, display_name)
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' }}>
-      <Sidebar />
+      <Sidebar open={menuOpen} />
       <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header className="tf-top">
-          <div style={{ flex: '1 1 260px' }}>
-            <div className="crumb">{crumb}</div>
+          <button type="button" className="btn tf-iconbtn tf-menu-toggle" aria-controls="tf-menu" aria-expanded={menuOpen} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenuOpen((v) => !v)}>
+            ☰
+          </button>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <div className="crumb">{trail}</div>
             <h1>{title}</h1>
           </div>
           <label className="tf-search">
             Buscar
-            <input type="search" placeholder="Buscar o ejecutar un comando…" disabled title="La búsqueda llega en S7" />
+            <input type="search" placeholder="Buscar o ejecutar un comando…" disabled title="La búsqueda llega en S7b" />
           </label>
           {actions}
+          <Link className="btn tf-iconbtn" to="/ayuda" aria-label="Ayuda de esta pantalla">
+            ?
+          </Link>
+          <button type="button" className="btn tf-iconbtn" aria-label="Notificaciones (llegan en S5)" title="Las notificaciones llegan en S5" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+              <path d="M10 21a2 2 0 0 0 4 0" />
+            </svg>
+          </button>
+          <UserMenu />
         </header>
+        {tabs && <SubNav>{tabs}</SubNav>}
         <main className="tf-main">{children}</main>
+        {footer && (
+          <footer className="muted" style={{ padding: '0 28px 24px', fontSize: 12.5 }}>
+            {footer}
+          </footer>
+        )}
       </div>
     </div>
   )

@@ -28,7 +28,10 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
-    'version' => '0.1.0 (S0)',
+    'version' => '0.2.0 (S1)',
+
+    // Dirección de la aplicación web (React): los enlaces de los correos apuntan aquí.
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
 
     /*
     |--------------------------------------------------------------------------

@@ -23,11 +23,23 @@ Modelo propio, diseñado desde cero. El esquema v7 del material de partida (`dat
 | `org_settings` | Ajustes por organización en JSON: apariencia, etiquetas, módulos, plazos… | Sí |
 | `audit_logs` | Bitácora: quién, qué, cuándo, desde dónde, valor anterior y nuevo. La base rechaza cambios y borrados. | Sí (las filas sin organización son de la plataforma) |
 
+## Tablas y columnas agregadas en S1
+
+| Tabla | Para qué | Seguridad por filas |
+|---|---|---|
+| `roles.scope` | Nivel del rol: `org` (organización) o `project` (proyecto). | (columna) |
+| `users.theme`, `users.password_changed_at` | Tema elegido y fecha del último cambio de contraseña (para el vencimiento). | (columnas) |
+| `invitations` | Invitaciones: correo, rol, hash del enlace (el enlace solo va por correo), vencimiento, aceptada o anulada. | Sí |
+| `user_mfa` | Segundo factor: clave TOTP cifrada, hashes de los códigos de recuperación y último código usado (para que no se repita). | No (es de la persona) |
+| `login_attempts` | Cada intento de ingreso, correcto o fallido, con motivo e IP. | No |
+| `email_login_codes` | Códigos de ingreso por correo: solo el hash, vencen a los 10 minutos y aceptan 5 intentos. | No |
+
+Ajustes por organización en `org_settings` (clave → valor): `appearance` (marca, ingreso, logo y favicon), `labels` (etiquetas), `modules` (módulos), `access` (seguridad de acceso), `mail` (correo; la contraseña va cifrada) y `general`.
+
 ## Tablas previstas por sprint
 
 | Sprint | Tablas (nombres tentativos) |
 |---|---|
-| S1 | `invitations`, `user_mfa`, `login_attempts`, `email_codes`, `mail_settings` |
 | S2 | `projects`, `project_members`, `project_templates`, `issue_types`, `workflows`, `workflow_states`, `issues`, `issue_comments`, `labels`, `custom_fields`, `sprints`, `activities` |
 | S3 | `repositories`, `commits`, `pull_requests`, `ci_runs`, `releases`, `environments`, `deploys`, `versions`, `lifecycle_phases`, `quality_gates` |
 | S4 | `sec_assets`, `scan_profiles`, `scan_runners`, `scan_jobs`, `scan_artifacts`, `ext_integrations` |

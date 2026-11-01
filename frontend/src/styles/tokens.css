@@ -44,3 +44,27 @@
   --font-body: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-title: 'Plus Jakarta Sans', 'Poppins', sans-serif;
 }
+
+/* Modo oscuro: se activa con <html data-theme="dark"> (Mi cuenta o tema de la organización). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --brand-link: #8cb8f0;
+  --bg: #0e1622;
+  --surface: #162131;
+  --surface-alt: #1b293c;
+  --border: #2a3a50;
+  --border-strong: #3a4d66;
+  --line: #223146;
+  --text: #e6edf6;
+  --text-2: #c9d4e2;
+  --text-muted: #9aa9bc;
+  --text-soft: #b3c0d0;
+  --chip-crit-bg: #4a1d1d; --chip-crit: #ffb4ab;
+  --chip-alta-bg: #4a2e12; --chip-alta: #ffc58a;
+  --chip-media-bg: #43391a; --chip-media: #f5d77a;
+  --chip-baja-bg: #16304f; --chip-baja: #9cc7f5;
+  --chip-ok-bg: #133a25; --chip-ok: #8fdcae;
+  --chip-gris-bg: #263447; --chip-gris: #c3cedb;
+  --chip-lila-bg: #2c2752; --chip-lila: #c7bdff;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+}

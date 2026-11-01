@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Membership;
+use App\Models\Organization;
+use App\Models\OrgSetting;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\UserMfa;
+use App\Support\Auth\Totp;
+use App\Support\Organizations\ProvisionOrganization;
+use App\Support\Tenancy\OrgContext;
+use Illuminate\Console\Command;
+
+/**
+ * Datos de demostración para probar en el navegador y tomar las capturas del manual.
+ * Solo en local: la contraseña y la clave del segundo factor se leen de .env (DEMO_PASSWORD,
+ * DEMO_TOTP_SECRET), así no quedan escritas en el código ni en los documentos.
+ */
+class DemoData extends Command
+{
+    protected $signature = 'tfa:demo';
+
+    protected $description = 'Crea organizaciones y personas de demostración (solo en local)';
+
+    /** correo => [nombre, organización, rol, superadministrador] */
+    public const PEOPLE = [
+        'maximo@gsc.test' => ['Maximo Quispe', 'gsc', 'admin', true],
+        'carla@gsc.test' => ['Carla Mendoza', 'gsc', 'usuario', false],
+        'ricardo@gsc.test' => ['Ricardo Torres', 'gsc', 'revision', false],
+        'admin@andina.test' => ['Lucía Ramos', 'comercial-andina', 'admin', false],
+    ];
+
+    public function handle(ProvisionOrganization $provision, OrgContext $context): int
+    {
+        if (! app()->environment('local', 'testing')) {
+            $this->error('Solo se puede usar en el entorno local.');
+
+            return self::FAILURE;
+        }
+
+        $password = (string) env('DEMO_PASSWORD');
+        $secret = strtoupper((string) env('DEMO_TOTP_SECRET'));
+        if (strlen($password) < 12 || preg_match('/^[A-Z2-7]{32}$/', $secret) !== 1) {
+            $this->error('Falta DEMO_PASSWORD (12+ caracteres) o DEMO_TOTP_SECRET (32 caracteres base32) en backend/.env.');
+
+            return self::FAILURE;
+        }
+
+        $context->runAsSystem(function () use ($provision, $password, $secret): void {
+            foreach (['gsc' => ['GRUPO DE SOLUCIONES CREATIVAS', 'interna'], 'comercial-andina' => ['Comercial Andina SAC', 'saas']] as $slug => [$name, $kind]) {
+                if (! Organization::where('slug', $slug)->exists()) {
+                    $provision->handle(['slug' => $slug, 'name' => $name, 'kind' => $kind]);
+                }
+            }
+            $andina = Organization::where('slug', 'comercial-andina')->first();
+            (OrgSetting::where('org_id', $andina->id)->where('key', 'appearance')->first() ?? new OrgSetting)
+                ->forceFill(['org_id' => $andina->id, 'key' => 'appearance', 'value' => ['display_name' => 'Andina Proyectos', 'primary' => '#1D6B3A', 'accent' => '#F2994A']])->save();
+
+            foreach (self::PEOPLE as $email => [$name, $slug, $roleKey, $root]) {
+                $user = User::firstOrNew(['email' => $email]);
+                $user->forceFill(['name' => $name, 'password' => $password, 'password_changed_at' => now(), 'is_platform_admin' => $root, 'mfa_required' => $root, 'status' => 'activo', 'failed_logins' => 0, 'locked_until' => null])->save();
+                UserMfa::updateOrCreate(['user_id' => $user->id], ['secret_encrypted' => $secret, 'enabled_at' => now(), 'recovery_codes' => [], 'last_used_step' => null]);
+
+                $org = Organization::where('slug', $slug)->first();
+                $role = Role::where('org_id', $org->id)->where('key', $roleKey)->first();
+                (Membership::where('org_id', $org->id)->where('user_id', $user->id)->first() ?? new Membership)
+                    ->forceFill(['org_id' => $org->id, 'user_id' => $user->id, 'role_id' => $role->id, 'status' => 'activa'])->save();
+            }
+        });
+
+        $this->info('Listo: '.count(self::PEOPLE).' personas de demostración en 2 organizaciones. Todas usan la contraseña y la clave 2FA de .env.');
+        $this->line('Código 2FA actual (vale 30 s): '.Totp::code($secret, intdiv(time(), 30)));
+
+        return self::SUCCESS;
+    }
+}

@@ -1,0 +1,39 @@
+import { DEFAULT_APPEARANCE } from '../lib/appearance'
+import type { Me } from '../lib/session'
+import { visibleNav } from './navigation'
+
+const me = (permissions: string[], platform = false): Me => ({
+  user: { id: 1, name: 'Carla Mendoza', email: 'carla@gsc.test', theme: 'auto', is_platform_admin: platform, mfa_enabled: true },
+  organization: { id: 'x', name: 'GSC' },
+  role: { key: 'usuario', name: 'Usuario' },
+  permissions,
+  memberships: [],
+  requires: { password_change: false, mfa_setup: false, org_choice: false },
+  password_min_length: 12,
+})
+
+const labels = (items: ReturnType<typeof visibleNav>) => items.flatMap((i) => (i.kind === 'link' ? [i.label] : []))
+
+describe('menú según permisos y módulos', () => {
+  it('un usuario común no ve Configuración ni Plataforma', () => {
+    const items = labels(visibleNav(me([]), DEFAULT_APPEARANCE))
+    expect(items).not.toContain('Configuración')
+    expect(items).not.toContain('Plataforma')
+    expect(items).toContain('Mi trabajo')
+  })
+
+  it('el administrador ve Configuración y el superadministrador, Plataforma', () => {
+    expect(labels(visibleNav(me(['settings_manage']), DEFAULT_APPEARANCE))).toContain('Configuración')
+    expect(labels(visibleNav(me([], true), DEFAULT_APPEARANCE))).toContain('Plataforma')
+  })
+
+  it('un módulo apagado desaparece del menú', () => {
+    const look = { ...DEFAULT_APPEARANCE, modules: { ...DEFAULT_APPEARANCE.modules, audits: false } }
+    expect(labels(visibleNav(me([]), look))).not.toContain('Auditorías')
+  })
+
+  it('Plan y pagos solo aparece en organizaciones SaaS', () => {
+    expect(labels(visibleNav(me(['settings_manage']), { ...DEFAULT_APPEARANCE, org_kind: 'interna' }))).not.toContain('Plan y pagos')
+    expect(labels(visibleNav(me(['settings_manage']), { ...DEFAULT_APPEARANCE, org_kind: 'saas' }))).toContain('Plan y pagos')
+  })
+})

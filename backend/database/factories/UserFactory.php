@@ -12,6 +12,9 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
+    /** Contraseña de las personas de prueba (solo existe en las pruebas automáticas). */
+    public const PASSWORD = 'Prueba-Segura-2026!x';
+
     /**
      * The current password being used by the factory.
      */
@@ -28,7 +31,7 @@ class UserFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'password' => static::$password ??= Hash::make(self::PASSWORD),
             'remember_token' => Str::random(10),
         ];
     }

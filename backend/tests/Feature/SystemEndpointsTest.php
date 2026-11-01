@@ -27,6 +27,16 @@ class SystemEndpointsTest extends TestCase
             ->assertJsonPath('data.accent', '#F4B400');
     }
 
+    public function test_validation_and_limit_messages_are_in_spanish(): void
+    {
+        $this->postJson('/api/auth/ingresar', [])->assertStatus(422)->assertJsonPath('errors.email.0', 'Falta el correo.');
+
+        for ($i = 0; $i < 60; $i++) {
+            $this->postJson('/api/auth/recuperar', ['email' => 'x@ejemplo.test']);
+        }
+        $this->assertStringStartsWith('Demasiad', $this->postJson('/api/auth/recuperar', ['email' => 'x@ejemplo.test'])->assertStatus(429)->json('message'));
+    }
+
     public function test_the_root_does_not_reveal_the_framework_version(): void
     {
         $response = $this->get('/');

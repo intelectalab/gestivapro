@@ -3,6 +3,13 @@ import { DEFAULT_APPEARANCE, type Appearance } from './appearance'
 
 export const AppearanceContext = createContext<Appearance>(DEFAULT_APPEARANCE)
 
+/** Evento que avisa que la apariencia cambió (tras guardar en Configuración). */
+export const APPEARANCE_CHANGED = 'tf:appearance-changed'
+
+export function notifyAppearanceChanged(): void {
+  window.dispatchEvent(new Event(APPEARANCE_CHANGED))
+}
+
 export function useAppearance(): Appearance {
   return useContext(AppearanceContext)
 }

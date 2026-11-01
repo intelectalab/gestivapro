@@ -1,11 +1,17 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountReady;
+use App\Http\Middleware\RequireOrganization;
+use App\Http\Middleware\RequirePlatformAdmin;
 use App\Http\Middleware\ResetOrgContext;
+use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -18,8 +24,21 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         $middleware->prepend(ResetOrgContext::class);
         $middleware->statefulApi();
+        // La organización se resuelve desde la sesión antes de buscar registros por id:
+        // así un id de otra organización da «no encontrado».
+        $middleware->api(append: [ResolveOrganization::class]);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: ResolveOrganization::class);
+        $middleware->alias([
+            'ready' => EnsureAccountReady::class,
+            'org' => RequireOrganization::class,
+            'platform' => RequirePlatformAdmin::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Límite de pedidos: mensaje en español y cuánto esperar.
+        $exceptions->render(fn (ThrottleRequestsException $e, Request $request) => $request->is('api/*') || $request->expectsJson()
+            ? response()->json(['message' => 'Demasiados intentos. Espera '.max(1, (int) ceil(((int) ($e->getHeaders()['Retry-After'] ?? 60)) / 60)).' minuto(s) y vuelve a intentar.'], 429, $e->getHeaders())
+            : null);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

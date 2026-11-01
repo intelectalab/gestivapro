@@ -4,17 +4,17 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 
 ## Dónde estamos
 
-- **S0 · Cimientos: terminado el 31/10/2026.** Hay backend (Laravel 13 + PostgreSQL), frontend (React) con el diseño del prototipo, la separación entre organizaciones probada como atacante, pruebas automáticas y el generador del manual en Word. Detalle en [avances/2026-10-31-S0-cimientos.md](avances/2026-10-31-S0-cimientos.md).
-- **Siguiente: S1 · Acceso, organizaciones, usuarios y roles.** Antes de empezar se presentan sus decisiones.
-- Nada depende hoy de jefatura para seguir con S1–S13.
+- **S1 · Acceso, organizaciones, usuarios y roles: terminado el 01/11/2026.** Ya se puede ingresar con segundo factor, invitar personas, dar roles en dos niveles, personalizar cada organización (marca, etiquetas, módulos, modo oscuro), configurar el correo y la seguridad de acceso, revisar la bitácora y administrar organizaciones desde la Plataforma. Detalle en [avances/2026-11-01-S1-acceso.md](avances/2026-11-01-S1-acceso.md).
+- **Siguiente: S2 · Proyectos e incidencias.** Antes de empezar se presentan sus decisiones.
+- Nada depende hoy de jefatura para seguir con S2–S13.
 
 ## Sprints
 
 | Sprint | Nombre | Versión del prototipo | Estado |
 |---|---|---|---|
-| S0 | Cimientos | — | **Terminado** |
-| S1 | Acceso, organizaciones, usuarios, roles, correo y segundo factor | Base | Siguiente |
-| S2 | Proyectos e incidencias (núcleo) | Base | Pendiente |
+| S0 | Cimientos | — | **Terminado** (31/10) |
+| S1 | Acceso, organizaciones, usuarios, roles, correo y segundo factor | Base | **Terminado** (01/11) |
+| S2 | Proyectos e incidencias (núcleo) | Base | Siguiente |
 | S3 | Código y ciclo de vida (GitHub, CI, despliegues) | Base | Pendiente |
 | S4 | Seguridad: activos y escaneos (paso 1: resultados desde el CI; paso 2: runner propio) | 4.2 | Pendiente · bloquea D-07 |
 | S5 | Hallazgos, Estándar mínimo, semáforo, avisos básicos, dashboard mínimo, copias y aviso de caída | 4.2 | Pendiente |
@@ -76,6 +76,16 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 | 11 | El usuario configura GitHub; el `.gitignore` lo prepara el desarrollo. | 31/10/2026 |
 | 12–19 | Cambios al plan aprobados (ver arriba). | 31/10/2026 |
 | 22 | Planes con precios de prueba; la empresa pone los reales después. | 31/10/2026 |
+| S1-1 | Una sola entrada para todas las organizaciones; la dirección propia por organización llega con D-01. | 31/10/2026 |
+| S1-2 | Sesión con cookie protegida, se cierra tras 2 horas sin uso. Los tokens de API pasan a S4. | 31/10/2026 |
+| S1-3 | Roles en dos niveles: organización (Administrador, Área de revisión, Usuario) y proyecto (Líder, Desarrollador, Analista, QA, Cliente, Auditor, Revisor de auditoría, Cliente auditado). Superadministrador aparte. | 31/10/2026 |
+| S1-4 | Contraseña de 12+ caracteres, sin contraseñas comunes; bloqueo de 15 min tras 5 fallos; sin vencimiento por defecto. | 31/10/2026 |
+| S1-5 | Segundo factor: obligatorio para el superadministrador; obligatorio de fábrica para administradores; opcional para el resto; 8 códigos de recuperación. | 31/10/2026 |
+| S1-6 | El primer superadministrador se crea con un comando que envía un enlace (nadie ve su contraseña). | 31/10/2026 |
+| S1-7 | Invitaciones de 72 horas y un solo uso; si la persona ya tiene cuenta, solo se agrega la membresía. | 31/10/2026 |
+| S1-8 | Correo de la plataforma por defecto y SMTP propio opcional (contraseña cifrada). Sin `mail()` de PHP. | 31/10/2026 |
+| S1-9 | Personalización completa y modo oscuro desde S1. | 31/10/2026 |
+| S1-10 | Sin «ingresar como otro usuario». | 31/10/2026 |
 
 ## Decisiones pendientes
 
@@ -91,7 +101,11 @@ Lista general y única del proyecto. Viene del plan original ([historial/PLAN-DE
 
 ## Quedó corto o por mejorar
 
-- **Menú en el celular:** igual que en el prototipo, el menú aparece completo encima del contenido. Hay que hacerlo plegable (punto F6). → S1.
 - **Barrera de la base de datos:** el usuario de la aplicación puede activar el modo «sistema» que salta la seguridad por filas. Solo sería aprovechable con una inyección SQL (que el código evita), pero conviene separar un usuario de base solo para migraciones y tareas de plataforma. → S15, o antes si aparece una tarea de plataforma.
-- **Sin ingreso todavía:** la apariencia por organización existe en el backend, pero sin sesión siempre se ven los valores de fábrica. → S1.
+- **Marca antes de ingresar:** la pantalla de ingreso muestra la marca de fábrica, porque todavía no hay dirección propia por organización. → Cuando se resuelva D-01.
+- **Imagen de fondo del ingreso:** el campo existe, pero falta poder subir la imagen. → S7a (junto con archivos).
+- **Avisos por correo de seguridad** (cuenta bloqueada, nuevo ingreso desde otro equipo): no se envían todavía. → S5 (avisos básicos).
+- **Proyectos en «Usuarios»:** el prototipo muestra en qué proyectos está cada persona; aparecerá cuando existan proyectos. → S2.
+- **Cifrado de claves:** la clave SMTP y la del segundo factor se cifran con la llave de la aplicación (`APP_KEY`); en producción hay que guardarla fuera del servidor y respaldarla. → S15.
+- **Búsqueda de la Plataforma:** busca por nombre o correo con hasta 200 resultados; falta paginar. → S9.
 - **`make` no existe en Windows:** el manual se genera con `npm run manual` en lugar de `make manual`.
