@@ -10,6 +10,7 @@ import { ProjectShell } from './ProjectRoute'
 import { CustomFieldInput } from './shared'
 import { IssueFiles } from '../collab/CollabPages'
 import { IssueDependencies, IssueTime } from './IssuePlanning'
+import { FollowButton, MentionTextarea } from '../automation/Mentions'
 import { fieldsFor, notifyIssuesChanged, useMembers } from './projectHooks'
 
 /** Proyecto · Incidencia: ficha completa. */
@@ -146,7 +147,7 @@ export function IssuePage() {
                 ))}
                 {can('comment') ? (
                   <form style={{ display: 'flex', flexDirection: 'column', gap: 8 }} onSubmit={async (e) => { e.preventDefault(); if (!comment.trim()) return; try { await api.post(`/proyectos/${project.key}/incidencias/${number}/comentarios`, { body: comment }); setComment(''); await load() } catch (err) { setToast(readError(err).message) } }}>
-                    <textarea className="in" rows={3} placeholder="Escribe un comentario…" aria-label="Comentario" value={comment} onChange={(e) => setComment(e.target.value)} />
+                    <MentionTextarea value={comment} onChange={setComment} people={issue.mentionable ?? []} />
                     <div><Button variant="primary" small type="submit" disabled={!comment.trim()}>Comentar</Button></div>
                   </form>
                 ) : (
@@ -306,7 +307,7 @@ export function IssuePage() {
             </tbody>
           </table>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button small disabled title="Seguir una incidencia llega con las notificaciones (S7b)">Seguir</Button>
+            <FollowButton projectKey={project.key} number={issue.number} following={issue.following} followers={issue.followers} onChange={() => void load()} onError={setToast} />
             {can('create') && <Button small onClick={async () => { try { const { data } = await api.post<{ data: { number: number } }>(`/proyectos/${project.key}/incidencias/${number}/clonar`); notifyIssuesChanged(); navigate(`/proyectos/${project.key}/incidencias/${data.data.number}`) } catch (e) { setToast(readError(e).message) } }}>Clonar</Button>}
             {edit && <Button small onClick={async () => { if (!window.confirm(`¿Enviar ${issue.key} a la papelera?`)) return; try { await api.delete(`/proyectos/${project.key}/incidencias/${number}`); notifyIssuesChanged(); navigate(`/proyectos/${project.key}/lista`) } catch (e) { setToast(readError(e).message) } }}>Enviar a la papelera</Button>}
           </div>

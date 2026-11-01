@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
@@ -27,6 +28,8 @@ class NoticeMail extends Mailable
         public string $brandName = 'TaskFlow Audit',
         public string $brandColor = '#0A3A73',
         public ?string $code = null,
+        /** @var array{name: string, data: string, mime: string}|null adjunto opcional (reportes programados, S8-5) */
+        public ?array $file = null,
     ) {}
 
     public function envelope(): Envelope
@@ -37,5 +40,11 @@ class NoticeMail extends Mailable
     public function content(): Content
     {
         return new Content(view: 'emails.notice');
+    }
+
+    /** @return list<Attachment> */
+    public function attachments(): array
+    {
+        return $this->file ? [Attachment::fromData(fn () => $this->file['data'], $this->file['name'])->withMime($this->file['mime'])] : [];
     }
 }

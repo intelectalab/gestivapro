@@ -3,12 +3,192 @@
  "specVersion": "1.5",
  "components": [
   {
-   "name": "lodash",
-   "version": "4.17.20"
+   "type": "library",
+   "name": "axios",
+   "version": "1.6.0",
+   "purl": "pkg:npm/axios@1.6.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
   },
   {
+   "type": "library",
+   "name": "lodash",
+   "version": "4.17.20",
+   "purl": "pkg:npm/lodash@4.17.20",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "react",
+   "version": "18.3.1",
+   "purl": "pkg:npm/react@18.3.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "react-dom",
+   "version": "18.3.1",
+   "purl": "pkg:npm/react-dom@18.3.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "dayjs",
+   "version": "1.11.10",
+   "purl": "pkg:npm/dayjs@1.11.10",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "chart-gpl-lib",
+   "version": "2.1.0",
+   "purl": "pkg:npm/chart-gpl-lib@2.1.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "GPL-3.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "pdf-viewer-lgpl",
+   "version": "3.4.0",
+   "purl": "pkg:npm/pdf-viewer-lgpl@3.4.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "LGPL-3.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "left-pad",
+   "version": "1.3.0",
+   "purl": "pkg:npm/left-pad@1.3.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "WTFPL"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
    "name": "laravel/framework",
-   "version": "11.0.0"
+   "version": "11.0.0",
+   "purl": "pkg:composer/laravel/framework@11.0.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "guzzlehttp/guzzle",
+   "version": "7.8.1",
+   "purl": "pkg:composer/guzzlehttp/guzzle@7.8.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "phpoffice/phpspreadsheet",
+   "version": "2.0.0",
+   "purl": "pkg:composer/phpoffice/phpspreadsheet@2.0.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "dompdf/dompdf",
+   "version": "2.0.4",
+   "purl": "pkg:composer/dompdf/dompdf@2.0.4",
+   "licenses": [
+    {
+     "license": {
+      "id": "LGPL-2.1-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "monolog/monolog",
+   "version": "3.5.0",
+   "purl": "pkg:composer/monolog/monolog@3.5.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "nesbot/carbon",
+   "version": "3.0.0",
+   "purl": "pkg:composer/nesbot/carbon@3.0.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "vendor/sin-licencia",
+   "version": "0.9.0",
+   "purl": "pkg:composer/vendor/sin-licencia@0.9.0"
   }
  ]
 }

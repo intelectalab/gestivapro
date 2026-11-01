@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CiUploadController;
+use App\Http\Controllers\Api\CommsController;
 use App\Http\Controllers\Api\GitHubWebhookController;
 use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\InvitationController;
@@ -13,6 +15,9 @@ use App\Http\Controllers\Api\OrgSettingsController;
 use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PeopleController;
 use App\Http\Controllers\Api\PlatformController;
+use App\Http\Controllers\Api\PlatformWatchController;
+use App\Http\Controllers\Api\Projects\AiController;
+use App\Http\Controllers\Api\Projects\AutomationController;
 use App\Http\Controllers\Api\Projects\CodeController;
 use App\Http\Controllers\Api\Projects\DeliveryController;
 use App\Http\Controllers\Api\Projects\DeploymentController;
@@ -29,15 +34,21 @@ use App\Http\Controllers\Api\Projects\PlanningController;
 use App\Http\Controllers\Api\Projects\ProjectConfigController;
 use App\Http\Controllers\Api\Projects\ProjectController;
 use App\Http\Controllers\Api\Projects\ProjectMemberController;
+use App\Http\Controllers\Api\Projects\ProjectReportsController;
 use App\Http\Controllers\Api\Projects\ProjectTeamController;
+use App\Http\Controllers\Api\Projects\SbomController;
 use App\Http\Controllers\Api\Projects\SecurityController;
 use App\Http\Controllers\Api\Projects\SprintController;
 use App\Http\Controllers\Api\Projects\VersionController;
+use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\RunnerApiController;
 use App\Http\Controllers\Api\RunnersController;
+use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\SystemController;
 use App\Http\Controllers\Api\TimeController;
+use App\Http\Controllers\Api\TrashController;
+use App\Http\Controllers\Api\VendorController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -52,6 +63,9 @@ Route::get('/organizaciones/{orgId}/{kind}', [OrgSettingsController::class, 'ima
 // S7a · Formularios: los públicos se responden sin iniciar sesión (límite por IP); los internos piden sesión.
 Route::get('/formularios/{token}', [FormController::class, 'showPublic'])->middleware('throttle:formulario-ver')->name('api.forms.public');
 Route::post('/formularios/{token}', [FormController::class, 'submitPublic'])->middleware('throttle:formulario-enviar')->name('api.forms.public.submit');
+
+// S11 · Verificación pública de un informe de auditoría (el QR del PDF): sin sesión, límite por IP.
+Route::get('/verificar/{token}', [AuditController::class, 'verify'])->middleware('throttle:verificar')->name('api.audits.verify');
 
 Route::get('/auth/paso', [AuthController::class, 'pending'])->name('api.auth.pending');
 
@@ -114,6 +128,18 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::put('/correo', [OrgSettingsController::class, 'updateMail'])->name('api.org.mail');
                 Route::post('/correo/prueba', [OrgSettingsController::class, 'testMail'])->middleware('throttle:5,1')->name('api.org.mail.test');
                 Route::put('/seguridad-entrega', [OrgSettingsController::class, 'updateDelivery'])->name('api.org.delivery');
+                Route::put('/politica-licencias', [SbomController::class, 'updatePolicy'])->name('api.org.licenses');
+                Route::put('/auditorias', [OrgSettingsController::class, 'updateAudits'])->name('api.org.audits');
+                // S12 · Asistente con IA (clave propia de la organización)
+                Route::get('/asistente', [VendorController::class, 'assistant'])->name('api.org.ai');
+                Route::put('/asistente', [VendorController::class, 'updateAssistant'])->middleware('throttle:10,1')->name('api.org.ai.update');
+                // S7b · Recordatorios y plantillas de correo
+                Route::get('/recordatorios', [CommsController::class, 'reminders'])->name('api.org.reminders');
+                Route::put('/recordatorios', [CommsController::class, 'updateReminders'])->name('api.org.reminders.update');
+                Route::get('/plantillas-correo', [CommsController::class, 'templates'])->name('api.org.templates');
+                Route::put('/plantillas-correo/{key}', [CommsController::class, 'updateTemplate'])->name('api.org.templates.update');
+                Route::delete('/plantillas-correo/{key}', [CommsController::class, 'resetTemplate'])->name('api.org.templates.reset');
+                Route::post('/plantillas-correo/{key}/vista-previa', [CommsController::class, 'previewTemplate'])->name('api.org.templates.preview');
             });
 
             Route::middleware('org:users_manage')->group(function () {
@@ -144,6 +170,59 @@ Route::middleware('auth:sanctum')->group(function () {
         // Proyectos e incidencias (S2). Cada controlador revisa los permisos del proyecto.
         Route::middleware('org')->group(function () {
             Route::get('/mi-trabajo', [MyWorkController::class, 'index'])->name('api.my_work');
+
+            // S8 · Reportes, exportaciones, envíos programados y dashboards
+            Route::get('/reportes', [ReportsController::class, 'index'])->name('api.reports');
+            Route::get('/reportes/{report}', [ReportsController::class, 'show'])->whereAlpha('report')->name('api.reports.show');
+            Route::get('/reportes/{report}/descargar.{format}', [ReportsController::class, 'export'])->whereAlpha('report')->whereIn('format', ['csv', 'xlsx', 'pdf'])->middleware('throttle:30,1')->name('api.reports.export');
+            Route::post('/reportes-programados', [ReportsController::class, 'storeSchedule'])->name('api.reports.schedule');
+            Route::delete('/reportes-programados/{schedule}', [ReportsController::class, 'destroySchedule'])->whereNumber('schedule')->name('api.reports.schedule.destroy');
+            Route::get('/dashboards', [ReportsController::class, 'dashboards'])->name('api.dashboards');
+            Route::post('/dashboards', [ReportsController::class, 'storeDashboard'])->name('api.dashboards.store');
+            Route::put('/dashboards/{dashboard}', [ReportsController::class, 'updateDashboard'])->whereNumber('dashboard')->name('api.dashboards.update');
+            Route::delete('/dashboards/{dashboard}', [ReportsController::class, 'destroyDashboard'])->whereNumber('dashboard')->name('api.dashboards.destroy');
+            Route::get('/widgets/{type}', [ReportsController::class, 'widget'])->name('api.widgets');
+
+            // S12 · Proveedores
+            Route::get('/proveedores', [VendorController::class, 'index'])->name('api.vendors');
+            Route::get('/proveedores/{vendor}', [VendorController::class, 'show'])->whereNumber('vendor')->name('api.vendors.show');
+            Route::put('/proveedores/{vendor}', [VendorController::class, 'update'])->whereNumber('vendor')->middleware('org:settings_manage')->name('api.vendors.update');
+
+            // S11 · Auditorías, normas, pentest, informe y portal del cliente
+            Route::get('/auditorias', [AuditController::class, 'index'])->name('api.audits');
+            Route::post('/auditorias', [AuditController::class, 'store'])->middleware('throttle:20,1')->name('api.audits.store');
+            Route::get('/auditorias/acceso', [AuditController::class, 'access'])->name('api.audits.access');
+            Route::get('/auditorias/normas', [AuditController::class, 'standards'])->name('api.audits.standards');
+            Route::post('/auditorias/normas', [AuditController::class, 'storeStandard'])->middleware(['org:settings_manage', 'throttle:10,1'])->name('api.audits.standards.store');
+            Route::delete('/auditorias/normas/{standard}', [AuditController::class, 'destroyStandard'])->whereNumber('standard')->middleware('org:settings_manage')->name('api.audits.standards.destroy');
+            Route::get('/auditorias/biblioteca', [AuditController::class, 'library'])->name('api.audits.library');
+            Route::get('/auditorias/opciones/{project}', [AuditController::class, 'projectOptions'])->name('api.audits.options');
+            Route::prefix('auditorias/{audit}')->whereNumber('audit')->group(function () {
+                Route::get('/', [AuditController::class, 'show'])->name('api.audits.show');
+                Route::put('/', [AuditController::class, 'update'])->name('api.audits.update');
+                Route::delete('/', [AuditController::class, 'destroy'])->name('api.audits.destroy');
+                Route::get('/controles', [AuditController::class, 'controls'])->name('api.audits.controls');
+                Route::post('/controles/lote', [AuditController::class, 'evaluateBulk'])->middleware('throttle:30,1')->name('api.audits.controls.bulk');
+                Route::post('/controles/{control}', [AuditController::class, 'evaluate'])->whereNumber('control')->middleware('throttle:120,1')->name('api.audits.controls.evaluate');
+                Route::get('/hallazgos', [AuditController::class, 'findings'])->name('api.audits.findings');
+                Route::patch('/hallazgos/{finding}', [AuditController::class, 'updateFinding'])->whereNumber('finding')->name('api.audits.findings.update');
+                Route::post('/pentest', [AuditController::class, 'storePentest'])->middleware('throttle:30,1')->name('api.audits.pentest');
+                Route::post('/estado', [AuditController::class, 'transition'])->middleware('throttle:20,1')->name('api.audits.transition');
+                Route::get('/informes/{report}/pdf', [AuditController::class, 'download'])->whereNumber('report')->middleware('throttle:30,1')->name('api.audits.download');
+                Route::post('/comentarios', [AuditController::class, 'comment'])->middleware('throttle:30,1')->name('api.audits.comment');
+            });
+            Route::get('/portal', [AuditController::class, 'portal'])->name('api.portal');
+            Route::get('/portal/{audit}', [AuditController::class, 'portalShow'])->whereNumber('audit')->name('api.portal.show');
+
+            // S7b · Búsqueda, filtros y papelera
+            Route::get('/buscar', [SearchController::class, 'search'])->middleware('throttle:60,1')->name('api.search');
+            Route::get('/filtros/incidencias', [SearchController::class, 'issues'])->name('api.filters.issues');
+            Route::post('/filtros', [SearchController::class, 'storeFilter'])->name('api.filters.store');
+            Route::delete('/filtros/{filter}', [SearchController::class, 'destroyFilter'])->whereNumber('filter')->name('api.filters.destroy');
+            Route::get('/papelera', [TrashController::class, 'index'])->name('api.trash');
+            Route::post('/papelera/{type}/{id}/restaurar', [TrashController::class, 'restore'])->whereNumber('id')->name('api.trash.restore');
+            Route::delete('/papelera/{type}/{id}', [TrashController::class, 'destroy'])->whereNumber('id')->name('api.trash.destroy');
+            Route::delete('/papelera', [TrashController::class, 'empty'])->name('api.trash.empty');
 
             // S7a · Personas y equipos
             Route::get('/personas/{user}', [PeopleController::class, 'show'])->whereNumber('user')->name('api.people.show');
@@ -218,6 +297,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
                 // S3 · Código (GitHub)
                 Route::get('/codigo', [CodeController::class, 'overview'])->name('api.code');
+                Route::get('/riesgo-ia', [AiController::class, 'risk'])->name('api.ai.risk');
                 Route::get('/codigo/commits', [CodeController::class, 'commits'])->name('api.code.commits');
                 Route::get('/codigo/pr', [CodeController::class, 'pullRequests'])->name('api.code.prs');
                 Route::get('/codigo/ci', [CodeController::class, 'ci'])->name('api.code.ci');
@@ -240,6 +320,17 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::delete('/entornos/{environment}', [DeploymentController::class, 'destroyEnvironment'])->whereNumber('environment')->name('api.environments.destroy');
                 Route::post('/despliegues', [DeploymentController::class, 'store'])->middleware('throttle:10,1')->name('api.deployments.store');
                 Route::patch('/despliegues/{deployment}', [DeploymentController::class, 'update'])->whereNumber('deployment')->name('api.deployments.update');
+
+                // S8 · Informes del proyecto
+                Route::get('/informes', [ProjectReportsController::class, 'show'])->name('api.projects.reports');
+
+                // S7b · Automatización y seguir incidencias
+                Route::get('/automatizacion', [AutomationController::class, 'index'])->name('api.automation');
+                Route::post('/automatizacion', [AutomationController::class, 'store'])->name('api.automation.store');
+                Route::put('/automatizacion/{rule}', [AutomationController::class, 'update'])->whereNumber('rule')->name('api.automation.update');
+                Route::delete('/automatizacion/{rule}', [AutomationController::class, 'destroy'])->whereNumber('rule')->name('api.automation.destroy');
+                Route::post('/incidencias/{number}/seguir', [IssueController::class, 'follow'])->whereNumber('number')->name('api.issues.follow');
+                Route::delete('/incidencias/{number}/seguir', [IssueController::class, 'unfollow'])->whereNumber('number')->name('api.issues.unfollow');
 
                 // S7a · Archivos, documentación, formularios, importar y equipos vinculados
                 Route::get('/archivos', [FileController::class, 'index'])->name('api.files');
@@ -315,11 +406,15 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::post('/activos/{asset}/archivo', [SecurityController::class, 'uploadZip'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.zip');
                     Route::put('/activos/{asset}/perfil', [SecurityController::class, 'updateProfile'])->whereNumber('asset')->name('api.security.assets.profile');
                     Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');
+                    // S10 · Componentes y licencias
+                    Route::get('/componentes', [SbomController::class, 'index'])->name('api.sbom');
+                    Route::get('/componentes/{asset}/exportar/{format}', [SbomController::class, 'export'])->whereNumber('asset')->whereIn('format', ['cyclonedx', 'spdx'])->name('api.sbom.export');
                     // S5 · Hallazgos
                     Route::get('/hallazgos', [FindingController::class, 'index'])->name('api.findings');
                     Route::post('/hallazgos/lote', [FindingController::class, 'bulk'])->middleware('throttle:20,1')->name('api.findings.bulk');
                     Route::get('/hallazgos/{finding}', [FindingController::class, 'show'])->whereNumber('finding')->name('api.findings.show');
                     Route::patch('/hallazgos/{finding}', [FindingController::class, 'update'])->whereNumber('finding')->name('api.findings.update');
+                    Route::post('/hallazgos/{finding}/asistente', [AiController::class, 'suggest'])->whereNumber('finding')->middleware('throttle:20,1')->name('api.findings.ai');
                     Route::post('/hallazgos/{finding}/incidencia', [FindingController::class, 'createIssue'])->whereNumber('finding')->name('api.findings.issue');
                     Route::post('/hallazgos/{finding}/decision', [FindingController::class, 'decide'])->whereNumber('finding')->name('api.findings.decide');
                     Route::delete('/hallazgos/{finding}/decision', [FindingController::class, 'revokeDecision'])->whereNumber('finding')->name('api.findings.decide.revoke');
@@ -347,6 +442,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Plataforma (superadministrador)
         Route::prefix('plataforma')->middleware('platform')->group(function () {
+            // S9 · Actividad, incidentes, IP bloqueadas y bitácora global (lectura con usuario de solo lectura)
+            Route::get('/actividad', [PlatformWatchController::class, 'activity'])->name('api.platform.activity');
+            Route::get('/incidentes', [PlatformWatchController::class, 'incidents'])->name('api.platform.incidents');
+            Route::post('/ip-bloqueadas', [PlatformWatchController::class, 'block'])->middleware('throttle:20,1')->name('api.platform.ip_block');
+            Route::delete('/ip-bloqueadas/{block}', [PlatformWatchController::class, 'unblock'])->whereNumber('block')->name('api.platform.ip_unblock');
+            Route::get('/bitacora', [PlatformWatchController::class, 'audit'])->middleware('throttle:60,1')->name('api.platform.audit');
             Route::get('/organizaciones', [PlatformController::class, 'organizations'])->name('api.platform.orgs');
             Route::post('/organizaciones', [PlatformController::class, 'storeOrganization'])->name('api.platform.orgs.store');
             Route::patch('/organizaciones/{organization}', [PlatformController::class, 'updateOrganization'])->name('api.platform.orgs.update');

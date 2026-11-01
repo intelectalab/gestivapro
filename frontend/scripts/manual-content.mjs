@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S4 · Seguridad: activos y escaneos'
+export const VERSION = 'S12 · Proveedores y riesgo del código hecho con IA'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -90,6 +90,31 @@ export const SCREENS = {
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
   equipos: { path: '/equipos', title: 'Equipos', as: 'lider', wait: 'Desarrollo SaaS' },
   archivosDev: { path: '/proyectos/PCL/archivos', title: 'Archivos del proyecto', as: 'dev', wait: 'pagos-flujo.pdf' },
+  automatizacion: { path: '/proyectos/PCL/configuracion/automatizacion', title: 'Automatización', as: 'lider', wait: 'Asignar bugs críticos' },
+  recordatorios: { path: '/configuracion/recordatorios', title: 'Recordatorios', as: 'superadmin', wait: 'Recordatorios' },
+  plantillasCorreo: { path: '/configuracion/plantillas-correo', title: 'Plantillas de correo', as: 'superadmin', wait: 'Invitación' },
+  filtros: { path: '/filtros', title: 'Filtros', as: 'lider', wait: 'Vencen esta semana' },
+  papelera: { path: '/papelera', title: 'Papelera', as: 'lider', wait: 'Pruebas de carga v0' },
+  busqueda: { path: '/buscar?q=pagos', title: 'Búsqueda', as: 'lider', wait: 'PCL-87' },
+  reportes: { path: '/reportes', title: 'Reportes', as: 'lider', wait: 'Avance de proyectos' },
+  reporteDetalle: { path: '/reportes/avance', title: 'Detalle de un reporte', as: 'lider', wait: 'Portal de Pagos PCL' },
+  dashboards: { path: '/dashboards', title: 'Mi dashboard', as: 'lider', wait: 'Mi dashboard' },
+  informes: { path: '/proyectos/PCL/informes', title: 'Informes del proyecto', as: 'lider', wait: 'Velocidad' },
+  componentes: { path: '/proyectos/PCL/seguridad/componentes', title: 'Componentes y licencias', as: 'lider', wait: 'axios' },
+  actividadPlataforma: { path: '/plataforma/actividad', title: 'Plataforma · Actividad', as: 'superadmin', wait: 'Comercial Andina' },
+  incidentes: { path: '/plataforma/incidentes', title: 'Plataforma · Incidentes', as: 'superadmin', wait: 'Bloquear' },
+  auditoriaGlobal: { path: '/plataforma/auditoria', title: 'Plataforma · Auditoría global', as: 'superadmin', wait: 'Auditoría global' },
+  auditorias: { path: '/auditorias', title: 'Auditorías', as: 'auditor', wait: 'AUD-2026-007' },
+  normas: { path: '/auditorias?vista=normas', title: 'Catálogo de normas', as: 'auditor', wait: 'ASVS' },
+  audAlcance: { path: '/auditorias/4/alcance', title: 'Alcance de la auditoría', as: 'auditor', wait: 'Seguridad Portal de Pagos 2.4' },
+  audControles: { path: '/auditorias/4/controles', title: 'Evaluar controles', as: 'auditor', wait: 'Seguridad Portal de Pagos 2.4' },
+  audPentest: { path: '/auditorias/4/pentest', title: 'Pentest manual', as: 'auditor', wait: 'IDOR' },
+  audHallazgos: { path: '/auditorias/4/hallazgos', title: 'Hallazgos del informe', as: 'auditor', wait: 'IDOR' },
+  audInforme: { path: '/auditorias/3/informe', title: 'Informe emitido', as: 'revisor', wait: 'SHA-256' },
+  portal: { path: '/portal', title: 'Portal del cliente', as: 'clienteAuditado', wait: 'Intranet de RR. HH.' },
+  riesgoIa: { path: '/proyectos/PCL/seguridad/riesgo-ia', title: 'Riesgo del código hecho con IA', as: 'lider', wait: 'Índice' },
+  proveedores: { path: '/proveedores', title: 'Proveedores', as: 'revision', wait: 'DevSur SAC' },
+  asistenteIa: { path: '/configuracion/asistente-ia', title: 'Asistente con IA', as: 'superadmin', wait: 'Qué se envía' },
   copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
 }
 
@@ -271,6 +296,25 @@ const COLLAB_LEAD = [
   P('Importar incidencias', ['Descarga la plantilla CSV (se abre en Excel), complétala y súbela, o sube un Excel. La vista previa muestra qué se crea, qué se actualiza (si la columna «Código» trae una clave existente) y los errores de cada fila. Solo se importa si no hay errores, y entra todo o nada.'], 'importar'),
   P('Equipos', ['Agrupa a las personas en equipos para invitar a todo un equipo a un proyecto de una vez. Si un proyecto tiene visibilidad «Equipo», los equipos que elijas pueden verlo (solo ver). Desde cada nombre se abre la ficha de la persona: sus tareas, proyectos y actividad, solo de lo que tú puedes ver.'], 'equipos'),
 ]
+const S7B_S10 = [
+  P('Automatización', ['En Configuración del proyecto › Automatización armas reglas «cuando pasa esto → haz aquello»: por ejemplo, «se crea un bug crítico → asignar al líder y avisar». Respetan las reglas del flujo; si el flujo no deja hacer algo, la regla lo anota en «último error». Hasta 20 por proyecto.'], 'automatizacion'),
+  P('Búsqueda, filtros y papelera', ['Ctrl+K abre el buscador desde cualquier pantalla: busca sin importar tildes en proyectos, incidencias, hallazgos, documentos, archivos, personas y comentarios, solo en lo que puedes ver. En Filtros armas búsquedas de incidencias y las guardas (para ti o compartidas). En la Papelera restauras lo que borraste durante 30 días.'], 'filtros'),
+  P('Reportes y Mi dashboard', ['En Reportes eliges una plantilla (avance, horas, sprints, hallazgos, plazos, entregas y, si auditas, auditorías), ajustas los filtros y la descargas en PDF, Excel o CSV; también puedes programar que te llegue cada semana o cada mes. En Mi dashboard agregas, quitas y ordenas widgets, y puedes compartir el dashboard (cada persona lo ve con sus propios datos).'], 'reportes'),
+  P('Informes del proyecto', ['Burndown del sprint, velocidad por sprint, incidencias por tipo y hallazgos por prioridad. El burndown es exacto desde que el sistema guarda la foto diaria del sprint; en sprints anteriores se marca como aproximado.'], 'informes'),
+  P('Componentes y licencias', ['En Seguridad › Componentes ves todo lo que usa el proyecto (desde su SBOM), con su licencia y sus vulnerabilidades. Cada día el sistema revisa si se publicó una vulnerabilidad nueva para algún componente y crea el hallazgo sin volver a escanear. Una licencia prohibida por la política de la organización crea un hallazgo de prioridad alta. Puedes exportar el inventario en CycloneDX o SPDX.'], 'componentes'),
+]
+const AUDIT = [
+  P('Auditorías', ['En el menú Auditorías ves las auditorías de los proyectos donde auditas o revisas: código, cliente y proveedor, normas, estado, puntaje, dictamen y vigencia. Con «+ Nueva auditoría» eliges el proyecto, el cliente, el auditor y el revisor (no puede ser la misma persona), las normas (ASVS con su nivel 1, 2 o 3) y escribes el alcance y las limitaciones.'], 'auditorias'),
+  P('Catálogo de normas', ['En la pestaña Normas están las 9 normas de fábrica. ASVS 5.0 trae los 345 requisitos oficiales de OWASP (texto en inglés, licencia CC BY-SA 4.0). Quien administra la organización puede agregar normas propias desde un CSV con código;título;capítulo.'], 'normas'),
+  P('Alcance', ['Eliges los activos del proyecto que entran, la versión evaluada y lo que queda fuera. Con «Iniciar» la auditoría pasa a En ejecución.'], 'audAlcance'),
+  P('Evaluar controles', ['Marca cada control como Cumple, Parcial, No cumple o No aplica. Si no cumple o cumple en parte, la evidencia es obligatoria (texto o un archivo). Puedes marcar varios a la vez. Ves el puntaje por dimensión y el dictamen: Aprobado desde 80, Con observaciones desde 60. Con un hallazgo crítico abierto incluido no sale Aprobado.'], 'audControles'),
+  P('Pentest manual', ['Agrega hallazgos desde la biblioteca (IDOR, sesión que no expira, falta de límite de peticiones…) con su evidencia. Quedan como hallazgos del proyecto, con plazo e incidencia. El re-test «Corregido» lo cierra; «No corregido» lo devuelve a corrección.'], 'audPentest'),
+  P('Hallazgos del informe', ['Aquí están los hallazgos de los activos del alcance y los de pentest. Con la casilla «Incluir» decides cuáles entran al informe.'], 'audHallazgos'),
+  P('Revisar, emitir y revocar', ['Cuando no quedan controles pendientes ni sin evidencia y está el resumen ejecutivo, el auditor envía a revisión. Solo el revisor asignado devuelve con observaciones, emite, reabre para corregir o revoca. Emitir y revocar piden el código de tu segundo factor (es tu firma).', 'El informe PDF lleva un QR a la página pública de verificación y queda guardado con su huella SHA-256: ya no se cambia ni se borra. Una corrección sale como versión 2 y la anterior queda «reemplazada». Revocar pide el motivo; la página del QR mostrará «Revocado». La casilla «Visible para el cliente» lo publica en el portal del cliente.'], 'audInforme'),
+]
+const RIESGO_IA = P('Riesgo del código hecho con IA', ['En Seguridad › Riesgo IA ves un índice de 0 a 100 por repositorio, en 30 o 90 días. Junta cuatro señales: PR grandes fusionados sin revisión de otra persona, dependencias sospechosas, commits firmados con una herramienta de IA como coautor y hallazgos nuevos por cada 1 000 líneas. Desde 60 es alto y te llega un aviso. Abajo ves la tendencia por mes y una sugerencia de qué mejorar primero.', 'Cada día el sistema revisa si alguna dependencia no existe, se publicó hace menos de 30 días o tiene un nombre casi igual a uno famoso (por ejemplo «lodahs» en vez de «lodash»). Si encuentra una, crea un hallazgo de prioridad alta.'], 'riesgoIa')
+const PROVEEDORES = P('Proveedores', ['En Proveedores comparas a las empresas que desarrollan software para tu organización con los resultados de sus auditorías: puntaje medio, días que tardan en corregir, porcentaje de plazos cumplidos y si mejoran o empeoran. Toca un proveedor para ver su historial de auditorías. Quien administra la organización anota su RUC, su contacto y notas.'], 'proveedores')
+const ASISTENTE_HALLAZGO = P('Asistente con IA en el hallazgo', ['Si tu organización activó el asistente, en la ficha del hallazgo pulsa «Pedir sugerencia»: explica el riesgo y propone la corrección. Revísala antes de usarla. Con «Copiar a la incidencia» queda como comentario. Al proveedor de IA solo se envía el fragmento del hallazgo (hasta 40 líneas) y su descripción, nunca claves ni el repositorio. La sugerencia no cambia el estado del hallazgo.'])
 const PLAN_WORK = [
   P('Registrar tus horas', ['En la ficha de la incidencia, pestaña Tiempo, inicia y detén el temporizador o anota las horas a mano. En el menú Tiempo ves tu semana y puedes corregir lo de los últimos 7 días; después solo lo corrige el líder.'], 'tiempo'),
   P('Calendario', ['Vencimientos, entregas, fin de sprint y plazos de hallazgos, por dos semanas o por mes.'], 'calendario'),
@@ -301,9 +345,13 @@ const ADMIN = [
     'Por defecto los avisos salen del correo de la plataforma. Si quieres que salgan de tu propio correo, elige «Servidor SMTP propio» y prueba con «Enviar correo de prueba». La contraseña del correo se guarda cifrada y no se vuelve a mostrar.',
   ], 'correo'),
   P('Bitácora', ['En Configuración · Auditoría queda registrado quién hizo qué, cuándo y con qué valores antes y después. Nadie puede modificarla ni borrarla.'], 'bitacora'),
+  P('Recordatorios y plantillas de correo', ['En Recordatorios eliges los avisos de fábrica de la organización (resumen de tareas, incidencias por vencer, entregas con pendientes, plazos de hallazgos); cada persona puede apagar los suyos. En Plantillas de correo cambias el asunto y el texto de los correos con variables como {nombre}; en los de seguridad, el código o el enlace los pone siempre el sistema.'], 'plantillasCorreo'),
   P('Seguridad y entrega', [
     'Define los plazos de corrección por prioridad, cuándo un CVSS o un EPSS suben la prioridad, desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes de una entrega se avisa. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.',
+    'Al final está el dictamen de las auditorías (Aprobado desde 80, Con observaciones desde 60) y la vigencia del informe (12 meses); se aplica a los informes que se emitan desde ahora.',
   ], 'configSeguridad'),
+  P('Asistente con IA', ['Viene apagado. Para activarlo elige el proveedor (Anthropic, OpenAI, Google u otro compatible), el modelo y pega la clave de API de tu organización: se guarda cifrada y nadie la vuelve a ver. Tu organización paga su propio consumo. Fija cuántas consultas se permiten por día. Cada consulta queda en la bitácora.'], 'asistenteIa'),
+  PROVEEDORES,
   P('Tipos de incidencia', ['En Configuración · Tipos de incidencia cambias el nombre y el color de cada tipo o lo desactivas. Un tipo desactivado no se ofrece al crear, pero las incidencias que ya lo usan no cambian.'], 'tipos'),
 ]
 
@@ -323,6 +371,10 @@ export const ROLES = [
         'Los runners ejecutan los escáneres en contenedores aparte: no tocan la base de datos y solo hablan con TaskFlow por la API. Registra uno, copia su token (se muestra una sola vez) en el servidor del runner y levántalo con Docker.',
         'El de código corre Opengrep, Gitleaks, Trivy y Syft; el DAST corre ZAP. Con «Revocar» su token deja de servir y lo que tenía tomado vuelve a la cola.',
       ], 'runners'),
+      P('Actividad, incidentes y auditoría global', [
+        'Actividad muestra el uso de cada organización en los últimos 30 días (solo números: no ves el contenido de sus proyectos). Incidentes junta los ingresos bloqueados, correos que no salieron, runners caídos y fallas de salud; desde ahí bloqueas una IP o un rango por 24 horas, 7 días o hasta desbloquearla.',
+        'La Auditoría global es la bitácora de todas las organizaciones. Cada vez que la consultas queda registrado. Estas pantallas leen con un usuario de base de solo lectura: no pueden cambiar nada.',
+      ], 'incidentes'),
       P('Copias de seguridad y salud', [
         'Cada día a las 02:00 se hace una copia cifrada de la base (se guardan 14 diarias y 8 semanales) y cada domingo se prueba restaurarla en una base aparte. Puedes crear una copia antes de un cambio grande y descargarla con tu código del segundo factor; el archivo sigue cifrado.',
         'Restaurar de verdad se hace solo desde la consola del servidor. La tarjeta de salud muestra la base, la cola, el disco, la última copia y la última prueba; si algo falla te llega un correo. Abajo están los errores recientes, sin datos personales.',
@@ -332,28 +384,28 @@ export const ROLES = [
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       ...ADMIN,
     ],
-    coming: [['Ver la actividad, los incidentes y la bitácora de toda la plataforma', 'S9'], ['Monitor externo y copia en otro servidor', 'S15']],
+    coming: [['Monitor externo y copia en otro servidor', 'S15']],
   },
   {
     file: 'Manual-Administrador',
     name: 'Administrador de la organización',
     intro: 'Configura su organización: usuarios, roles, apariencia, correo y seguridad de acceso. Por defecto debe usar segundo factor.',
     sections: [...ADMIN, ...LEAD.slice(0, 1)],
-    coming: [['Notificaciones completas, recordatorios y plantillas de correo', 'S7b']],
+    coming: [['Cobertura ampliada y modelo de amenazas', 'S13']],
   },
   {
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...WORK, ...PLAN_WORK, ...CODE_WORK],
-    coming: [['Automatización, recordatorios, búsqueda y papelera', 'S7b']],
+    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...S7B_S10, ...WORK, ...PLAN_WORK, ...CODE_WORK, RIESGO_IA, ASISTENTE_HALLAZGO],
+    coming: [['Cobertura ampliada y modelo de amenazas', 'S13']],
   },
   {
     file: 'Manual-Desarrollador',
     name: 'Desarrollador',
     intro: 'Trabaja sus incidencias y corrige los hallazgos de seguridad que le asignan.',
-    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), ...PLAN_WORK, P('Archivos y adjuntos', ['Adjunta archivos a tus incidencias desde su ficha o en Archivos. Pasan por el antivirus antes de poder abrirse.'], 'archivosDev'), P('Atender tus hallazgos', ['En Seguridad › Hallazgos filtra los que tienen el plazo vencido o por vencer. Asígnatelo, corrígelo y márcalo como corregido (o termina la incidencia vinculada): el próximo escaneo lo confirma y lo cierra. Si el escaneo lo vuelve a ver, se reabre. No puedes aceptar riesgos ni marcar falsos positivos: pídeselo al líder.'], 'hallazgosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
-    coming: [['Menciones y seguir incidencias', 'S7b']],
+    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), ...PLAN_WORK, P('Archivos y adjuntos', ['Adjunta archivos a tus incidencias desde su ficha o en Archivos. Pasan por el antivirus antes de poder abrirse.'], 'archivosDev'), P('Atender tus hallazgos', ['En Seguridad › Hallazgos filtra los que tienen el plazo vencido o por vencer. Asígnatelo, corrígelo y márcalo como corregido (o termina la incidencia vinculada): el próximo escaneo lo confirma y lo cierra. Si el escaneo lo vuelve a ver, se reabre. No puedes aceptar riesgos ni marcar falsos positivos: pídeselo al líder.'], 'hallazgosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos'), ASISTENTE_HALLAZGO],
+    coming: [],
   },
   {
     file: 'Manual-QA-y-Revision',
@@ -368,16 +420,17 @@ export const ROLES = [
       P('Ciclo de vida de todos los proyectos', ['En el menú Ciclo de vida ves la fase de cada proyecto, cuántas puertas cumplen y qué lo está frenando.'], 'cicloGeneral'),
       P('Verificar la entrega', ['QA marca los puntos manuales del Estándar mínimo con su evidencia (texto y enlace, o un PDF o imagen de hasta 10 MB) para la versión. Los puntos automáticos no se marcan a mano: salen de los escaneos y del CI.'], 'entregaQa'),
       P('Semáforo de entregas', ['El Área de revisión ve en Entregas qué proyectos pueden pasar a Producción (verde), cuáles tienen evidencia pendiente (ámbar) y cuáles fallan (rojo), con su próxima versión, los puntos pendientes y los hallazgos que bloquean. Tres días antes de cada entrega con pendientes llega un aviso.', 'Solo el Área de revisión y el Administrador pueden forzar una entrega en rojo, con un motivo de al menos 20 caracteres y su código del segundo factor; también pueden aceptar riesgos en cualquier proyecto.'], 'semaforo'),
+      PROVEEDORES,
       P('Bitácora', ['El Área de revisión ve todos los proyectos (aunque sean privados) y puede consultar la bitácora de la organización en Configuración · Auditoría. Puede comentar, pero no editar.'], 'bitacora'),
     ],
-    coming: [['Dashboards y reportes completos', 'S8']],
+    coming: [],
   },
   {
     file: 'Manual-Auditor',
     name: 'Auditor y Revisor de auditoría',
     intro: 'Ejecuta auditorías con normas, evalúa controles y emite el informe con QR. Son roles de proyecto: se asignan en cada proyecto auditado.',
-    sections: [],
-    coming: [['Auditorías, controles, informe con QR y portal del cliente', 'S11']],
+    sections: [...AUDIT, PROVEEDORES],
+    coming: [['Sugerir resultados de controles a partir de los escaneos', 'S13']],
   },
   {
     file: 'Manual-Cliente',
@@ -386,7 +439,9 @@ export const ROLES = [
     sections: [
       P('Seguir el proyecto', ['Con el rol «Cliente / Observador» ves el proyecto y sus incidencias y puedes comentar, pero no crear ni cambiar incidencias.'], 'resumen'),
       P('Versiones y entornos', ['Ves las versiones con su fecha y en Ciclo de vida · Entornos y despliegues qué versión está instalada en cada entorno. El código del proyecto no se muestra a los clientes.'], 'versiones'),
+      P('Portal del cliente', ['Con el rol «Cliente auditado» ves en Portal del cliente las auditorías que el auditor marcó como visibles: dictamen, puntaje, vigencia, hallazgos abiertos con su plazo (sin código ni archivos) y los comentarios con el auditor. Descarga el informe en PDF y, con «Verificar», abre la página pública del QR.'], 'portal'),
+      P('Verificar un informe', ['Cualquier persona que reciba el PDF puede escanear su QR, sin cuenta. La página muestra si el informe está vigente, vencido, reemplazado o revocado, el dictamen, la vigencia y la huella SHA-256: si coincide con la del PDF, el documento no fue modificado.']),
     ],
-    coming: [['Portal del cliente con informes y hallazgos abiertos', 'S11']],
+    coming: [],
   },
 ]

@@ -9,6 +9,8 @@ import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { githubActions, gitlabCi } from './ciTemplates'
 import { FindingsTab } from './FindingsPages'
+import { SbomTab } from './SbomPage'
+import { AiRiskTab } from '../ai/AiRiskTab'
 import { ProjectShell } from './ProjectRoute'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
@@ -18,9 +20,9 @@ const TABS = [
   { slug: 'activos', label: 'Activos', title: 'Activos' },
   { slug: 'escaneos', label: 'Perfiles y escaneos', title: 'Perfiles y escaneos' },
   { slug: 'hallazgos', label: 'Hallazgos', title: 'Hallazgos' },
-  { slug: 'componentes', label: 'Componentes', title: 'Componentes', sprint: 'S10' },
+  { slug: 'componentes', label: 'Componentes', title: 'Componentes y licencias' },
   { slug: 'ci', label: 'Conectar CI', title: 'Conectar CI' },
-  { slug: 'riesgo-ia', label: 'Riesgo IA', title: 'Riesgo IA', sprint: 'S12' },
+  { slug: 'riesgo-ia', label: 'Riesgo IA', title: 'Riesgo del código hecho con IA' },
   { slug: 'cobertura', label: 'Cobertura ampliada', title: 'Cobertura ampliada', sprint: 'S13' },
 ]
 
@@ -81,6 +83,8 @@ export function SecurityRoute() {
     case 'escaneos': return <ScansTab />
     case 'ci': return <CiTab />
     case 'hallazgos': return <FindingsTab />
+    case 'componentes': return <SbomTab />
+    case 'riesgo-ia': return <AiRiskTab />
     default: return <SummaryTab />
   }
 }

@@ -48,6 +48,7 @@ return [
         'secreto' => ['Clave o secreto en el código', 'Se encontró algo que parece una clave, token o contraseña dentro del repositorio. Aunque se borre, sigue en el historial de git.', 'Cambia esa clave en el servicio que la emitió (considérala robada) y guárdala en variables de entorno o un gestor de secretos.'],
         'sca' => ['Dependencia con vulnerabilidad conocida', 'Una librería que usa el proyecto tiene una falla publicada (CVE).', 'Actualiza la librería a la versión corregida que indica el hallazgo y vuelve a escanear.'],
         'sast' => ['Problema en el código', 'El análisis del código encontró un patrón inseguro.', 'Revisa la línea indicada y aplica la recomendación del motor.'],
+        'licencia' => ['Licencia', 'Un componente del proyecto usa una licencia que la política de la organización prohíbe (por ejemplo GPL o AGPL en un producto que se vende).', 'Reemplaza el componente por uno con licencia permitida, o pide una excepción (riesgo aceptado) con su justificación.'],
         'dast' => ['Problema en el sitio publicado', 'El escaneo del sitio web (ZAP) encontró una configuración o respuesta insegura.', 'Revisa la dirección indicada y corrige la configuración del servidor o la aplicación.'],
     ],
 ];

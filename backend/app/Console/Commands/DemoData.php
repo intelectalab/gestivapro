@@ -31,6 +31,10 @@ class DemoData extends Command
         'luis@gsc.test' => ['Luis Paredes', 'gsc', 'usuario', false],
         'rocio@gsc.test' => ['Rocío Quispe', 'gsc', 'usuario', false],
         'ricardo@gsc.test' => ['Ricardo Torres', 'gsc', 'revision', false],
+        // S11: auditora, revisor de auditoría y cliente auditado (sus roles se dan en cada proyecto).
+        'rosa@gsc.test' => ['Rosa Villanueva', 'gsc', 'usuario', false],
+        'pedro@gsc.test' => ['Pedro Quiroz', 'gsc', 'usuario', false],
+        'elena@gsc.test' => ['Elena Cárdenas', 'gsc', 'usuario', false],
         'admin@andina.test' => ['Lucía Ramos', 'comercial-andina', 'admin', false],
     ];
 
@@ -72,7 +76,10 @@ class DemoData extends Command
             }
         });
 
-        $created = app(DemoProjects::class)->create(Organization::where('slug', 'gsc')->first());
+        $gsc = Organization::where('slug', 'gsc')->first();
+        $created = app(DemoProjects::class)->create($gsc);
+        $context->runForOrg($gsc->id, fn () => app(DemoAudits::class)->create(User::where('email', 'carla@gsc.test')->firstOrFail()));
+        $context->runForOrg($gsc->id, fn () => app(DemoAi::class)->create());
         if ($created > 0) {
             // S5: avisos de plazos y entregas como los daría la revisión diaria.
             $this->callSilently('tfa:delivery-daily');

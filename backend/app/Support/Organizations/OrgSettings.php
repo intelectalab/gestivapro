@@ -44,6 +44,14 @@ class OrgSettings
             'billing' => true,
         ],
         'labels' => [],
+        // S10 · Política de licencias: estado por grupo (permitida | revisar | prohibida).
+        'licenses' => ['permisivas' => 'permitida', 'debiles' => 'revisar', 'fuertes' => 'prohibida', 'red' => 'prohibida', 'sin' => 'revisar', 'otras' => 'revisar'],
+        // S7b · Recordatorios de fábrica (cada persona apaga los suyos en sus avisos).
+        'reminders' => [
+            'summary' => 'diario', // diario | semanal | off
+            'due_days' => 1, // 0 = apagado
+            'sla_days' => 3,
+        ],
         // S5 · «Seguridad y entrega»: plazos de corrección (días), cómo se calcula la prioridad, bloqueo y avisos.
         'delivery' => [
             'sla_critica' => 7,
@@ -57,6 +65,21 @@ class OrgSettings
             'warn_days' => 3,
             'require_threat_model' => false, // llega en S13
             'scan_timeout' => 30,
+        ],
+        // S12-5: asistente con IA, apagado de fábrica; la organización pone su propia clave.
+        'ai' => [
+            'enabled' => false,
+            'provider' => null, // anthropic | openai | google | compatible
+            'model' => null,
+            'base_url' => null, // solo «compatible»
+            'api_key_encrypted' => null,
+            'daily_limit' => 200,
+        ],
+        // S11-3, S11-4: dictamen y vigencia de los informes de auditoría.
+        'audits' => [
+            'pass' => 80,
+            'observe' => 60,
+            'validity_months' => 12,
         ],
     ];
 
@@ -108,6 +131,9 @@ class OrgSettings
     {
         if (array_key_exists('password_encrypted', $values)) {
             $values['password_encrypted'] = $values['password_encrypted'] ? '(guardada)' : null;
+        }
+        if (array_key_exists('api_key_encrypted', $values)) {
+            $values['api_key_encrypted'] = $values['api_key_encrypted'] ? '(guardada)' : null;
         }
 
         return $values;

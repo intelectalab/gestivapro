@@ -18,4 +18,9 @@ class IssueComment extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function issue(): BelongsTo
+    {
+        return $this->belongsTo(Issue::class);
+    }
 }

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Http\Controllers\Api\Projects\DocController;
 use App\Models\Activity;
+use App\Models\AutomationRule;
 use App\Models\CiRun;
 use App\Models\CiToken;
 use App\Models\DeliveryCheck;
@@ -15,6 +16,7 @@ use App\Models\FindingEvent;
 use App\Models\Form;
 use App\Models\Issue;
 use App\Models\IssueCodeLink;
+use App\Models\IssueComment;
 use App\Models\IssueType;
 use App\Models\KeyResult;
 use App\Models\LifecyclePhase;
@@ -30,6 +32,7 @@ use App\Models\RepoRelease;
 use App\Models\Repository;
 use App\Models\Risk;
 use App\Models\Role;
+use App\Models\SavedFilter;
 use App\Models\ScanJob;
 use App\Models\ScanProfile;
 use App\Models\SecAsset;
@@ -46,9 +49,13 @@ use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Delivery\Findings;
 use App\Support\Delivery\Standard;
 use App\Support\Files\FileStore;
+use App\Support\Notify\IssueEvents;
+use App\Support\Notify\Notifier;
+use App\Support\Ops\Incidents;
 use App\Support\Planning\Dependencies;
 use App\Support\Projects\IssueService;
 use App\Support\Projects\ProjectFactory;
+use App\Support\Sbom\OsvWatch;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
 use App\Support\Tenancy\OrgContext;
@@ -135,6 +142,8 @@ class DemoProjects
                 $this->fillOtherDeliveries($carla);
                 $this->fillPlanning($carla, $people);
                 $this->fillCollaboration($carla, $people);
+                $this->fillAutomation($carla, $people);
+                $this->fillPlatformDemo();
             }
 
             return $created;
@@ -320,6 +329,48 @@ Acuerdos:
             }
         }
         Membership::where('user_id', $people['luis']->id)->update(['github_login' => 'luis-p']);
+    }
+
+    /**
+     * S7b: reglas de automatización como el prototipo, una mención, seguidores, un filtro guardado
+     * compartido y una incidencia en la papelera.
+     */
+    private function fillAutomation(User $carla, $people): void
+    {
+        $pcl = Project::where('key', 'PCL')->first();
+        $types = IssueType::pluck('id', 'key');
+        AutomationRule::create(['project_id' => $pcl->id, 'name' => 'Asignar bugs críticos', 'trigger' => 'issue_created', 'conditions' => ['type_id' => $types['bug'], 'priority' => 'critica'], 'actions' => [['type' => 'assign_lead'], ['type' => 'notify', 'to' => 'lead']], 'created_by' => $carla->id]);
+        AutomationRule::create(['project_id' => $pcl->id, 'name' => 'Hallazgo crítico', 'trigger' => 'finding_critical', 'conditions' => [], 'actions' => [['type' => 'create_issue']], 'active' => false, 'created_by' => $carla->id]);
+        AutomationRule::create(['project_id' => $pcl->id, 'name' => 'Cerrar subtareas', 'trigger' => 'issue_status', 'conditions' => ['status_id' => WorkflowState::where('project_id', $pcl->id)->where('category', 'terminado')->value('id')], 'actions' => [['type' => 'close_subtasks']], 'created_by' => $carla->id]);
+
+        $issue = Issue::where('project_id', $pcl->id)->where('number', 87)->first();
+        foreach (['carla', 'luis'] as $w) {
+            IssueEvents::follow($issue, $people[$w]->id);
+        }
+        IssueComment::create(['issue_id' => $issue->id, 'user_id' => $people['luis']->id, 'body' => 'La búsqueda de pagos ya usa consulta preparada. @[Rocío Quispe](user:'.$people['rocio']->id.') ¿lo pruebas en QA?']);
+        app(Notifier::class)->send([$people['rocio']->id], 'mention', 'Luis Paredes te mencionó en PCL-87', '/proyectos/PCL/incidencias/87', $pcl, false, 'demo:mention');
+
+        SavedFilter::create(['user_id' => $carla->id, 'name' => 'Mis críticas', 'shared' => false, 'query' => ['priority' => 'critica', 'state' => 'abiertas', 'assignee' => 'yo']]);
+        SavedFilter::create(['user_id' => $carla->id, 'name' => 'Vencen esta semana', 'shared' => true, 'query' => ['due' => 'semana', 'state' => 'abiertas']]);
+
+        $old = $this->issues->create($pcl, ['type_id' => $types['tarea'], 'title' => 'Pruebas de carga v0', 'priority' => 'baja'], $carla, false);
+        $old->forceFill(['deleted_by' => $people['luis']->id, 'deleted_at' => now()->subDays(2)])->saveQuietly();
+    }
+
+    /**
+     * S10 y S9: una vulnerabilidad «publicada» para axios 1.6.0 (cargada como lo haría la vigilancia con
+     * OSV, sin internet) e incidentes de ejemplo para Plataforma.
+     */
+    private function fillPlatformDemo(): void
+    {
+        app(OsvWatch::class)->load([[
+            'id' => 'GHSA-wf5p-g6vw-rhxx', 'aliases' => ['CVE-2023-45857'], 'summary' => 'Axios expone el token XSRF a otros sitios',
+            'details' => 'Axios 1.5.1 a 1.6.0 envía la cabecera X-XSRF-TOKEN a cualquier sitio, lo que permite robar el token.',
+            'database_specific' => ['severity' => 'MODERATE'],
+            'affected' => [['package' => ['ecosystem' => 'npm', 'name' => 'axios'], 'versions' => ['1.5.1', '1.6.0'], 'ranges' => [['type' => 'SEMVER', 'events' => [['introduced' => '1.5.1'], ['fixed' => '1.6.1']]]]]],
+        ]]);
+        Incidents::record('ip_bloqueada', 'alerta', 'Más de 30 intentos de ingreso en un minuto desde esta IP', '190.234.10.77');
+        Incidents::record('correo_fallido', 'alerta', 'Un correo de aviso no salió después de 3 intentos: SMTP sin respuesta', null, null, 'demo-correo');
     }
 
     /**

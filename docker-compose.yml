@@ -11,6 +11,7 @@ services:
       POSTGRES_DB: taskflow_audit
       APP_DB_USER: ${APP_DB_USER:-tfa_app}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Falta APP_DB_PASSWORD en .env}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
     ports:
       - "127.0.0.1:5434:5432"
     volumes:

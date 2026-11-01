@@ -6,7 +6,9 @@ use App\Models\EmailLoginCode;
 use App\Models\LoginAttempt;
 use App\Models\User;
 use App\Support\Mail\OrgMailer;
+use App\Support\Mail\Templates;
 use App\Support\Notify\Notifier;
+use App\Support\Ops\Incidents;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -45,6 +47,7 @@ class LoginFlow
         $lockKey = 'login-lock|'.sha1($email);
 
         if (RateLimiter::tooManyAttempts($ipKey, 30)) {
+            Incidents::record('ip_bloqueada', 'alerta', 'Más de 30 intentos de ingreso en un minuto desde esta IP', $request->ip());
             $this->fail('Demasiados intentos desde este equipo. Espera '.$this->minutes(RateLimiter::availableIn($ipKey)).' y vuelve a intentar.', 429);
         }
         RateLimiter::hit($ipKey, 60);
@@ -167,7 +170,8 @@ class LoginFlow
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         EmailLoginCode::create(['user_id' => $user->id, 'code_hash' => $this->hashCode($code), 'expires_at' => now()->addMinutes(10)]);
 
-        $this->mailer->send($user->email, 'Tu código de ingreso', 'Código de ingreso', ['Escribe este código para terminar de ingresar. Vence en 10 minutos.'], code: $code);
+        $t = Templates::render('codigo', ['nombre' => $user->name, 'codigo' => $code], Templates::orgOf($user->id));
+        $this->mailer->send($user->email, $t['subject'], 'Código de ingreso', $t['lines'], code: $code); // el código siempre va aparte
     }
 
     private function pendingUser(Request $request, string $step): User
@@ -209,6 +213,7 @@ class LoginFlow
         }
         $user->forceFill($data)->saveQuietly();
         if ($failed === $policy['max_attempts']) {
+            Incidents::record('cuenta_bloqueada', 'info', 'Cuenta '.preg_replace('/^(.).*(@.*)$/', '$1***$2', $user->email)." bloqueada tras {$failed} intentos fallidos", request()->ip(), null, 'cuenta:'.$user->id);
             app(Notifier::class)->accountAlert($user, 'account_locked', 'Tu cuenta se bloqueó por intentos fallidos', [
                 "Hubo {$failed} intentos de ingreso con una contraseña incorrecta; el ingreso quedó bloqueado {$policy['lock_minutes']} minutos.",
                 'Si no fuiste tú, cambia tu contraseña y activa el segundo factor en Mi cuenta.',

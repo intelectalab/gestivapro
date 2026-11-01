@@ -26,3 +26,21 @@ Schedule::command('tfa:notices-digest')->dailyAt('08:00')->withoutOverlapping();
 
 // S7a: reintenta el antivirus de los archivos que quedaron en revisión.
 Schedule::command('tfa:files-scan')->everyFiveMinutes()->withoutOverlapping();
+
+// S7b: la cola de trabajos (correos de avisos con reintentos) se atiende cada minuto sin un proceso aparte.
+Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')->everyMinute()->withoutOverlapping();
+// S7b: recordatorios (resumen de tareas e incidencias por vencer) y limpieza de la papelera (30 días).
+Schedule::command('tfa:reminders')->dailyAt('07:45')->withoutOverlapping();
+Schedule::command('tfa:trash-purge')->dailyAt('03:30')->withoutOverlapping();
+
+// S8: foto diaria de los sprints activos (burndown) y reportes programados por correo.
+Schedule::command('tfa:sprint-snapshot')->dailyAt('23:50')->withoutOverlapping();
+Schedule::command('tfa:report-schedules')->dailyAt('06:00')->withoutOverlapping();
+
+// S9: vigilancia de la plataforma (runners caídos, errores repetidos, limpieza de incidentes).
+Schedule::command('tfa:platform-watch')->everyFiveMinutes()->withoutOverlapping();
+
+// S10: vigilancia diaria del inventario de componentes contra OSV.
+Schedule::command('tfa:osv-watch')->dailyAt('04:30')->withoutOverlapping();
+// S12: dependencias sospechosas y riesgo alto de código hecho con IA.
+Schedule::command('tfa:ai-watch')->dailyAt('04:45')->withoutOverlapping();

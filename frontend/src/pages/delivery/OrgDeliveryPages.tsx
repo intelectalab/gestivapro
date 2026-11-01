@@ -155,10 +155,11 @@ type DeliverySettings = { sla_critica: number; sla_alta: number; sla_media: numb
 
 /** Configuración · Seguridad y entrega (S5): plazos, prioridad, bloqueo de Producción y avisos. */
 export function DeliverySettingsPage() {
-  const { data } = useApi<{ delivery: DeliverySettings }>('/org/configuracion')
+  const { data } = useApi<{ delivery: DeliverySettings; audits: AuditSettings }>('/org/configuracion')
   return (
     <ConfigLayout title="Seguridad y entrega" intro="Valores de toda la organización. Cada cambio queda en la auditoría con el valor anterior y el nuevo, y se aplica a los hallazgos nuevos.">
       {data ? <DeliverySettingsForm initial={data.delivery} /> : <p className="muted">Cargando…</p>}
+      {data?.audits && <AuditSettingsForm initial={data.audits} />}
     </ConfigLayout>
   )
 }
@@ -222,5 +223,32 @@ function DeliverySettingsForm({ initial }: { initial: DeliverySettings }) {
       <Notice tone="ok">{form.ok}</Notice>
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : form.error ? form.error.message : null}</Notice>
     </>
+  )
+}
+
+type AuditSettings = { pass: number; observe: number; validity_months: number }
+
+/** S11-3, S11-4: dictamen de las auditorías y vigencia del informe. */
+function AuditSettingsForm({ initial }: { initial: AuditSettings }) {
+  const [v, setV] = useState(initial)
+  const form = useSubmit()
+  const num = (k: keyof AuditSettings) => (e: ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })
+
+  return (
+    <Card title="Auditorías: dictamen y vigencia">
+      <div className="grid-form">
+        <TextField label="Aprobado desde" type="number" min={50} max={100} value={v.pass} onChange={num('pass')} hint="puntaje" error={form.field('pass')} />
+        <TextField label="Con observaciones desde" type="number" min={1} max={99} value={v.observe} onChange={num('observe')} hint="debajo: No aprobado" error={form.field('observe')} />
+        <TextField label="Vigencia del informe" type="number" min={1} max={36} value={v.validity_months} onChange={num('validity_months')} hint="meses" error={form.field('validity_months')} />
+      </div>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Se aplica a los informes que se emitan desde ahora. Con un hallazgo crítico abierto en el informe, la auditoría nunca sale «Aprobado».</p>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Button variant="primary" disabled={form.busy} onClick={() => form.run(async () => (await api.put<{ message: string }>('/org/auditorias', v)).data.message)}>
+          {form.busy ? 'Guardando…' : 'Guardar dictamen'}
+        </Button>
+      </div>
+      <Notice tone="ok">{form.ok}</Notice>
+      <Notice>{form.error ? form.error.message : null}</Notice>
+    </Card>
   )
 }

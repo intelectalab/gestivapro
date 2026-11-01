@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { NewBadge } from '../components/ui'
 import { HelpButton } from '../help/HelpButton'
+import { GlobalSearch } from '../pages/search/GlobalSearch'
 import { NoticeBell } from '../pages/delivery/NoticeBell'
 import { NewProjectButton } from '../pages/projects/NewProjectModal'
 import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
+import { useAuditAccess } from '../lib/audits'
 import { visibleNav, type NavItem } from './navigation'
 
 const BRAND_ICON = (
@@ -19,6 +21,7 @@ function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; c
   const appearance = useAppearance()
   const label = useLabel()
   const { me } = useSession()
+  useAuditAccess(me ? `${me.user.id}:${me.organization?.id ?? ''}` : '')
 
   return (
     <aside id="tf-menu" className={`tf-side${open ? ' open' : ''}`} aria-label="Menú principal">
@@ -141,12 +144,7 @@ export function AppShell({ crumb, title, actions, search, tabs, nav, navContext,
             <div className="crumb">{trail}</div>
             <h1>{title}</h1>
           </div>
-          {search ?? (
-            <label className="tf-search">
-              Buscar
-              <input type="search" placeholder="Buscar o ejecutar un comando…" disabled title="La búsqueda llega en S7b" />
-            </label>
-          )}
+          {search ?? <GlobalSearch />}
           <span className="tf-actions">{actions ?? <NewProjectButton />}</span>
           <HelpButton />
           <NoticeBell />

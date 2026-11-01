@@ -1,0 +1,51 @@
+/* S11 · Portal del cliente y verificación pública de informes. */
+.ap-page { display: flex; flex-direction: column; gap: 20px; }
+.ap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.ap-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ap-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.ap-card-head b { overflow-wrap: anywhere; }
+.ap-small { font-size: 13px; }
+.ap-tiny { font-size: 12px; }
+.ap-line { font-size: 13.5px; }
+.ap-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ap-more, .ap-back { font-size: 13px; color: var(--brand-link); font-weight: 600; text-decoration: none; }
+.ap-more:hover, .ap-back:hover { text-decoration: underline; }
+.ap-table { overflow: hidden; }
+.ap-table-head { padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; }
+.ap-table h2, .ap-comments h2 { font-size: 16px; margin: 0; }
+.ap-comments { padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
+.ap-cm { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+.ap-cm div { margin-top: 2px; }
+.ap-send { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.ap-send-label { flex: 1 1 260px; display: flex; min-width: 0; }
+.ap-send-label .in { flex: 1; min-width: 0; }
+.ap-sr { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Verificación pública: sin el marco de la aplicación. */
+.vp { min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 40px 16px; background: var(--bg); box-sizing: border-box; color: var(--text); font-family: var(--font-body); }
+.vp-wrap { width: 100%; max-width: 620px; display: flex; flex-direction: column; gap: 20px; }
+.vp-issuer { display: flex; align-items: center; justify-content: center; gap: 12px; font-family: var(--font-title); font-size: 18px; text-align: left; }
+.vp-logo { width: 40px; height: 40px; border-radius: 10px; background: var(--brand); color: #fff; display: grid; place-items: center; font: 700 15px var(--font-body); flex: none; }
+.vp-card { width: 100%; max-width: 620px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px -4px rgba(16, 24, 40, 0.1); }
+.vp-band { padding: 22px 26px; display: flex; align-items: center; gap: 12px; }
+.vp-band svg { flex: none; }
+.vp-band small { display: block; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.vp-band b { font-family: var(--font-title); font-size: 22px; }
+.vp-ok { background: var(--chip-ok-bg); color: var(--chip-ok); }
+.vp-warn { background: var(--chip-alta-bg); color: var(--chip-alta); }
+.vp-bad { background: var(--chip-crit-bg); color: var(--chip-crit); }
+.vp-gray { background: var(--chip-gris-bg); color: var(--chip-gris); }
+.vp-body { padding: 24px 26px; display: flex; flex-direction: column; gap: 16px; }
+.vp-body h1 { font-size: 22px; font-weight: 800; margin: 0; font-family: var(--font-title); }
+.vp-hash { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.vp-hash code { font-size: 12.5px; overflow-wrap: anywhere; word-break: break-all; flex: 1 1 240px; min-width: 0; }
+.vp-note { margin: 0; font-size: 13px; color: var(--text-soft); line-height: 1.6; }
+.vp-foot { font-size: 12px; color: var(--text-muted); margin: 0; }
+
+@media (max-width: 560px) {
+  .vp { padding: 16px; }
+  .vp-band, .vp-body { padding: 18px; }
+  .vp .kv { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .vp .kv dd { margin-bottom: 8px; }
+}
+.ap-card-head .chip, .ap-table .chip { white-space: nowrap; flex: none; }

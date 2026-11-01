@@ -86,6 +86,9 @@ export type IssueDetail = IssueRow & {
   requirement_options: { id: number; key: string; title: string }[]
   blocked_by: IssueDep[]
   blocks: IssueDep[]
+  following: boolean
+  followers: number
+  mentionable: { id: number; name: string }[]
   time: { minutes: number; mine_running: boolean; can_log: boolean }
   code: null | { pull_requests: { number: number; title: string; state: string; url: string | null }[]; commits: { short: string; message: string; url: string | null }[] }
 }

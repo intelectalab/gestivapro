@@ -57,6 +57,7 @@ class OrgSettingsController extends Controller
             'access' => $this->settings->get('access'),
             'mail' => $mail,
             'delivery' => $this->settings->get('delivery'),
+            'audits' => $this->settings->get('audits'),
         ]]);
     }
 
@@ -209,6 +210,19 @@ class OrgSettingsController extends Controller
         DeliverySettings::forget($this->context->orgId());
 
         return response()->json(['message' => 'Guardado. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.']);
+    }
+
+    /** S11-3, S11-4 · Dictamen de las auditorías y vigencia del informe. Se aplica a los informes que se emitan desde ahora. */
+    public function updateAudits(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'pass' => ['required', 'integer', 'min:50', 'max:100'],
+            'observe' => ['required', 'integer', 'min:1', 'max:99', 'lt:pass'],
+            'validity_months' => ['required', 'integer', 'min:1', 'max:36'],
+        ], ['observe.lt' => '«Con observaciones» debe empezar por debajo de «Aprobado».']);
+        $this->settings->put('audits', array_map('intval', $data), 'Cambió el dictamen y la vigencia de las auditorías');
+
+        return response()->json(['message' => 'Guardado. Se aplica a los informes que se emitan desde ahora.']);
     }
 
     public function updateMail(Request $request): JsonResponse

@@ -39,6 +39,9 @@ class Health
     {
         $checks = $this->checks();
         $ok = collect($checks)->every(fn ($c) => $c['ok']);
+        foreach (collect($checks)->where('ok', false) as $c) {
+            Incidents::record('salud', 'grave', "{$c['label']}: {$c['detail']}", null, null, 'salud:'.$c['key']);
+        }
         $previous = $this->stored();
         $wasOk = $previous['ok'] ?? true;
         $changed = $wasOk !== $ok;

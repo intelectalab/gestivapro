@@ -6,8 +6,8 @@ export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?:
   { slug: 'roles', label: 'Roles y permisos', perm: 'users_manage' },
   { slug: 'tipos', label: 'Tipos de incidencia', perm: 'settings_manage' },
   { slug: 'correo', label: 'Correo (SMTP)', perm: 'settings_manage' },
-  { slug: 'plantillas-correo', label: 'Plantillas de correo', sprint: 'S7b' },
-  { slug: 'recordatorios', label: 'Recordatorios', sprint: 'S7b' },
+  { slug: 'plantillas-correo', label: 'Plantillas de correo', perm: 'settings_manage' },
+  { slug: 'recordatorios', label: 'Recordatorios', perm: 'settings_manage' },
   { slug: 'acceso', label: 'Seguridad de acceso', perm: 'settings_manage' },
   { slug: 'copias', label: 'Copias de seguridad', sprint: 'S5' },
   { slug: 'auditoria', label: 'Auditoría', perm: 'audit_log_view' },
@@ -15,6 +15,6 @@ export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?:
   { slug: 'estandar', label: 'Estándar mínimo', sprint: 'S5', isNew: true },
   { slug: 'licencias', label: 'Licencias', sprint: 'S10', isNew: true },
   { slug: 'integraciones', label: 'Integraciones externas', perm: 'settings_manage', isNew: true },
-  { slug: 'asistente-ia', label: 'Asistente con IA', sprint: 'S12', isNew: true },
+  { slug: 'asistente-ia', label: 'Asistente con IA', perm: 'settings_manage', isNew: true },
   { slug: 'normas', label: 'Normas', sprint: 'S11', isNew: true },
 ]

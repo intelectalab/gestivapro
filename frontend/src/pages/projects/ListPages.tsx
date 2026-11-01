@@ -5,6 +5,7 @@ import { Button, Card, Chip } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { toCsv } from '../../lib/csv'
 import { CATEGORY_TONE, PRIORITIES, useProject, type IssueRow, type Priority } from '../../lib/projects'
+import { ExportButtons } from '../reports/ReportsPages'
 import { ProjectShell } from './ProjectRoute'
 import { PriorityChip, TypeDot } from './shared'
 import { notifyIssuesChanged, useMembers } from './projectHooks'
@@ -45,7 +46,10 @@ export function ListPage() {
     <ProjectShell title="Lista">
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>Todas las incidencias del proyecto.</p>
       <Card title="Incidencias">
-        <input className="in" placeholder="Filtrar por texto…" aria-label="Filtrar" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input className="in" placeholder="Filtrar por texto…" aria-label="Filtrar" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
+          {can('export') && <ExportButtons report="incidencias" filters={{ projects: [project.key], q: q.trim() || undefined }} />}
+        </div>
         <div className="t-wrap">
           <table className="t">
             <thead><tr><th>Hecha</th><th>Clave</th><th>Título</th><th>Prioridad</th><th>Responsable</th><th>Estado</th></tr></thead>
@@ -161,7 +165,8 @@ export function TablePage() {
       <Card title="Incidencias">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button small onClick={() => setPick((v) => !v)} aria-expanded={pick}>Columnas</Button>
-          {can('export') && <Button small onClick={exportCsv}>Exportar</Button>}
+          {can('export') && <Button small onClick={exportCsv}>Exportar CSV</Button>}
+          {can('export') && <ExportButtons report="incidencias" filters={{ projects: [project.key] }} />}
         </div>
         {pick && (
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>

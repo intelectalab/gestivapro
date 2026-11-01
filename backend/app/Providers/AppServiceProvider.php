@@ -35,6 +35,8 @@ class AppServiceProvider extends ServiceProvider
         // sesión se compartía con todas las demás rutas limitadas desde la misma IP.
         RateLimiter::for('formulario-ver', fn (Request $request) => Limit::perMinute(60)->by('form-ver|'.$request->ip()));
         RateLimiter::for('formulario-enviar', fn (Request $request) => Limit::perMinute(5)->by('form-enviar|'.$request->ip()));
+        // S11-5: la verificación pública de informes no sirve para probar códigos al azar.
+        RateLimiter::for('verificar', fn (Request $request) => Limit::perMinute(20)->by('verificar|'.$request->ip()));
 
         // S5-5: al terminar una incidencia vinculada a hallazgos, esos hallazgos pasan a «Corregido (por verificar)».
         Issue::updated(function (Issue $issue): void {

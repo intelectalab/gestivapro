@@ -16,6 +16,9 @@ class ErrorLog
 {
     private static bool $writing = false;
 
+    /** Al llegar a 10 veces en el día, un error pasa a ser incidente de la plataforma (S9-3). */
+    public const REPEATED = 10;
+
     public static function capture(Throwable $e): void
     {
         if (self::$writing) {

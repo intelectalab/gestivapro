@@ -2,6 +2,7 @@
 
 namespace App\Support\Notify;
 
+use App\Jobs\SendNoticeEmail;
 use App\Mail\NoticeMail;
 use App\Models\Membership;
 use App\Models\Notice;
@@ -11,6 +12,7 @@ use App\Models\ProjectMember;
 use App\Models\RolePermission;
 use App\Models\User;
 use App\Support\Mail\OrgMailer;
+use App\Support\Mail\Templates;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -38,6 +40,15 @@ class Notifier
         'delivery_forced' => ['Entrega forzada', true],
         'risk_high' => ['Riesgo alto en un proyecto', true],
         'form_submission' => ['Nuevo envío de un formulario', true],
+        'issue_assigned' => ['Te asignaron una incidencia', true],
+        'issue_followed' => ['Cambios en incidencias que sigues', true],
+        'mention' => ['Te mencionaron', true],
+        'issue_due_soon' => ['Incidencias por vencer', true],
+        'automation' => ['Avisos de reglas de automatización', true],
+        'task_summary' => ['Resumen de mis tareas', true],
+        'sbom_vuln' => ['Vulnerabilidad nueva en un componente', true],
+        'audit_update' => ['Cambios en auditorías donde participo', true],
+        'ai_risk_high' => ['Riesgo alto de código hecho con IA', true],
         'account_locked' => ['Tu cuenta se bloqueó por intentos fallidos', false],
         'new_device' => ['Ingreso desde un equipo nuevo', false],
     ];
@@ -61,7 +72,7 @@ class Notifier
             }
             $sent++;
             if ($urgent) {
-                $this->emailNow($notice);
+                SendNoticeEmail::dispatch($notice->id, $orgId); // por la cola, con reintentos (S7b-2)
             }
         }
 
@@ -98,12 +109,12 @@ class Notifier
 
             return;
         }
-        try {
-            $this->context->runForOrg($notice->org_id, fn () => $this->mailer->send($user->email, $notice->title, $notice->title, [self::KINDS[$notice->kind][0] ?? 'Aviso'], $notice->link ? 'Ver en el sistema' : null, $notice->link ? $this->url($notice->link) : null));
-            $notice->forceFill(['emailed_at' => now()])->save();
-        } catch (Throwable $e) {
-            report($e);
-        }
+        $this->context->runForOrg($notice->org_id, function () use ($user, $notice) {
+            $template = Templates::BY_NOTICE[$notice->kind] ?? null;
+            $t = $template ? Templates::render($template, ['nombre' => $user->name, 'titulo' => $notice->title, 'proyecto' => $notice->project_id ? (string) Project::whereKey($notice->project_id)->value('name') : '', 'clave' => '', 'version' => '', 'enlace' => $notice->link ? $this->url($notice->link) : ''], $notice->org_id) : ['subject' => $notice->title, 'lines' => [self::KINDS[$notice->kind][0] ?? 'Aviso']];
+            $this->mailer->send($user->email, $t['subject'] ?: $notice->title, $notice->title, $t['lines'], $notice->link ? 'Ver en el sistema' : null, $notice->link ? $this->url($notice->link) : null);
+        });
+        $notice->forceFill(['emailed_at' => now()])->save();
     }
 
     /**
@@ -127,7 +138,9 @@ class Notifier
                     if ($wanted->count() > 20) {
                         $lines[] = 'Y '.($wanted->count() - 20).' más en la campana.';
                     }
-                    $this->context->runForOrg($orgId, fn () => $this->mailer->send($user->email, 'Tu resumen de avisos', 'Avisos de las últimas horas', $lines, 'Ver avisos', $this->url('/notificaciones')));
+                    $t = Templates::render('resumen', ['nombre' => $user->name, 'lista' => '', 'enlace' => $this->url('/notificaciones')], $orgId);
+                    $intro = array_values(array_filter($t['lines'], 'strlen'));
+                    $this->context->runForOrg($orgId, fn () => $this->mailer->send($user->email, $t['subject'], 'Avisos de las últimas horas', [...$intro, ...$lines], 'Ver avisos', $this->url('/notificaciones')));
                     Notice::whereIn('id', $wanted->pluck('id'))->update(['emailed_at' => now()]);
                     $count++;
                 } catch (Throwable $e) {

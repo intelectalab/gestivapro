@@ -22,7 +22,7 @@ test('la líder filtra los críticos, abre la inyección SQL, la reasigna y ve l
   await expect(page.getByText('CWE-89 Inyección SQL')).toBeVisible()
   await expect(page.getByText('Bloquea S4 del Estándar mínimo')).toBeVisible()
   await expect(page.getByRole('link', { name: 'PCL-87' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Pedir sugerencia al asistente' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pedir sugerencia al asistente' })).toBeVisible() // S12: la líder puede pedir sugerencia (sale el aviso si el asistente está apagado)
 
   // Reasignar y volver a dejarlo como estaba (queda en el historial)
   const owner = page.getByRole('combobox', { name: 'Responsable' })

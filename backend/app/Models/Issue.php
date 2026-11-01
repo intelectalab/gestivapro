@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Tenancy\BelongsToOrg;
+use App\Support\Trash\RecordsDeleter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** Incidencia (historia, tarea, bug…) de un proyecto. Su clave es «CLAVE-número», por ejemplo PCL-87. */
 class Issue extends Model
 {
-    use BelongsToOrg, SoftDeletes;
+    use BelongsToOrg, RecordsDeleter, SoftDeletes;
 
     public const PRIORITIES = ['critica', 'alta', 'media', 'baja'];
 

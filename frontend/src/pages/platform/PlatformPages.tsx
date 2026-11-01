@@ -10,9 +10,9 @@ import { useSubmit } from '../../lib/useSubmit'
 const TABS: { slug: string; label: string; sprint?: string; isNew?: boolean }[] = [
   { slug: 'organizaciones', label: 'Organizaciones' },
   { slug: 'usuarios', label: 'Usuarios' },
-  { slug: 'actividad', label: 'Actividad', sprint: 'S9' },
-  { slug: 'incidentes', label: 'Incidentes', sprint: 'S9' },
-  { slug: 'auditoria', label: 'Auditoría global', sprint: 'S9' },
+  { slug: 'actividad', label: 'Actividad' },
+  { slug: 'incidentes', label: 'Incidentes' },
+  { slug: 'auditoria', label: 'Auditoría global' },
   { slug: 'runners', label: 'Runners', isNew: true },
   { slug: 'copias', label: 'Copias de seguridad', isNew: true },
   { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', isNew: true },

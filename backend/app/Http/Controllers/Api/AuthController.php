@@ -11,6 +11,7 @@ use App\Support\Auth\LoginFlow;
 use App\Support\Auth\PasswordPolicy;
 use App\Support\Auth\Sessions;
 use App\Support\Mail\OrgMailer;
+use App\Support\Mail\Templates;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -135,7 +136,8 @@ class AuthController extends Controller
         if ($user) {
             $token = Password::broker()->createToken($user);
             $url = rtrim(config('app.frontend_url'), '/').'/restablecer?token='.$token.'&email='.urlencode($user->email);
-            $mailer->send($user->email, 'Recupera tu contraseña', 'Crea una nueva contraseña', ['Pediste recuperar tu contraseña. El enlace vence en 60 minutos.', 'Si no lo pediste, ignora este correo: tu contraseña sigue igual.'], 'Crear nueva contraseña', $url);
+            $t = Templates::render('recuperar', ['nombre' => $user->name, 'enlace' => $url], Templates::orgOf($user->id));
+            $mailer->send($user->email, $t['subject'], 'Crea una nueva contraseña', $t['lines'], 'Crear nueva contraseña', $url); // el enlace siempre va en el botón
         }
 
         return response()->json(['message' => 'Si el correo tiene una cuenta, te enviamos un enlace para crear una nueva contraseña.']);

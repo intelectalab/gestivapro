@@ -8,6 +8,7 @@ import { dateTime, useProject, type Field, type State } from '../../lib/projects
 import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { ProjectTeamsPicker } from '../collab/CollabPages'
+import { AutomationRules } from '../automation/AutomationPages'
 import { ProjectShell } from './ProjectRoute'
 import { useMembers } from './projectHooks'
 
@@ -16,7 +17,7 @@ const TABS = [
   { slug: 'flujo', label: 'Flujo de trabajo' },
   { slug: 'etiquetas', label: 'Etiquetas y componentes' },
   { slug: 'campos', label: 'Campos' },
-  { slug: 'automatizacion', label: 'Automatización', sprint: 'S7b' },
+  { slug: 'automatizacion', label: 'Automatización' },
   { slug: 'integraciones', label: 'Integraciones' },
 ]
 
@@ -61,11 +62,21 @@ export function ProjectConfigRoute() {
     case 'etiquetas': return <LabelsConfig />
     case 'campos': return <FieldsConfig />
     case 'integraciones': return <IntegrationsConfig />
+    case 'automatizacion': return <AutomationConfig />
     default: {
       const t = TABS.find((x) => x.slug === tab)
-      return <ConfigShell title={t?.label ?? 'Configuración'} intro=""><EmptyState title="Esta sección todavía no existe"><p className="muted">Llega en el sprint {t?.sprint ?? '—'}.</p></EmptyState></ConfigShell>
+      return <ConfigShell title={t?.label ?? 'Configuración'} intro=""><EmptyState title="Esta sección todavía no existe"><p className="muted">Elige una pestaña de la configuración.</p></EmptyState></ConfigShell>
     }
   }
+}
+
+function AutomationConfig() {
+  const { project } = useProject()
+  return (
+    <ConfigShell title="Automatización" intro="Reglas «cuando pasa esto, haz aquello». Respetan las reglas del flujo: si el flujo no deja mover una incidencia, la regla no la mueve y lo anota.">
+      <AutomationRules projectKey={project.key} />
+    </ConfigShell>
+  )
 }
 
 function GeneralConfig() {

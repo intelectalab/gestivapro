@@ -1,0 +1,61 @@
+/* S12 · Proveedores, riesgo del código hecho con IA y asistente */
+.ai-intro { margin: 0; font-size: 14px; }
+.ai-tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--chip-lila-bg, #efe9fb); color: var(--chip-lila, #5b3cc4); }
+.ai-suggest { display: grid; gap: 10px; }
+.ai-text { white-space: pre-wrap; font-size: 14px; overflow-wrap: anywhere; background: var(--surface-2, #f6f7f9); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; max-height: 420px; overflow: auto; }
+
+.ai-top { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+@media (min-width: 900px) { .ai-top { grid-template-columns: 260px minmax(0, 1fr); } }
+.ai-score { display: grid; place-items: center; gap: 4px; text-align: center; padding: 18px; }
+.ai-cap { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.ai-ring { width: 150px; height: 150px; }
+.ai-ring circle { fill: none; stroke-width: 12; }
+.ai-ring .bg { stroke: var(--chip-gris-bg, #f0f2f6); }
+.ai-ring .fg { stroke: var(--chip-ok, #17663a); stroke-linecap: round; }
+.ai-score.medio .ai-ring .fg { stroke: var(--chip-media, #b45309); }
+.ai-score.alto .ai-ring .fg { stroke: var(--chip-crit, #b42318); }
+.ai-ring .num { font-size: 40px; font-weight: 800; fill: var(--text); }
+.ai-period { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.ai-sug { margin: 8px 0 0; font-size: 14px; }
+.ai-score .lvl { font-weight: 700; font-size: 15px; }
+.ai-score.alto .lvl { color: var(--chip-crit, #b42318); }
+.ai-score.medio .lvl { color: var(--chip-media, #b45309); }
+.ai-score.bajo .lvl { color: var(--chip-ok, #17663a); }
+.ai-signals { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .ai-signals { grid-template-columns: 1fr 1fr; } }
+.ai-signal { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 4px; min-width: 0; }
+.ai-signal .v { font-size: 26px; font-weight: 800; }
+.ai-signal .t { font-weight: 600; font-size: 14px; }
+.ai-signal small { font-size: 12.5px; color: var(--text-soft); }
+.ai-signal .bar { height: 6px; border-radius: 4px; background: var(--chip-gris-bg, #f0f2f6); overflow: hidden; margin-top: 4px; }
+.ai-signal .bar i { display: block; height: 6px; background: var(--chip-alta, #c2410c); }
+.ai-trend svg { width: 100%; height: auto; max-height: 190px; display: block; }
+.ai-trend text { fill: var(--text-soft); font-size: 11px; }
+.ai-trend .lbl { fill: var(--text); font-weight: 600; }
+.ai-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.ai-controls > * { min-width: 0; }
+
+.vd-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.vd-card { text-align: left; border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface, #fff); color: var(--text); cursor: pointer; display: grid; gap: 10px; font: inherit; min-width: 0; }
+.vd-card:hover, .vd-card:focus-visible { border-color: var(--brand, #0a3a73); }
+.vd-card.on { border-color: var(--brand, #0a3a73); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand, #0a3a73) 25%, transparent); }
+.vd-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.vd-head b { overflow-wrap: anywhere; }
+.vd-trend { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.vd-trend.sube { color: var(--chip-ok, #17663a); }
+.vd-trend.baja { color: var(--chip-crit, #b42318); }
+.vd-trend.igual { color: var(--text-soft); }
+.vd-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.vd-kpis div { display: grid; gap: 2px; }
+.vd-kpis b { font-size: 20px; }
+.vd-kpis small { font-size: 11.5px; color: var(--text-soft); line-height: 1.2; }
+.vd-form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 720px) { .vd-form { grid-template-columns: 1fr 1fr; } .vd-form .full { grid-column: 1 / -1; } }
+.vd-form textarea { min-height: 70px; resize: vertical; }
+
+.as-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1000px) { .as-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.as-form { display: grid; gap: 12px; }
+.as-switch { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.as-note { font-size: 13.5px; display: grid; gap: 6px; }
+@media (max-width: 600px) { .ai-trend text { font-size: 20px; } .ai-trend svg { max-height: 220px; } }

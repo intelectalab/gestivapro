@@ -25,10 +25,10 @@ class OrgMailer
     /**
      * @param  list<string>  $lines
      */
-    public function send(string $to, string $subject, string $title, array $lines, ?string $actionText = null, ?string $actionUrl = null, ?string $code = null): void
+    public function send(string $to, string $subject, string $title, array $lines, ?string $actionText = null, ?string $actionUrl = null, ?string $code = null, ?array $file = null): void
     {
         $look = $this->appearance->current();
-        $mail = new NoticeMail($subject, $title, $lines, $actionText, $actionUrl, $look['display_name'], $look['primary'], $code);
+        $mail = new NoticeMail($subject, $title, $lines, $actionText, $actionUrl, $look['display_name'], $look['primary'], $code, $file);
 
         $this->mailer()->to($to)->send($mail);
     }

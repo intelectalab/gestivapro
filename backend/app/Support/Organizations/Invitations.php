@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Mail\OrgMailer;
+use App\Support\Mail\Templates;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -115,13 +116,8 @@ class Invitations
         $url = rtrim(config('app.frontend_url'), '/').'/invitacion/'.$token;
         $who = $inviter ? "{$inviter->name} te invitó" : 'Te invitaron';
 
-        $this->mailer->send(
-            $invitation->email,
-            "Invitación a {$org->name}",
-            'Te invitaron a '.$org->name,
-            ["{$who} a unirte a {$org->name} como {$invitation->role->name}.", 'El enlace vale '.self::HOURS.' horas y sirve una sola vez.'],
-            'Aceptar invitación',
-            $url,
-        );
+        // Plantilla de la organización (S7b-4); el enlace lo pone siempre el sistema en el botón.
+        $t = Templates::render('invitacion', ['organizacion' => $org->name, 'invita' => $inviter?->name ?? 'Alguien', 'rol' => $invitation->role->name, 'enlace' => $url], $invitation->org_id);
+        $this->mailer->send($invitation->email, $t['subject'], 'Te invitaron a '.$org->name, $t['lines'] ?: ["{$who} a unirte a {$org->name}."], 'Aceptar invitación', $url);
     }
 }

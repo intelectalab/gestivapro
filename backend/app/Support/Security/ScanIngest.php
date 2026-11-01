@@ -9,10 +9,12 @@ use App\Models\ScanArtifact;
 use App\Models\ScanJob;
 use App\Models\SecAsset;
 use App\Models\VulnIntel;
+use App\Support\Automation\Automations;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Delivery\Findings;
 use App\Support\Notify\Notifier;
 use App\Support\Projects\Activities;
+use App\Support\Sbom\Sbom;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -84,6 +86,10 @@ class ScanIngest
                     }
                     $engines[$parsed['engine']] = true;
                     $counts['componentes'] += $parsed['components'];
+                    // S10: el SBOM de la rama principal pasa a ser el inventario vigente del activo.
+                    if (in_array($detected['format'], ['cyclonedx', 'spdx'], true)) {
+                        app(Sbom::class)->ingest($job, $asset, $detected['format'], $detected['data']);
+                    }
                     $artifact->forceFill(['engine' => $parsed['engine'], 'format' => $detected['format'], 'results' => count($parsed['findings']) ?: $parsed['components']])->save();
 
                     foreach ($parsed['findings'] as $f) {
@@ -127,6 +133,9 @@ class ScanIngest
             'finished_at' => now(),
         ])->save();
 
+        foreach ($this->newCritical as $critical) {
+            app(Automations::class)->fire($job->project, 'finding_critical', ['finding' => $critical]);
+        }
         if ($this->newCritical !== []) {
             $notifier = app(Notifier::class);
             $n = count($this->newCritical);

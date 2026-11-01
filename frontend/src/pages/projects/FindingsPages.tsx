@@ -8,6 +8,7 @@ import { toCsv } from '../../lib/csv'
 import { dateTime, useProject, when } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
+import { ExportButtons } from '../reports/ReportsPages'
 import { SecurityShell } from './SecurityPages'
 
 /** Proyecto · Seguridad · Hallazgos (S5): lista con filtros y acciones en lote, y ficha del hallazgo. */
@@ -17,7 +18,7 @@ type Row = {
   id: number
   title: string
   where: string | null
-  category: 'sast' | 'secreto' | 'sca' | 'dast'
+  category: 'sast' | 'secreto' | 'sca' | 'dast' | 'licencia' | 'pentest' | 'sospecha'
   priority: 'critica' | 'alta' | 'media' | 'baja'
   status: Status
   asset: string | null
@@ -43,8 +44,8 @@ const FINDING_STATUS: Record<Status, [string, ChipTone]> = {
   riesgo_aceptado: ['Riesgo aceptado', 'gris'],
 }
 const LEVEL: Record<Row['priority'], [string, ChipTone]> = { critica: ['Crítica', 'crit'], alta: ['Alta', 'alta'], media: ['Media', 'media'], baja: ['Baja', 'baja'] }
-const CATEGORY: Record<Row['category'], string> = { sast: 'Código', secreto: 'Secretos', sca: 'Dependencias', dast: 'Web (DAST)' }
-const ENGINE: Record<string, string> = { opengrep: 'Opengrep', gitleaks: 'Gitleaks', trivy: 'Trivy', zap: 'ZAP', syft: 'Syft' }
+const CATEGORY: Record<Row['category'], string> = { sast: 'Código', secreto: 'Secretos', sca: 'Dependencias', dast: 'Web (DAST)', licencia: 'Licencias', pentest: 'Pentest', sospecha: 'Dependencia sospechosa' }
+const ENGINE: Record<string, string> = { opengrep: 'Opengrep', gitleaks: 'Gitleaks', trivy: 'Trivy', zap: 'ZAP', syft: 'Syft', osv: 'OSV', licencias: 'Política de licencias', pentest: 'Pentest manual', dependencias: 'Revisión de dependencias' }
 const STATUS_FILTER: [string, string][] = [['abiertos', 'Abiertos'], ['todos', 'Todos'], ['nuevo', 'Nuevos'], ['en_correccion', 'En corrección'], ['corregido', 'Corregidos'], ['cerrado', 'Cerrados'], ['decididos', 'Falsos positivos y riesgos aceptados']]
 const POINTS = Array.from({ length: 14 }, (_, i) => `S${i + 1}`).concat('F1')
 const FILTERS = ['status', 'priority', 'category', 'asset_id', 'sla', 'point', 'q'] as const
@@ -170,7 +171,8 @@ export function FindingsTab() {
         <form onSubmit={(e) => { e.preventDefault(); setFilter('q', search.trim()) }} style={{ flex: '1 1 180px' }}>
           <input className="in" type="search" aria-label="Buscar hallazgos" placeholder="Buscar por título, archivo, CVE…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </form>
-        {data?.can.export && <Button onClick={() => void exportCsv()}>Exportar</Button>}
+        {data?.can.export && <Button onClick={() => void exportCsv()}>Exportar CSV</Button>}
+        {data?.can.export && <ExportButtons report="hallazgos" filters={{ projects: [project.key], priority: params.get('priority') ?? undefined, state: status === 'abiertos' ? 'abiertos' : 'todos' }} />}
       </section>
 
       {sel.length > 0 && data?.can.triage && (
@@ -383,6 +385,7 @@ export function FindingDetailPage() {
                   </div>
                 )}
               </section>
+              {data.can.triage && <AssistantCard url={url} projectKey={project.key} onToast={setToast} />}
               <Card title="Historial">
                 {data.events.length === 0 ? <span className="muted">Sin movimientos.</span> : (
                   <div>
@@ -478,3 +481,52 @@ function DecisionModal({ url, onClose, onDone }: { url: string; onClose: () => v
   )
 }
 
+type Suggestion = { text: string; provider: string; model: string; label: string; issue: { number: number; key: string } | null }
+
+/** S12-5: sugerencia del asistente con IA. Solo propone; copiarla a la incidencia lo decide la persona. */
+function AssistantCard({ url, projectKey, onToast }: { url: string; projectKey: string; onToast: (m: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [s, setS] = useState<Suggestion | null>(null)
+
+  async function ask() {
+    setBusy(true)
+    setError(null)
+    try {
+      setS((await api.post<{ data: Suggestion }>(`${url}/asistente`)).data.data)
+    } catch (e) {
+      setError(readError(e).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copy() {
+    if (!s?.issue) return
+    try {
+      await api.post(`/proyectos/${projectKey}/incidencias/${s.issue.number}/comentarios`, { body: `Sugerencia del asistente (${s.label}):\n\n${s.text}` })
+      onToast(`Copiado a ${s.issue.key} como comentario. El hallazgo sigue en su estado; lo cierra la verificación.`)
+      setS(null)
+    } catch (e) {
+      setError(readError(e).message)
+    }
+  }
+
+  return (
+    <Card title="Asistente con IA">
+      {!s && <Button onClick={() => void ask()} disabled={busy}>{busy ? 'Pidiendo sugerencia…' : 'Pedir sugerencia al asistente'}</Button>}
+      {error && <div className="notice notice-info" role="status">{error}</div>}
+      {s && (
+        <div className="ai-suggest">
+          <span className="ai-tag">{s.label}</span>
+          <div className="ai-text">{s.text}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {s.issue ? <Button variant="primary" onClick={() => void copy()}>Copiar a la incidencia</Button> : <span className="muted" style={{ fontSize: 13 }}>Crea una incidencia para poder copiarla.</span>}
+            <Button onClick={() => setS(null)}>Descartar</Button>
+          </div>
+        </div>
+      )}
+      <span className="muted" style={{ fontSize: 12.5 }}>Se envía solo el título, la descripción y unas líneas del fragmento. Nunca claves ni el repositorio.</span>
+    </Card>
+  )
+}

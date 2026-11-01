@@ -10,6 +10,7 @@ import { useApi } from '../../lib/useApi'
 import { notifyIssuesChanged } from '../projects/projectHooks'
 import { ProjectShell } from '../projects/ProjectRoute'
 import './collab.css'
+import { ExportButtons } from '../reports/ReportsPages'
 
 // ---------- Apoyo ----------
 
@@ -515,7 +516,7 @@ export function ImportPage() {
         </Card>
       )}
       <Card title="Exportar">
-        <div className="collab-actions"><Button small disabled title="Llega en S8">CSV</Button><Button small disabled title="Llega en S8">Excel</Button><Button small disabled title="Llega en S8">PDF</Button><span className="muted" style={{ fontSize: 13 }}>La exportación a Excel y PDF llega en S8 (la Lista ya exporta CSV).</span></div>
+        <div className="collab-actions"><ExportButtons report="incidencias" filters={{ projects: [project.key] }} formats={['csv', 'xlsx', 'pdf']} /><span className="muted" style={{ fontSize: 13 }}>Todas las incidencias del proyecto, con las mismas columnas que la plantilla para volver a importarlas.</span></div>
       </Card>
     </ProjectShell>
   )

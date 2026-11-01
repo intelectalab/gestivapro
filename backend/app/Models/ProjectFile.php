@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Tenancy\BelongsToOrg;
+use App\Support\Trash\RecordsDeleter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** Archivo del proyecto o adjunto (de una incidencia o un hallazgo). Se guarda fuera de lo público y pasa por el antivirus. */
 class ProjectFile extends Model
 {
-    use BelongsToOrg, SoftDeletes;
+    use BelongsToOrg, RecordsDeleter, SoftDeletes;
 
     protected $table = 'files';
 

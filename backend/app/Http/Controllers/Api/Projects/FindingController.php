@@ -33,7 +33,7 @@ class FindingController extends ProjectBaseController
         $f = $request->validate([
             'status' => ['nullable', Rule::in(['abiertos', 'todos', 'decididos', ...array_keys(Finding::STATUSES)])],
             'priority' => ['nullable', Rule::in(Finding::LEVELS)],
-            'category' => ['nullable', Rule::in(['sast', 'secreto', 'sca', 'dast'])],
+            'category' => ['nullable', Rule::in(['sast', 'secreto', 'sca', 'dast', 'licencia'])],
             'asset_id' => ['nullable', 'integer'],
             'sla' => ['nullable', Rule::in(['vencidos', '7dias'])],
             'point' => ['nullable', 'string', 'max:4'],

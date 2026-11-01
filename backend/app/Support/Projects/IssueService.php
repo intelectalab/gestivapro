@@ -17,6 +17,7 @@ use App\Models\Version;
 use App\Models\WorkflowState;
 use App\Models\WorkflowTransition;
 use App\Support\Integrations\Webhooks;
+use App\Support\Notify\IssueEvents;
 use App\Support\Planning\Dependencies;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +65,7 @@ class IssueService
             }
             $issue->setRelation('project', $project);
             if ($log) {
+                DB::afterCommit(fn () => app(IssueEvents::class)->created($issue, $actor));
                 Activities::log($project, $issue, 'issue.create', "Creó {$issue->key()} · {$issue->title}");
                 Webhooks::dispatch($project, 'issue.created', "Nueva incidencia {$issue->key()} · {$issue->title}", ['issue' => $issue->key(), 'title' => $issue->title]);
             }
@@ -106,7 +108,12 @@ class IssueService
                 $this->transition($issue, WorkflowState::where('project_id', $project->id)->findOrFail($data['status_id']), $actor);
             }
 
+            $changed = array_keys(array_intersect_key($issue->getDirty(), array_flip(['assignee_id', 'status_id'])));
             $issue->save();
+            if ($changed) {
+                $statusName = $issue->status?->name;
+                DB::afterCommit(fn () => app(IssueEvents::class)->updated($issue, $actor, $changed, $statusName));
+            }
             if (array_key_exists('label_ids', $data)) {
                 $this->syncLabels($issue, $data['label_ids']);
                 $changes[] = 'las etiquetas';

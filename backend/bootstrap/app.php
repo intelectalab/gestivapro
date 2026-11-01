@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\BlockedIp;
 use App\Http\Middleware\EnsureAccountReady;
 use App\Http\Middleware\RequireOrganization;
 use App\Http\Middleware\RequirePlatformAdmin;
@@ -7,12 +8,14 @@ use App\Http\Middleware\ResetOrgContext;
 use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\Ops\ErrorLog;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -23,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
+        $middleware->prepend(BlockedIp::class); // S9-5: IP bloqueadas a mano
         $middleware->prepend(ResetOrgContext::class);
         $middleware->statefulApi();
         // La organización se resuelve desde la sesión antes de buscar registros por id:
@@ -41,6 +45,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Límite de pedidos: mensaje en español y cuánto esperar.
         $exceptions->render(fn (ThrottleRequestsException $e, Request $request) => $request->is('api/*') || $request->expectsJson()
             ? response()->json(['message' => 'Demasiados intentos. Espera '.max(1, (int) ceil(((int) ($e->getHeaders()['Retry-After'] ?? 60)) / 60)).' minuto(s) y vuelve a intentar.'], 429, $e->getHeaders())
+            : null);
+        // Un id que no existe (o es de otra organización) responde en español, sin nombrar el modelo.
+        $exceptions->render(fn (NotFoundHttpException $e, Request $request) => ($request->is('api/*') || $request->expectsJson()) && $e->getPrevious() instanceof ModelNotFoundException
+            ? response()->json(['message' => 'No encontramos lo que buscas.'], 404)
             : null);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

@@ -1,0 +1,47 @@
+/*
+ * Gráficos propios (S8), sin librería. Colores por rol: una serie usa --viz-1; prioridades y semáforo
+ * usan sus tonos de estado y siempre van con leyenda, etiqueta y tabla (nunca solo el color).
+ * Paleta validada con el validador de la guía de visualización: en claro pasa banda, croma y visión
+ * normal; la separación para daltonismo entre «alta» y «media» queda en 6,8 (permitido solo con
+ * codificación extra: leyenda, etiquetas directas y separación de 2 px entre segmentos).
+ */
+:root {
+  --viz-1: #2a78d6;
+  --viz-ideal: #8a94a3;
+  --viz-grid: #e8ecf2;
+  --viz-crit: #b42318;
+  --viz-alta: #eb6834;
+  --viz-media: #c9a800;
+  --viz-baja: #2a78d6;
+  --viz-ok: #2e9d5b;
+  --viz-gris: #a0a9b6;
+}
+:root[data-theme='dark'] {
+  --viz-1: #3987e5;
+  --viz-ideal: #8795a8;
+  --viz-grid: #26354a;
+  --viz-crit: #e5484d;
+  --viz-alta: #f0763a;
+  --viz-media: #d9b400;
+  --viz-baja: #3987e5;
+  --viz-ok: #3fb36f;
+  --viz-gris: #6c7a8d;
+}
+
+.viz { width: 100%; min-width: 0; position: relative; }
+.viz svg { display: block; width: 100%; height: auto; overflow: visible; }
+.viz text { font: 12.5px var(--font-body); fill: var(--text-muted); }
+.viz .viz-label { fill: var(--text-2); }
+.viz .viz-value { fill: var(--text); font-weight: 600; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-2); margin-top: 8px; }
+.viz-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.viz-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.viz-tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15); white-space: nowrap; z-index: 5; transform: translate(-50%, calc(-100% - 8px)); }
+.viz-data { margin-top: 6px; font-size: 12.5px; }
+.viz-data summary { cursor: pointer; color: var(--brand-link); width: max-content; }
+.viz-data table { border-collapse: collapse; margin-top: 6px; }
+.viz-data td, .viz-data th { padding: 3px 10px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+.viz-empty { color: var(--text-muted); font-size: 13px; padding: 18px 0; }
+.viz-bar { cursor: default; }
+.viz-bar:hover, .viz-bar:focus { opacity: 0.85; outline: none; }
+.viz-hit { fill: transparent; }

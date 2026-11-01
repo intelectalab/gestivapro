@@ -6,10 +6,13 @@ use App\Models\Activity;
 use App\Models\Issue;
 use App\Models\IssueCodeLink;
 use App\Models\IssueComment;
+use App\Models\IssueFollower;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\TimeEntry;
 use App\Models\Timer;
 use App\Models\Version;
+use App\Support\Notify\IssueEvents;
 use App\Support\Planning\Dependencies;
 use App\Support\Projects\Activities;
 use App\Support\Projects\IssueService;
@@ -82,6 +85,9 @@ class IssueController extends ProjectBaseController
             'requirements' => $issue->requirements->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'number' => $r->number, 'title' => $r->title])->values(),
             'covered_by' => $issue->coveredBy->map(fn (Issue $r) => ['key' => $project->key.'-'.$r->number, 'number' => $r->number, 'title' => $r->title])->values(),
             'requirement_options' => Issue::where('project_id', $project->id)->whereKeyNot($issue->id)->whereHas('type', fn ($q) => $q->where('key', 'requisito'))->orderBy('number')->get(['id', 'number', 'title'])->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'title' => $r->title])->values(),
+            'following' => IssueFollower::where('issue_id', $issue->id)->where('user_id', $user->id)->exists(),
+            'followers' => IssueFollower::where('issue_id', $issue->id)->count(),
+            'mentionable' => ProjectMember::with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values(),
             'blocked_by' => Dependencies::forIssue($issue, 'blocked'),
             'blocks' => Dependencies::forIssue($issue, 'blocker'),
             'time' => ['minutes' => (int) TimeEntry::where('issue_id', $issue->id)->sum('minutes'), 'mine_running' => Timer::where('user_id', $user->id)->where('issue_id', $issue->id)->exists(), 'can_log' => $this->projects->can($user, $project, 'time_log')],
@@ -143,8 +149,26 @@ class IssueController extends ProjectBaseController
         $data = $request->validate(['body' => ['required', 'string', 'max:10000']]);
         IssueComment::create(['issue_id' => $issue->id, 'user_id' => $request->user()->id, 'body' => trim($data['body'])]);
         Activities::log($project, $issue, 'issue.comment', "Comentó en {$issue->key()}");
+        app(IssueEvents::class)->commented($issue, $request->user(), $data['body']);
 
         return response()->json(['message' => 'Comentario publicado.'], 201);
+    }
+
+    /** «Seguir» una incidencia: avisos de sus cambios y comentarios (S7b-2). */
+    public function follow(Request $request, Project $project, int $number): JsonResponse
+    {
+        $this->authorizeProject($project);
+        IssueEvents::follow($this->findIssue($project, $number), $request->user()->id);
+
+        return response()->json(['message' => 'Ahora sigues esta incidencia.']);
+    }
+
+    public function unfollow(Request $request, Project $project, int $number): JsonResponse
+    {
+        $this->authorizeProject($project);
+        IssueFollower::where('issue_id', $this->findIssue($project, $number)->id)->where('user_id', $request->user()->id)->delete();
+
+        return response()->json(['message' => 'Ya no sigues esta incidencia.']);
     }
 
     /** Solo quien escribió el comentario puede editarlo o borrarlo. */

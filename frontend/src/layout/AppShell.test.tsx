@@ -15,6 +15,7 @@ describe('armazón de la aplicación', () => {
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mi trabajo' })).toHaveAttribute('href', '/mi-trabajo')
     expect(screen.getByRole('link', { name: /Entregas/ })).toHaveTextContent('NUEVO')
-    expect(screen.getByRole('link', { name: /Auditorías/ })).toHaveTextContent('NUEVO')
+    // S11: «Auditorías» y «Portal del cliente» solo aparecen a quien audita o es cliente auditado.
+    expect(screen.queryByRole('link', { name: /Auditorías/ })).not.toBeInTheDocument()
   })
 })

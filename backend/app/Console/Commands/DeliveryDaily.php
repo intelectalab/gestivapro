@@ -9,6 +9,7 @@ use App\Support\Delivery\DeliverySettings;
 use App\Support\Delivery\Findings;
 use App\Support\Delivery\Standard;
 use App\Support\Notify\Notifier;
+use App\Support\Organizations\OrgSettings;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Console\Command;
 
@@ -32,7 +33,7 @@ class DeliveryDaily extends Command
                 $reopened = $findings->expireDecisions();
                 $sla = 0;
 
-                Finding::with('project')->whereIn('status', Finding::OPEN)->whereNotNull('due_on')->whereDate('due_on', '<=', today()->addDays(3))->get()
+                Finding::with('project')->whereIn('status', Finding::OPEN)->whereNotNull('due_on')->whereDate('due_on', '<=', today()->addDays((int) app(OrgSettings::class)->get('reminders')['sla_days']))->get()
                     ->groupBy('project_id')->each(function ($rows) use ($notifier, &$sla): void {
                         $project = $rows->first()->project;
                         foreach ($rows as $f) {

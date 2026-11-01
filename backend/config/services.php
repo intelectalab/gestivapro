@@ -29,6 +29,11 @@ return [
     ],
 
     // API de GitHub para leer los repositorios de los proyectos (S3). Se cambia solo para GitHub Enterprise.
+    // S10: OSV, base pública de vulnerabilidades (solo se envían nombre y versión de los componentes).
+    'osv' => [
+        'url' => env('OSV_URL', 'https://api.osv.dev'),
+    ],
+
     // S7a: antivirus (ClamAV) para los archivos que se suben.
     'clamav' => [
         'host' => env('CLAMAV_HOST', '127.0.0.1'),
