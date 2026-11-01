@@ -16,7 +16,7 @@ class Issue extends Model
 
     public const PRIORITIES = ['critica', 'alta', 'media', 'baja'];
 
-    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id'];
+    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id', 'start_on', 'estimate_hours'];
 
     protected function casts(): array
     {
@@ -24,6 +24,8 @@ class Issue extends Model
             'acceptance_criteria' => 'array',
             'custom_values' => 'array',
             'due_on' => 'date',
+            'start_on' => 'date',
+            'estimate_hours' => 'float',
             'approved_at' => 'datetime',
             'resolved_at' => 'datetime',
             'rank' => 'float',

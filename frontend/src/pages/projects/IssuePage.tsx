@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Notice, Toast } from '../../components/feedback'
+import { Toast } from '../../components/feedback'
 import { Markdown } from '../../components/Markdown'
 import { Button, Card, Chip, EmptyState, Tabs } from '../../components/ui'
 import { api, readError } from '../../lib/api'
@@ -8,6 +8,8 @@ import { CATEGORY_TONE, dateTime, PRIORITIES, useProject, type IssueDetail, type
 import { NewIssueModal } from './NewIssueModal'
 import { ProjectShell } from './ProjectRoute'
 import { CustomFieldInput } from './shared'
+import { IssueFiles } from '../collab/CollabPages'
+import { IssueDependencies, IssueTime } from './IssuePlanning'
 import { fieldsFor, notifyIssuesChanged, useMembers } from './projectHooks'
 
 /** Proyecto · Incidencia: ficha completa. */
@@ -173,7 +175,7 @@ export function IssuePage() {
                 {can('create') && !issue.parent && <div><Button small onClick={() => setSubtask(true)}>+ Subtarea</Button></div>}
               </>
             )}
-            {tab === 'tiempo' && <Notice tone="info">El registro de horas y el temporizador llegan en S6 (Planificación).</Notice>}
+            {tab === 'tiempo' && <IssueTime issue={issue} onChanged={async (m) => { setToast(m); await load() }} />}
             {tab === 'actividad' && (
               <div className="t-wrap">
                 <table className="t">
@@ -185,6 +187,7 @@ export function IssuePage() {
           </Card>
         </div>
 
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
         <Card title="Detalles">
           <table className="t details">
             <tbody>
@@ -249,8 +252,16 @@ export function IssuePage() {
                 <td>{edit ? <input className="in" type="number" min={0} max={100} aria-label="Puntos" defaultValue={issue.points ?? ''} key={`p${issue.points}`} onBlur={(e) => String(issue.points ?? '') !== e.target.value && void save({ points: e.target.value === '' ? null : Number(e.target.value) })} /> : (issue.points ?? '—')}</td>
               </tr>
               <tr>
+                <td>Inicio</td>
+                <td>{edit ? <input className="in" type="date" aria-label="Inicio" value={issue.start_on ?? ''} onChange={(e) => void save({ start_on: e.target.value || null })} /> : (issue.start_on ?? '—')}</td>
+              </tr>
+              <tr>
                 <td>Vence</td>
                 <td>{edit ? <input className="in" type="date" aria-label="Vence" value={issue.due_on ?? ''} onChange={(e) => void save({ due_on: e.target.value || null })} /> : (issue.due_on ?? '—')}</td>
+              </tr>
+              <tr>
+                <td>Horas estimadas</td>
+                <td>{edit ? <input className="in" type="number" min={0} max={999} step={0.5} aria-label="Horas estimadas" defaultValue={issue.estimate_hours ?? ''} key={`h${issue.estimate_hours}`} onBlur={(e) => String(issue.estimate_hours ?? '') !== e.target.value && void save({ estimate_hours: e.target.value === '' ? null : Number(e.target.value) })} /> : (issue.estimate_hours ?? '—')}</td>
               </tr>
               <tr>
                 <td>Etiquetas</td>
@@ -300,6 +311,9 @@ export function IssuePage() {
             {edit && <Button small onClick={async () => { if (!window.confirm(`¿Enviar ${issue.key} a la papelera?`)) return; try { await api.delete(`/proyectos/${project.key}/incidencias/${number}`); notifyIssuesChanged(); navigate(`/proyectos/${project.key}/lista`) } catch (e) { setToast(readError(e).message) } }}>Enviar a la papelera</Button>}
           </div>
         </Card>
+        <IssueDependencies issue={issue} canEdit={can('edit_all') && project.status !== 'archivado'} onChanged={async (m) => { setToast(m); await load() }} />
+        <IssueFiles number={issue.number} />
+        </div>
       </div>
       {subtask && <NewIssueModal parentId={issue.id} onClose={() => { setSubtask(false); void load() }} />}
       <Toast message={toast} onDone={() => setToast(null)} />

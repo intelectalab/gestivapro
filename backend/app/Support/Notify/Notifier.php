@@ -36,6 +36,8 @@ class Notifier
         'finding_reopened' => ['Riesgo aceptado vencido', true],
         'delivery_warning' => ['Entrega próxima con puntos pendientes', true],
         'delivery_forced' => ['Entrega forzada', true],
+        'risk_high' => ['Riesgo alto en un proyecto', true],
+        'form_submission' => ['Nuevo envío de un formulario', true],
         'account_locked' => ['Tu cuenta se bloqueó por intentos fallidos', false],
         'new_device' => ['Ingreso desde un equipo nuevo', false],
     ];

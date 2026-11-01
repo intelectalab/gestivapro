@@ -15,6 +15,7 @@ import { AuditLogPage, RolesPage, UsersPage } from './pages/config/PeoplePages'
 import { AccessPage, AppearancePage, GeneralPage, MailPage } from './pages/config/SettingsPages'
 import { DeliveryPage } from './pages/delivery/DeliveryPage'
 import { NoticesPage } from './pages/delivery/NoticesPages'
+import { ObjectivesPage, PortfoliosPage, RoadmapPage, TimePage, WorkloadPage } from './pages/planning/OrgPlanningPages'
 import { DeliverySettingsPage, HomeDashboard, SemaphorePage } from './pages/delivery/OrgDeliveryPages'
 import { PendingPage } from './pages/PendingPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
@@ -22,6 +23,8 @@ import { BackupsPage } from './pages/platform/OpsPages'
 import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
 import { HelpPage } from './help/HelpPage'
 import { SecurityRoute } from './pages/projects/SecurityPages'
+import { DocsPage, FilesPage, FormsPage, ImportPage } from './pages/collab/CollabPages'
+import { PublicFormPage } from './pages/collab/PublicFormPage'
 import { FindingDetailPage } from './pages/projects/FindingsPages'
 import { BacklogPage } from './pages/projects/BacklogPage'
 import { BoardPage } from './pages/projects/BoardPage'
@@ -34,9 +37,11 @@ import { ProjectConfigRoute } from './pages/projects/ProjectConfigPages'
 import { ProjectRoute, ProjectShell } from './pages/projects/ProjectRoute'
 import { ProjectsPage, SummaryPage, TemplatesPage } from './pages/projects/ProjectsPages'
 import { ActivityPage, TeamPage } from './pages/projects/TeamPages'
+import { DependenciesPage, GanttPage, ProjectCalendarPage, ProjectWorkloadPage, RisksPage } from './pages/projects/PlanningPages'
 import { VersionsPage } from './pages/projects/VersionsPage'
 import { EmptyState } from './components/ui'
 import { findNav } from './layout/navigation'
+import { PersonPage, TeamsPage } from './pages/people/PeoplePages'
 
 function Splash() {
   return (
@@ -132,6 +137,7 @@ export default function App() {
             <Route path="/recuperar" element={<GuestOnly><RecoverPage /></GuestOnly>} />
             <Route path="/restablecer" element={<ResetPage />} />
             <Route path="/invitacion/:token" element={<InvitationPage />} />
+            <Route path="/f/:token" element={<PublicFormPage />} />
             <Route path="/cambiar-contrasena" element={<Protected allowIncomplete><ForcedPasswordPage /></Protected>} />
             <Route path="/elegir-organizacion" element={<Protected allowIncomplete><ChooseOrgPage /></Protected>} />
             <Route path="/mi-cuenta/segundo-factor" element={<Protected allowIncomplete><MfaPage /></Protected>} />
@@ -139,6 +145,13 @@ export default function App() {
             <Route path="/" element={<Protected><HomeDashboard /></Protected>} />
             <Route path="/entregas" element={<Protected><SemaphorePage /></Protected>} />
             <Route path="/notificaciones" element={<Protected><NoticesPage /></Protected>} />
+            <Route path="/hoja-de-ruta" element={<Protected><RoadmapPage /></Protected>} />
+            <Route path="/objetivos" element={<Protected><ObjectivesPage /></Protected>} />
+            <Route path="/portafolios" element={<Protected><PortfoliosPage /></Protected>} />
+            <Route path="/tiempo" element={<Protected><TimePage /></Protected>} />
+            <Route path="/carga-de-trabajo" element={<Protected><WorkloadPage /></Protected>} />
+            <Route path="/equipos" element={<Protected><TeamsPage /></Protected>} />
+            <Route path="/personas/:id" element={<Protected><PersonPage /></Protected>} />
             <Route path="/mi-cuenta" element={<Protected><MyAccountPage /></Protected>} />
             <Route path="/configuracion" element={<Protected><ConfigHome /></Protected>} />
             <Route path="/configuracion/:tab" element={<Protected><ConfigRoute /></Protected>} />
@@ -162,6 +175,16 @@ export default function App() {
               <Route path="equipo" element={<TeamPage />} />
               <Route path="actividad" element={<ActivityPage />} />
               <Route path="versiones" element={<VersionsPage />} />
+              <Route path="gantt" element={<GanttPage />} />
+              <Route path="calendario" element={<ProjectCalendarPage />} />
+              <Route path="dependencias" element={<DependenciesPage />} />
+              <Route path="carga" element={<ProjectWorkloadPage />} />
+              <Route path="riesgos" element={<RisksPage />} />
+              <Route path="archivos" element={<FilesPage />} />
+              <Route path="documentacion" element={<DocsPage />} />
+              <Route path="documentacion/:id" element={<DocsPage />} />
+              <Route path="formularios" element={<FormsPage />} />
+              <Route path="importar" element={<ImportPage />} />
               <Route path="seguridad" element={<SecurityRoute />} />
               <Route path="seguridad/:tab" element={<SecurityRoute />} />
               <Route path="entrega" element={<DeliveryPage />} />

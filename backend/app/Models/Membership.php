@@ -11,7 +11,7 @@ class Membership extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['user_id', 'role_id', 'status', 'invited_by'];
+    protected $fillable = ['user_id', 'role_id', 'status', 'invited_by', 'capacity_hours'];
 
     public function user(): BelongsTo
     {

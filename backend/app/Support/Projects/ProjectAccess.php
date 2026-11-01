@@ -7,6 +7,7 @@ use App\Models\ProjectMember;
 use App\Models\User;
 use App\Support\Auth\Access;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Qué puede hacer una persona dentro de un proyecto:
@@ -14,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
  *  - quien ve todos los proyectos (Área de revisión): ver, comentar, exportar, ver el código y la seguridad, y aprobar puertas del ciclo;
  *    con «Aceptar riesgos / Forzar entregas en todos los proyectos» (S5), además esos dos permisos en cada proyecto;
  *  - un integrante: los permisos de su rol de proyecto;
- *  - cualquiera de la organización, si el proyecto es visible para la organización: solo ver.
+ *  - cualquiera de la organización, si el proyecto es visible para la organización: solo ver;
+ *  - con visibilidad «Equipo» (S7a), los integrantes de los equipos vinculados: solo ver.
  * Un proyecto archivado es de solo lectura (salvo para quien lo administra, que puede reactivarlo).
  */
 class ProjectAccess
@@ -29,7 +31,7 @@ class ProjectAccess
     /** @return list<string> */
     public function permissions(User $user, Project $project): array
     {
-        $cacheKey = $user->id.':'.$project->id.':'.$project->status;
+        $cacheKey = $user->id.':'.$project->id.':'.$project->status.':'.$project->visibility;
         if (isset($this->cache[$cacheKey])) {
             return $this->cache[$cacheKey];
         }
@@ -53,6 +55,9 @@ class ProjectAccess
             }
         }
         if ($project->visibility === 'organizacion' && $this->access->membership($user) !== null) {
+            $perms[] = 'view';
+        }
+        if ($project->visibility === 'equipo' && $this->inLinkedTeam($user, $project)) {
             $perms[] = 'view';
         }
 
@@ -105,6 +110,13 @@ class ProjectAccess
 
         return $query->where(fn (Builder $q) => $q
             ->where('visibility', 'organizacion')
-            ->orWhereIn('id', ProjectMember::where('user_id', $user->id)->select('project_id')));
+            ->orWhereIn('id', ProjectMember::where('user_id', $user->id)->select('project_id'))
+            ->orWhere(fn (Builder $t) => $t->where('visibility', 'equipo')->whereIn('id', DB::table('project_teams')->whereIn('team_id', DB::table('team_members')->where('user_id', $user->id)->select('team_id'))->select('project_id'))));
+    }
+
+    private function inLinkedTeam(User $user, Project $project): bool
+    {
+        return DB::table('project_teams')->where('project_id', $project->id)
+            ->whereIn('team_id', DB::table('team_members')->where('user_id', $user->id)->select('team_id'))->exists();
     }
 }

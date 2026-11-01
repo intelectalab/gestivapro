@@ -1,4 +1,4 @@
-# Servicios de desarrollo de TaskFlow Audit: base de datos y correo de pruebas.
+# Servicios de desarrollo de TaskFlow Audit: base de datos, correo de pruebas y antivirus.
 # Las claves se leen de .env (copiar .env.example y completar; .env no se sube al repositorio).
 services:
   postgres:
@@ -30,5 +30,17 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # S7a: antivirus para los archivos que se suben (TaskFlow le envía cada archivo por el puerto 3310).
+  # La primera vez descarga sus firmas (unos minutos); después se actualizan solas.
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: tfa_clamav
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - tfa_clamav:/var/lib/clamav
+
 volumes:
   tfa_pgdata:
+  tfa_clamav:

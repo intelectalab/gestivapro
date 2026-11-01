@@ -29,6 +29,13 @@ return [
     ],
 
     // API de GitHub para leer los repositorios de los proyectos (S3). Se cambia solo para GitHub Enterprise.
+    // S7a: antivirus (ClamAV) para los archivos que se suben.
+    'clamav' => [
+        'host' => env('CLAMAV_HOST', '127.0.0.1'),
+        'port' => (int) env('CLAMAV_PORT', 3310),
+        'timeout' => (float) env('CLAMAV_TIMEOUT', 5),
+    ],
+
     'github' => [
         'api' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],

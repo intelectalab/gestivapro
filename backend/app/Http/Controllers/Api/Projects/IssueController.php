@@ -7,7 +7,10 @@ use App\Models\Issue;
 use App\Models\IssueCodeLink;
 use App\Models\IssueComment;
 use App\Models\Project;
+use App\Models\TimeEntry;
+use App\Models\Timer;
 use App\Models\Version;
+use App\Support\Planning\Dependencies;
 use App\Support\Projects\Activities;
 use App\Support\Projects\IssueService;
 use Illuminate\Http\JsonResponse;
@@ -79,6 +82,9 @@ class IssueController extends ProjectBaseController
             'requirements' => $issue->requirements->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'number' => $r->number, 'title' => $r->title])->values(),
             'covered_by' => $issue->coveredBy->map(fn (Issue $r) => ['key' => $project->key.'-'.$r->number, 'number' => $r->number, 'title' => $r->title])->values(),
             'requirement_options' => Issue::where('project_id', $project->id)->whereKeyNot($issue->id)->whereHas('type', fn ($q) => $q->where('key', 'requisito'))->orderBy('number')->get(['id', 'number', 'title'])->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'title' => $r->title])->values(),
+            'blocked_by' => Dependencies::forIssue($issue, 'blocked'),
+            'blocks' => Dependencies::forIssue($issue, 'blocker'),
+            'time' => ['minutes' => (int) TimeEntry::where('issue_id', $issue->id)->sum('minutes'), 'mine_running' => Timer::where('user_id', $user->id)->where('issue_id', $issue->id)->exists(), 'can_log' => $this->projects->can($user, $project, 'time_log')],
             'version_options' => Version::where('project_id', $project->id)->where('status', '!=', 'cancelada')->orderBy('id')->get(['id', 'name', 'status']),
             'code' => $seesCode ? [
                 'pull_requests' => $links->pluck('pullRequest')->filter()->sortByDesc('number')->map(fn ($p) => ['number' => $p->number, 'title' => $p->title, 'state' => $p->state, 'url' => $p->url])->values(),
@@ -197,6 +203,8 @@ class IssueController extends ProjectBaseController
             'sprint_id' => $i->sprint_id,
             'points' => $i->points,
             'due_on' => $i->due_on?->toDateString(),
+            'start_on' => $i->start_on?->toDateString(),
+            'estimate_hours' => $i->estimate_hours,
             'rank' => $i->rank,
             'labels' => $i->labels->map->only(['id', 'name', 'color'])->values(),
             'parent_number' => $i->parent?->number,
@@ -227,6 +235,8 @@ class IssueController extends ProjectBaseController
             'component_id' => ['nullable', 'integer'],
             'points' => ['nullable', 'integer', 'min:0', 'max:100'],
             'due_on' => ['nullable', 'date_format:Y-m-d'],
+            'start_on' => ['nullable', 'date_format:Y-m-d'],
+            'estimate_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'custom_values' => ['nullable', 'array'],
             'label_ids' => ['nullable', 'array', 'max:20'],
             'label_ids.*' => ['integer'],

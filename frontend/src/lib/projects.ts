@@ -15,12 +15,13 @@ export type ProjectDetail = {
   methodology: 'scrum' | 'kanban' | 'cascada'
   lifecycle: string
   sprint_days: number
-  visibility: 'privado' | 'organizacion'
+  visibility: 'privado' | 'organizacion' | 'equipo'
   status: 'activo' | 'pausado' | 'finalizado' | 'archivado'
   category: string
   client_name: string | null
   require_acceptance: boolean
   apply_delivery_standard: boolean
+  block_closing_blocked?: boolean
   lead: { id: number; name: string } | null
   permissions: string[]
   my_role: string | null
@@ -53,6 +54,8 @@ export type IssueRow = {
   sprint_id: number | null
   points: number | null
   due_on: string | null
+  start_on?: string | null
+  estimate_hours?: number | null
   rank: number
   labels: Label[]
   parent_number: number | null
@@ -60,6 +63,8 @@ export type IssueRow = {
   criteria_total: number
   criteria_done: number
 }
+
+export type IssueDep = { dependency_id: number; number: number; key: string; title: string; status: string | null; done: boolean }
 
 export type IssueDetail = IssueRow & {
   description: string | null
@@ -79,6 +84,9 @@ export type IssueDetail = IssueRow & {
   requirements: { id: number; key: string; number: number; title: string }[]
   covered_by: { key: string; number: number; title: string }[]
   requirement_options: { id: number; key: string; title: string }[]
+  blocked_by: IssueDep[]
+  blocks: IssueDep[]
+  time: { minutes: number; mine_running: boolean; can_log: boolean }
   code: null | { pull_requests: { number: number; title: string; state: string; url: string | null }[]; commits: { short: string; message: string; url: string | null }[] }
 }
 

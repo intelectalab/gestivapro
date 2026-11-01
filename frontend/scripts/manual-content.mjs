@@ -74,6 +74,22 @@ export const SCREENS = {
   entregaQa: { path: '/proyectos/PCL/entrega', title: 'Verificar la entrega', as: 'qa', wait: 'Funcionamiento' },
   semaforo: { path: '/entregas', title: 'Semáforo de entregas', as: 'revision', wait: 'CRM - Saas' },
   configSeguridad: { path: '/configuracion/seguridad', title: 'Seguridad y entrega', as: 'superadmin', wait: 'Plazos de corrección' },
+  gantt: { path: '/proyectos/PCL/gantt', title: 'Gantt', as: 'lider', wait: 'PCL-87' },
+  dependencias: { path: '/proyectos/PCL/dependencias', title: 'Dependencias', as: 'lider', wait: 'PCL-94' },
+  riesgos: { path: '/proyectos/PCL/riesgos', title: 'Riesgos', as: 'lider', wait: 'Proveedor de pagos' },
+  cargaProyecto: { path: '/proyectos/PCL/carga', title: 'Carga del sprint', as: 'lider', wait: 'Luis' },
+  calendario: { path: '/proyectos/PCL/calendario', title: 'Calendario del proyecto', as: 'dev', wait: 'Calendario' },
+  hojaDeRuta: { path: '/hoja-de-ruta', title: 'Hoja de ruta', as: 'lider', wait: 'Portal de Pagos PCL' },
+  objetivos: { path: '/objetivos', title: 'Objetivos', as: 'lider', wait: 'Entregar sin observaciones' },
+  portafolios: { path: '/portafolios', title: 'Portafolios', as: 'lider', wait: 'SaaS propios' },
+  tiempo: { path: '/tiempo', title: 'Tiempo', as: 'dev', wait: 'Registrar' },
+  cargaTrabajo: { path: '/carga-de-trabajo', title: 'Carga de trabajo', as: 'lider', wait: 'Luis' },
+  archivos: { path: '/proyectos/PCL/archivos', title: 'Archivos', as: 'lider', wait: 'pagos-flujo.pdf' },
+  documentacion: { path: '/proyectos/PCL/documentacion', title: 'Documentación', as: 'lider', wait: 'Manual de despliegue' },
+  formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
+  importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
+  equipos: { path: '/equipos', title: 'Equipos', as: 'lider', wait: 'Desarrollo SaaS' },
+  archivosDev: { path: '/proyectos/PCL/archivos', title: 'Archivos del proyecto', as: 'dev', wait: 'pagos-flujo.pdf' },
   copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
 }
 
@@ -240,6 +256,26 @@ const SEC_LEAD = [
   ], 'entrega'),
 ]
 
+const PLAN_LEAD = [
+  P('Gantt', ['Muestra los sprints, las entregas (rombo) y las incidencias con inicio y vencimiento. Arrastra una barra para mover sus fechas o su borde para alargarla. Las flechas son dependencias: en rojo si una empieza antes de que termine la que la bloquea. Las incidencias sin fechas están abajo con «Poner fechas».'], 'gantt'),
+  P('Dependencias', ['«PCL-92 bloquea a PCL-94». Arriba está la cadena de la entrega: qué incidencias corrigen hallazgos que hacen fallar un punto del Estándar. De fábrica las dependencias solo avisan; en Configuración del proyecto puedes impedir cerrar una incidencia mientras otra abierta la bloquee.'], 'dependencias'),
+  P('Carga del sprint', ['Puntos asignados a cada persona en el sprint frente a su capacidad en puntos (la editas aquí). En rojo, quien está sobrecargado.'], 'cargaProyecto'),
+  P('Riesgos', ['Registra cada riesgo con probabilidad e impacto de 1 a 5; la matriz de calor los ubica. Desde 15 puntos se marca «alto» y te llega un aviso. Si hay hallazgos críticos abiertos, el sistema sugiere un riesgo que puedes registrar con un clic.'], 'riesgos'),
+  P('Hoja de ruta, objetivos y portafolios', ['La hoja de ruta muestra las versiones de todos los proyectos por mes. En Objetivos defines los del trimestre con resultados clave: manuales (escribes el avance) o automáticos (por ejemplo «entregas en verde», que se calcula solo). Los portafolios agrupan proyectos con su avance y cuántas entregas están en rojo.'], 'objetivos'),
+  P('Carga de trabajo del equipo', ['Horas estimadas de lo que vence esta semana para cada persona frente a su capacidad (40 h de fábrica; la cambia el Administrador), con las horas que ya registró al lado.'], 'cargaTrabajo'),
+]
+const COLLAB_LEAD = [
+  P('Archivos', ['Sube archivos del proyecto o adjúntalos a una incidencia (hasta 25 MB). Se acepta PDF, imágenes, Word, Excel, PowerPoint, texto, CSV y ZIP; el sistema revisa el contenido real, no solo el nombre. Cada archivo pasa por el antivirus: mientras tanto dice «En revisión» y no se puede abrir; si encuentra una amenaza, queda bloqueado. La categoría Auditoría solo la ven quienes ven la seguridad.'], 'archivos'),
+  P('Documentación', ['Páginas del proyecto con formato sencillo (títulos, listas, tablas, código). Crea una en blanco o desde las plantillas Arquitectura, Manual de despliegue o Plan de pruebas. Cada guardado queda en el historial y puedes recuperar una versión anterior. Si alguien guardó mientras editabas, el sistema te avisa y no pierdes tu texto. El Manual de despliegue puede usarse como evidencia del punto F7 de la Entrega.'], 'documentacion'),
+  P('Formularios', ['Arma un formulario con sus campos y elige si es público (cualquiera con el enlace, sin ingresar) o interno (gente de la organización). Cada envío crea una incidencia del tipo que elijas y te avisa. Puedes desactivarlo o cambiar el enlace; el anterior deja de funcionar. Contra el spam hay un límite de envíos por minuto y una trampa invisible para robots, sin CAPTCHA.'], 'formularios'),
+  P('Importar incidencias', ['Descarga la plantilla CSV (se abre en Excel), complétala y súbela, o sube un Excel. La vista previa muestra qué se crea, qué se actualiza (si la columna «Código» trae una clave existente) y los errores de cada fila. Solo se importa si no hay errores, y entra todo o nada.'], 'importar'),
+  P('Equipos', ['Agrupa a las personas en equipos para invitar a todo un equipo a un proyecto de una vez. Si un proyecto tiene visibilidad «Equipo», los equipos que elijas pueden verlo (solo ver). Desde cada nombre se abre la ficha de la persona: sus tareas, proyectos y actividad, solo de lo que tú puedes ver.'], 'equipos'),
+]
+const PLAN_WORK = [
+  P('Registrar tus horas', ['En la ficha de la incidencia, pestaña Tiempo, inicia y detén el temporizador o anota las horas a mano. En el menú Tiempo ves tu semana y puedes corregir lo de los últimos 7 días; después solo lo corrige el líder.'], 'tiempo'),
+  P('Calendario', ['Vencimientos, entregas, fin de sprint y plazos de hallazgos, por dos semanas o por mes.'], 'calendario'),
+]
+
 const ADMIN = [
   P('Usuarios e invitaciones', [
     'En Configuración · Usuarios ves a las personas de tu organización, su rol, si usan segundo factor, si están bloqueadas y su último ingreso.',
@@ -309,15 +345,15 @@ export const ROLES = [
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...WORK, ...CODE_WORK],
-    coming: [['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
+    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...WORK, ...PLAN_WORK, ...CODE_WORK],
+    coming: [['Automatización, recordatorios, búsqueda y papelera', 'S7b']],
   },
   {
     file: 'Manual-Desarrollador',
     name: 'Desarrollador',
     intro: 'Trabaja sus incidencias y corrige los hallazgos de seguridad que le asignan.',
-    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), P('Atender tus hallazgos', ['En Seguridad › Hallazgos filtra los que tienen el plazo vencido o por vencer. Asígnatelo, corrígelo y márcalo como corregido (o termina la incidencia vinculada): el próximo escaneo lo confirma y lo cierra. Si el escaneo lo vuelve a ver, se reabre. No puedes aceptar riesgos ni marcar falsos positivos: pídeselo al líder.'], 'hallazgosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
-    coming: [['Registrar horas con el temporizador', 'S6']],
+    sections: [...WORK, ...CODE_WORK, P('Seguridad del proyecto', ['Ves el resumen de seguridad, los activos y los escaneos. Puedes lanzar un escaneo o subir resultados; los activos, las cartas y el token del CI los administra el líder.'], 'escaneosDev'), ...PLAN_WORK, P('Archivos y adjuntos', ['Adjunta archivos a tus incidencias desde su ficha o en Archivos. Pasan por el antivirus antes de poder abrirse.'], 'archivosDev'), P('Atender tus hallazgos', ['En Seguridad › Hallazgos filtra los que tienen el plazo vencido o por vencer. Asígnatelo, corrígelo y márcalo como corregido (o termina la incidencia vinculada): el próximo escaneo lo confirma y lo cierra. Si el escaneo lo vuelve a ver, se reabre. No puedes aceptar riesgos ni marcar falsos positivos: pídeselo al líder.'], 'hallazgosDev'), P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
+    coming: [['Menciones y seguir incidencias', 'S7b']],
   },
   {
     file: 'Manual-QA-y-Revision',

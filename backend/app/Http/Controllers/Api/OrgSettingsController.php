@@ -37,6 +37,8 @@ class OrgSettingsController extends Controller
         'proyecto.singular' => 'Proyecto', 'proyecto.plural' => 'Proyectos', 'incidencia.singular' => 'Incidencia', 'incidencia.plural' => 'Incidencias',
     ];
 
+    private const IMAGE_KINDS = ['logo', 'favicon', 'fondo'];
+
     public function __construct(private readonly OrgSettings $settings, private readonly OrgContext $context, private readonly AuditLogger $audit) {}
 
     public function show(Appearance $appearance): JsonResponse
@@ -98,19 +100,22 @@ class OrgSettingsController extends Controller
         return response()->json(['message' => $adjusted ? 'Guardado. El color principal se oscureció un poco para que el texto blanco se lea bien.' : 'Guardado.']);
     }
 
-    /** Logo o favicon: PNG, JPG o WEBP, hasta 1 MB. Se guarda fuera de la carpeta pública (punto S10). */
+    /** Logo, favicon o fondo del ingreso: PNG, JPG o WEBP (1 MB; el fondo hasta 2 MB y 3000 px). Se guarda fuera de la carpeta pública (punto S10). */
     public function uploadImage(Request $request, string $kind): JsonResponse
     {
-        abort_unless(in_array($kind, ['logo', 'favicon'], true), 404);
-        $request->validate(['file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:1024', 'dimensions:max_width=2000,max_height=2000']], [
-            'file.mimes' => 'La imagen debe ser PNG, JPG o WEBP.', 'file.max' => 'La imagen no debe pesar más de 1 MB.', 'file.dimensions' => 'La imagen no debe medir más de 2000 × 2000 píxeles.',
+        abort_unless(in_array($kind, self::IMAGE_KINDS, true), 404);
+        [$kb, $px] = $kind === 'fondo' ? [2048, 3000] : [1024, 2000];
+        $request->validate(['file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', "max:{$kb}", "dimensions:max_width={$px},max_height={$px}"]], [
+            'file.mimes' => 'La imagen debe ser PNG, JPG o WEBP.', 'file.max' => 'La imagen no debe pesar más de '.intdiv($kb, 1024).' MB.', 'file.dimensions' => "La imagen no debe medir más de {$px} × {$px} píxeles.",
         ]);
 
         $file = $request->file('file');
         $path = $file->storeAs('organizations/'.$this->context->orgId(), $kind.'-'.now()->format('YmdHis').'.'.$file->extension(), 'local');
         $stored = OrgSetting::where('key', 'appearance')->value('value') ?? [];
         $old = $stored[$kind.'_path'] ?? null;
-        $this->putAppearance(array_merge($stored, [$kind.'_path' => $path]), $kind === 'logo' ? 'Cambió el logo' : 'Cambió el favicon');
+        $this->putAppearance(array_merge($stored, [$kind.'_path' => $path]), match ($kind) {
+            'logo' => 'Cambió el logo', 'favicon' => 'Cambió el favicon', default => 'Cambió el fondo del ingreso'
+        });
         if ($old) {
             Storage::disk('local')->delete($old);
         }
@@ -120,12 +125,14 @@ class OrgSettingsController extends Controller
 
     public function deleteImage(string $kind): JsonResponse
     {
-        abort_unless(in_array($kind, ['logo', 'favicon'], true), 404);
+        abort_unless(in_array($kind, self::IMAGE_KINDS, true), 404);
         $stored = OrgSetting::where('key', 'appearance')->value('value') ?? [];
         if (! empty($stored[$kind.'_path'])) {
             Storage::disk('local')->delete($stored[$kind.'_path']);
             unset($stored[$kind.'_path']);
-            $this->putAppearance($stored, $kind === 'logo' ? 'Quitó el logo' : 'Quitó el favicon');
+            $this->putAppearance($stored, match ($kind) {
+                'logo' => 'Quitó el logo', 'favicon' => 'Quitó el favicon', default => 'Quitó el fondo del ingreso'
+            });
         }
 
         return response()->json(['message' => 'Imagen quitada.']);
@@ -134,7 +141,7 @@ class OrgSettingsController extends Controller
     /** Imagen pública de la marca (se ve antes de ingresar). */
     public function image(string $orgId, string $kind): Response
     {
-        abort_unless(in_array($kind, ['logo', 'favicon'], true) && preg_match('/^[0-9a-f-]{36}$/', $orgId) === 1, 404);
+        abort_unless(in_array($kind, self::IMAGE_KINDS, true) && preg_match('/^[0-9a-f-]{36}$/', $orgId) === 1, 404);
         $path = $this->context->runForOrg($orgId, fn () => (OrgSetting::where('key', 'appearance')->value('value') ?? [])[$kind.'_path'] ?? null);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 

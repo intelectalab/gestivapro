@@ -17,6 +17,7 @@ use App\Models\Version;
 use App\Models\WorkflowState;
 use App\Models\WorkflowTransition;
 use App\Support\Integrations\Webhooks;
+use App\Support\Planning\Dependencies;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  */
 class IssueService
 {
-    private const LABELS = ['title' => 'el título', 'priority' => 'la prioridad', 'assignee_id' => 'el responsable', 'sprint_id' => 'el sprint', 'points' => 'los puntos', 'due_on' => 'el vencimiento', 'type_id' => 'el tipo', 'component_id' => 'el componente', 'description' => 'la descripción', 'acceptance_criteria' => 'los criterios', 'version_id' => 'la versión'];
+    private const LABELS = ['title' => 'el título', 'priority' => 'la prioridad', 'assignee_id' => 'el responsable', 'sprint_id' => 'el sprint', 'points' => 'los puntos', 'due_on' => 'el vencimiento', 'type_id' => 'el tipo', 'component_id' => 'el componente', 'description' => 'la descripción', 'acceptance_criteria' => 'los criterios', 'version_id' => 'la versión', 'start_on' => 'el inicio', 'estimate_hours' => 'la estimación'];
 
     public function __construct(private readonly ProjectAccess $access) {}
 
@@ -45,7 +46,7 @@ class IssueService
             $number = (int) DB::selectOne('UPDATE projects SET issue_seq = issue_seq + 1 WHERE id = ? RETURNING issue_seq', [$project->id])->issue_seq;
             $rank = (float) (Issue::where('project_id', $project->id)->max('rank') ?? 0) + 1000;
 
-            $issue = new Issue(Arr::only($data, ['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'version_id']));
+            $issue = new Issue(Arr::only($data, ['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'version_id', 'start_on', 'estimate_hours']));
             $issue->forceFill([
                 'project_id' => $project->id,
                 'number' => $number,
@@ -82,10 +83,13 @@ class IssueService
             $data = $this->checkRelations($project, $data, $issue);
             $changes = [];
 
-            foreach (['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'rank', 'version_id'] as $field) {
+            foreach (['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'rank', 'version_id', 'start_on', 'estimate_hours'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $issue->{$field} = $data[$field];
                 }
+            }
+            if ($issue->start_on && $issue->due_on && $issue->start_on->gt($issue->due_on)) {
+                $this->fail('start_on', 'El inicio no puede ser después del vencimiento.');
             }
             foreach (array_keys(array_intersect_key($issue->getDirty(), self::LABELS)) as $field) {
                 $changes[] = self::LABELS[$field];
@@ -151,6 +155,11 @@ class IssueService
                 $this->fail('status_id', "Pasar a «{$to->name}» requiere aprobación: solo puede hacerlo quien tiene el permiso «Aprobar».");
             }
             $issue->forceFill(['approved_by' => $actor->id, 'approved_at' => now()]);
+        }
+
+        // S6-2: si el proyecto lo pide, no se cierra una incidencia mientras otra abierta la bloquee.
+        if ($to->category === 'terminado' && $project->block_closing_blocked && ($open = Dependencies::openBlockers($issue))->isNotEmpty()) {
+            $this->fail('status_id', 'Está bloqueada por '.$open->map(fn (Issue $b) => $b->key())->implode(', ').' (abierta). Termínala primero.');
         }
 
         $this->applyMove($issue, $to, "Movió {$issue->key()}");

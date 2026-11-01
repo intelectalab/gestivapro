@@ -1,0 +1,58 @@
+/* S7a · Colaboración: archivos, documentación, formularios, importar y formulario público. */
+.collab-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.collab-filters > * { flex: 1 1 200px; min-width: 0; }
+.collab-quota { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-muted); max-width: 240px; }
+.collab-quota .pb { height: 6px; border-radius: 99px; background: var(--surface-alt); overflow: hidden; }
+.collab-quota .pb i { display: block; height: 100%; background: var(--primary); }
+.collab-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.collab-mini { padding: 5px 8px; font-size: 13px; width: 100%; min-width: 120px; }
+.collab-att { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.collab-att:last-of-type { border-bottom: 0; }
+.collab-att-name { min-width: 0; overflow-wrap: anywhere; }
+.collab-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.collab-doccard { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.collab-doccard .muted { font-size: 13px; }
+.collab-doccard .btn { align-self: flex-start; }
+.collab-back { font-size: 14px; }
+.collab-docgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.collab-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.collab-doc { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.collab-doc .md table { display: block; overflow-x: auto; }
+.collab-mermaid { margin: 0; border: 1px dashed var(--border-strong); border-radius: 10px; padding: 10px; }
+.collab-mermaid figcaption { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+.collab-mermaid pre { margin: 0; overflow-x: auto; white-space: pre; }
+.collab-editor { width: 100%; font: 13px/1.55 ui-monospace, 'Cascadia Code', Consolas, monospace; resize: vertical; box-sizing: border-box; }
+.collab-tabs { display: flex; gap: 6px; }
+.collab-h { margin: 0; font-size: 18px; }
+.collab-ver { display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; margin-bottom: 6px; }
+.collab-ver .muted { font-size: 12px; }
+.collab-ver.on, .collab-ver:hover { border-color: var(--primary); }
+.collab-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+.collab-steps li > .btn, .collab-steps li > .collab-actions { margin-left: 8px; margin-top: 6px; }
+.collab-steps input[type='file'] { max-width: 100%; }
+.collab-err { color: var(--chip-crit, #B42318); }
+.collab-row-err td { background: color-mix(in srgb, var(--chip-crit-bg, #FEE4E2) 55%, transparent); }
+.collab-end { display: flex; align-items: flex-end; }
+.collab-teampick { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.collab-checks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.link { background: none; border: 0; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Formulario público (sin el marco de la aplicación). */
+.pubform { min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 40px 16px; background: var(--bg, #F4F6FA); box-sizing: border-box; }
+.pubform-card { width: 100%; max-width: 560px; padding: 28px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; }
+.pubform-card form { display: flex; flex-direction: column; gap: 14px; }
+.pubform-card h1 { margin: 0; font-size: 22px; }
+.pubform-sub { margin: -6px 0 0; font-size: 13.5px; }
+.pubform-intro { margin: 0; font-size: 14.5px; }
+.pubform-req { color: var(--chip-crit, #B42318); }
+.pubform-trap { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.pubform .btn { align-self: flex-start; }
+.field-error { color: var(--chip-crit, #B42318); font-size: 12.5px; font-weight: 500; }
+
+@media (max-width: 900px) {
+  .collab-docgrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .pubform { padding: 16px; }
+  .pubform-card { padding: 18px; }
+}

@@ -2,42 +2,57 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Controllers\Api\Projects\DocController;
 use App\Models\Activity;
 use App\Models\CiRun;
 use App\Models\CiToken;
 use App\Models\DeliveryCheck;
+use App\Models\DocPage;
+use App\Models\DocPageVersion;
 use App\Models\Environment;
 use App\Models\Finding;
 use App\Models\FindingEvent;
+use App\Models\Form;
 use App\Models\Issue;
 use App\Models\IssueCodeLink;
 use App\Models\IssueType;
+use App\Models\KeyResult;
 use App\Models\LifecyclePhase;
+use App\Models\Membership;
+use App\Models\Objective;
 use App\Models\Organization;
+use App\Models\Portfolio;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\RepoCommit;
 use App\Models\RepoPullRequest;
 use App\Models\RepoRelease;
 use App\Models\Repository;
+use App\Models\Risk;
 use App\Models\Role;
 use App\Models\ScanJob;
 use App\Models\ScanProfile;
 use App\Models\SecAsset;
 use App\Models\Sprint;
+use App\Models\Team;
+use App\Models\TimeEntry;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VulnIntel;
 use App\Models\Webhook;
 use App\Models\WorkflowState;
+use App\Support\Collab\Forms;
 use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Delivery\Findings;
 use App\Support\Delivery\Standard;
+use App\Support\Files\FileStore;
+use App\Support\Planning\Dependencies;
 use App\Support\Projects\IssueService;
 use App\Support\Projects\ProjectFactory;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
 use App\Support\Tenancy\OrgContext;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -118,6 +133,8 @@ class DemoProjects
 
             if ($created > 0) {
                 $this->fillOtherDeliveries($carla);
+                $this->fillPlanning($carla, $people);
+                $this->fillCollaboration($carla, $people);
             }
 
             return $created;
@@ -184,6 +201,125 @@ class DemoProjects
         ] as [$code, $evidence, $link, $who]) {
             DeliveryCheck::create(['project_id' => $project->id, 'version_id' => $version->id, 'code' => $code, 'result' => 'cumple', 'evidence' => $evidence, 'link' => $link, 'checked_by' => $people[$who]->id, 'checked_at' => now()->subDays(2)]);
         }
+    }
+
+    /**
+     * S6: fechas y estimaciones de PCL (como el Gantt del prototipo), dependencias, horas de la semana,
+     * capacidad, objetivos del trimestre, portafolios y riesgos de PCL.
+     */
+    private function fillPlanning(User $carla, $people): void
+    {
+        $pcl = Project::where('key', 'PCL')->first();
+        $issues = Issue::where('project_id', $pcl->id)->get()->keyBy('number');
+        $monday = today()->startOfWeek();
+        foreach ([
+            80 => [-12, -5, 6], 84 => [1, 8, 16], 85 => [-6, 0, 8], 87 => [-3, 2, 10], 88 => [-2, 3, 4],
+            91 => [2, 4, 4], 92 => [3, 6, 8], 94 => [7, 12, 10],
+        ] as $number => [$start, $due, $hours]) {
+            $issues[$number]?->forceFill(['start_on' => $monday->copy()->addDays($start), 'due_on' => $monday->copy()->addDays($due), 'estimate_hours' => $hours])->saveQuietly();
+        }
+        $deps = app(Dependencies::class);
+        foreach ([[92, 94], [85, 92], [87, 84]] as [$a, $b]) {
+            if (isset($issues[$a], $issues[$b])) {
+                $deps->add($pcl, $issues[$a]->setRelation('project', $pcl), $issues[$b]->setRelation('project', $pcl), $carla);
+            }
+        }
+
+        // Horas de la semana (lunes a hoy) de Luis y Rocío.
+        foreach ([['luis', 87, 0, 3.5, 'Consulta preparada'], ['luis', 88, 0, 2, 'Actualizar lodash'], ['luis', 87, 1, 4, 'Pruebas de la consulta'], ['rocio', 85, 1, 3, 'Probar el bloqueo de cuenta'], ['luis', 92, 2, 2.5, 'Token CSRF en login']] as [$who, $number, $day, $hours, $note]) {
+            $date = $monday->copy()->addDays($day);
+            if ($date->gt(today())) {
+                continue;
+            }
+            TimeEntry::create(['project_id' => $pcl->id, 'issue_id' => $issues[$number]->id, 'user_id' => $people[$who]->id, 'worked_on' => $date, 'minutes' => (int) ($hours * 60), 'note' => $note, 'source' => 'manual']);
+        }
+        Membership::where('user_id', $people['rocio']->id)->update(['capacity_hours' => 30]);
+        ProjectMember::where('project_id', $pcl->id)->update(['capacity_points' => 13]);
+
+        $period = today()->year.'-T'.today()->quarter;
+        $objectives = [
+            ['Entregar sin observaciones de seguridad', [['Versiones con el Estándar mínimo en verde', 'auto', 'deliveries_green', 100], ['Hallazgos críticos corregidos dentro del plazo', 'auto', 'critical_in_sla', 100]], Project::pluck('id')->all()],
+            ['Lanzar TaskFlow Audit a clientes', [['Piloto con 3 clientes', 'manual', null, 3, 1, 'clientes'], ['Primer informe con QR emitido', 'manual', null, 1, 0, 'informes']], [$pcl->id]],
+        ];
+        foreach ($objectives as [$title, $krs, $projectIds]) {
+            $o = Objective::create(['title' => $title, 'period' => $period, 'owner_id' => $carla->id, 'created_by' => $carla->id]);
+            foreach ($krs as $i => $kr) {
+                KeyResult::create(['objective_id' => $o->id, 'title' => $kr[0], 'kind' => $kr[1], 'metric' => $kr[2], 'target' => $kr[3], 'current' => $kr[4] ?? 0, 'unit' => $kr[5] ?? '%', 'position' => $i]);
+            }
+            foreach ($projectIds as $pid) {
+                DB::table('objective_projects')->insert(['org_id' => $o->org_id, 'objective_id' => $o->id, 'project_id' => $pid]);
+            }
+        }
+        foreach ([['SaaS propios', 'Productos propios de GSC', ['CIT', 'CRM', 'ERP']], ['Clientes de capacitación', 'Proyectos para clientes de capacitación', ['NE', 'TEC']], ['Seguridad y auditoría', 'Proyectos con auditoría o pagos', ['PCL']]] as [$name, $desc, $keys]) {
+            $pf = Portfolio::create(['name' => $name, 'description' => $desc, 'created_by' => $carla->id]);
+            foreach (Project::whereIn('key', $keys)->pluck('id') as $pid) {
+                DB::table('portfolio_projects')->insert(['org_id' => $pf->org_id, 'portfolio_id' => $pf->id, 'project_id' => $pid]);
+            }
+        }
+
+        foreach ([
+            ['Proveedor de pagos cambia su API', 4, 5, 'mitigando', 'Adaptador propio para el proveedor y pruebas de contrato semanales.', 'carla'],
+            ['Falta de QA en el sprint 3', 3, 3, 'abierto', 'Pedir apoyo de QA de otro proyecto las dos últimas semanas.', 'rocio'],
+        ] as [$title, $prob, $impact, $status, $mitigation, $who]) {
+            Risk::create(['project_id' => $pcl->id, 'title' => $title, 'probability' => $prob, 'impact' => $impact, 'status' => $status, 'mitigation' => $mitigation, 'owner_id' => $people[$who]->id, 'created_by' => $carla->id]);
+        }
+    }
+
+    /**
+     * S7a: archivos de PCL (pasan por el antivirus si está encendido), páginas de documentación desde las
+     * plantillas, dos formularios como el prototipo, equipos y el usuario de GitHub de Luis.
+     */
+    private function fillCollaboration(User $carla, $people): void
+    {
+        $pcl = Project::where('key', 'PCL')->first();
+        $store = app(FileStore::class);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        $issues = Issue::where('project_id', $pcl->id)->pluck('id', 'number');
+        foreach ([
+            ['pagos-flujo.pdf', '%PDF-1.4
+% Flujo de pagos (demostración)
+%%EOF
+', 'diseno', $issues[84] ?? null],
+            ['captura-idor.png', $png, 'evidencia', null],
+            ['acta-sprint-2.txt', 'Acta del sprint 2
+
+Acuerdos:
+- Priorizar PCL-87 y PCL-92
+', 'actas', null],
+            ['carta-autorizacion-pentest.pdf', '%PDF-1.4
+% Carta de autorización (demostración)
+%%EOF
+', 'auditoria', null],
+        ] as [$name, $content, $category, $issueId]) {
+            try {
+                $store->store($pcl, UploadedFile::fake()->createWithContent($name, $content), ['category' => $category, 'issue_id' => $issueId], $carla);
+            } catch (\RuntimeException) {
+                // Sin espacio o tipo no aceptado: la demostración sigue sin ese archivo.
+            }
+        }
+        foreach (['arquitectura', 'despliegue', 'pruebas'] as $template) {
+            [$title, $body] = DocController::TEMPLATES[$template];
+            $page = DocPage::create(['project_id' => $pcl->id, 'title' => $title, 'body' => $body, 'template' => $template, 'version' => 1, 'updated_by' => $carla->id]);
+            DocPageVersion::create(['page_id' => $page->id, 'version' => 1, 'title' => $title, 'body' => $body, 'user_id' => $carla->id]);
+        }
+        $types = IssueType::pluck('id', 'key');
+        Form::create(['project_id' => $pcl->id, 'name' => 'Reporte de errores del portal', 'intro' => 'Cuéntanos qué pasó y te avisamos cuando esté resuelto.', 'access' => 'publico', 'type_id' => $types['bug'], 'token' => Forms::newToken(), 'created_by' => $carla->id, 'fields' => [
+            ['key' => 'que_paso', 'label' => 'Qué pasó', 'type' => 'texto_largo', 'required' => true, 'options' => null],
+            ['key' => 'pantalla', 'label' => 'Pantalla', 'type' => 'lista', 'required' => true, 'options' => ['Pagos', 'Ingreso', 'Historial']],
+            ['key' => 'captura', 'label' => 'Captura', 'type' => 'archivo', 'required' => false, 'options' => null],
+            ['key' => 'correo_de_contacto', 'label' => 'Correo de contacto', 'type' => 'correo', 'required' => true, 'options' => null],
+        ]]);
+        Form::create(['project_id' => $pcl->id, 'name' => 'Solicitud de cambio del cliente', 'access' => 'interno', 'type_id' => $types['tarea'], 'token' => Forms::newToken(), 'created_by' => $carla->id, 'fields' => [
+            ['key' => 'pedido', 'label' => 'Qué se necesita', 'type' => 'texto_largo', 'required' => true, 'options' => null],
+            ['key' => 'para_cuando', 'label' => 'Para cuándo', 'type' => 'fecha', 'required' => false, 'options' => null],
+        ]]);
+        foreach ([['Desarrollo SaaS', 'Productos propios', ['luis', 'carla']], ['Revisión y QA', 'Área de revisión y pruebas', ['rocio']]] as [$name, $desc, $who]) {
+            $team = Team::create(['name' => $name, 'description' => $desc, 'created_by' => $carla->id]);
+            foreach ($who as $w) {
+                DB::table('team_members')->insert(['org_id' => $team->org_id, 'team_id' => $team->id, 'user_id' => $people[$w]->id]);
+            }
+        }
+        Membership::where('user_id', $people['luis']->id)->update(['github_login' => 'luis-p']);
     }
 
     /**

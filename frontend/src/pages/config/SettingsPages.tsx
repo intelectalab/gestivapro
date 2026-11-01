@@ -113,7 +113,7 @@ function AppearanceForm({ data, reload }: FormProps) {
     applyAppearance({ ...current, primary: next.primary, accent: next.accent, display_name: next.display_name })
   }
 
-  const upload = (kind: 'logo' | 'favicon', file: File | undefined) =>
+  const upload = (kind: 'logo' | 'favicon' | 'fondo', file: File | undefined) =>
     file &&
     image.run(async () => {
       const body = new FormData()
@@ -143,20 +143,27 @@ function AppearanceForm({ data, reload }: FormProps) {
         <SaveRow form={look} onSave={() => look.run(async () => { const { data } = await api.put<{ message: string }>('/org/apariencia', v); notifyAppearanceChanged(); return data.message })} />
       </Card>
 
-      <Card title="Logo y favicon">
+      <Card title="Logo, favicon y fondo del ingreso">
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          PNG, JPG o WEBP de hasta 1 MB. El logo se ve en el menú y en la pantalla de ingreso.
+          PNG, JPG o WEBP. Logo y favicon hasta 1 MB; el fondo de la pantalla de ingreso hasta 2 MB y 3000 × 3000 píxeles (se oscurece para que el texto se lea).
         </p>
         <div className="grid-form">
-          {(['logo', 'favicon'] as const).map((kind) => {
-            const url = kind === 'logo' ? data.appearance.logo_url : data.appearance.favicon_url
+          {(['logo', 'favicon', 'fondo'] as const).map((kind) => {
+            const url = kind === 'logo' ? data.appearance.logo_url : kind === 'favicon' ? data.appearance.favicon_url : data.appearance.login_background_url
+            const label = kind === 'logo' ? 'Logo' : kind === 'favicon' ? 'Favicon (ícono de la pestaña)' : 'Fondo de la pantalla de ingreso'
             return (
               <div key={kind} className="fl">
-                {kind === 'logo' ? 'Logo' : 'Favicon (ícono de la pestaña)'}
-                {url ? <img src={url} alt="" style={{ maxWidth: 120, maxHeight: 60, objectFit: 'contain', background: '#fff', borderRadius: 8, border: '1px solid var(--border)' }} /> : <span className="muted" style={{ fontWeight: 400 }}>Sin imagen</span>}
+                {label}
+                {url ? (
+                  kind === 'fondo' ? (
+                    <span aria-label="Vista previa del fondo" style={{ display: 'block', width: 180, height: 90, borderRadius: 8, border: '1px solid var(--border)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundImage: `linear-gradient(160deg, rgba(10,30,60,.82), rgba(6,20,40,.9)), url(${url})` }} />
+                  ) : (
+                    <img src={url} alt="" style={{ maxWidth: 120, maxHeight: 60, objectFit: 'contain', background: '#fff', borderRadius: 8, border: '1px solid var(--border)' }} />
+                  )
+                ) : <span className="muted" style={{ fontWeight: 400 }}>Sin imagen</span>}
                 <span className="btn s file-btn">
                   {url ? 'Cambiar imagen' : 'Subir imagen'}
-                  <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={kind === 'logo' ? 'Subir logo' : 'Subir favicon'} onChange={(e) => void upload(kind, e.target.files?.[0])} />
+                  <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={kind === 'logo' ? 'Subir logo' : kind === 'favicon' ? 'Subir favicon' : 'Subir fondo del ingreso'} onChange={(e) => void upload(kind, e.target.files?.[0])} />
                 </span>
                 {url && (
                   <Button small onClick={() => image.run(async () => { await api.delete(`/org/imagen/${kind}`); notifyAppearanceChanged(); await reload(); return 'Imagen quitada.' })}>

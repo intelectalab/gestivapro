@@ -7,6 +7,7 @@ import { api, readError } from '../../lib/api'
 import { dateTime, useProject, type Field, type State } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
+import { ProjectTeamsPicker } from '../collab/CollabPages'
 import { ProjectShell } from './ProjectRoute'
 import { useMembers } from './projectHooks'
 
@@ -71,7 +72,7 @@ function GeneralConfig() {
   const { project, reload } = useProject()
   const members = useMembers(project.key)
   const navigate = useNavigate()
-  const [v, setV] = useState({ name: project.name, description: project.description ?? '', methodology: project.methodology, sprint_days: project.sprint_days, visibility: project.visibility, status: project.status, category: project.category, client_name: project.client_name ?? '', require_acceptance: project.require_acceptance, lead_id: project.lead?.id ?? null })
+  const [v, setV] = useState({ name: project.name, description: project.description ?? '', methodology: project.methodology, sprint_days: project.sprint_days, visibility: project.visibility, status: project.status, category: project.category, client_name: project.client_name ?? '', require_acceptance: project.require_acceptance, block_closing_blocked: project.block_closing_blocked ?? false, lead_id: project.lead?.id ?? null })
   const [tplOpen, setTplOpen] = useState(false)
   const [tpl, setTpl] = useState({ name: `${project.name} (plantilla)`, include_issues: false })
   const [toast, setToast] = useState<string | null>(null)
@@ -95,6 +96,7 @@ function GeneralConfig() {
           <SelectField label="Visibilidad" value={v.visibility} disabled={archived} onChange={(e) => setV({ ...v, visibility: e.target.value as typeof v.visibility })}>
             <option value="privado">Privado: solo los integrantes</option>
             <option value="organizacion">Toda la organización puede verlo</option>
+            <option value="equipo">Equipo: los equipos elegidos pueden verlo</option>
           </SelectField>
           <SelectField label="Estado" value={v.status} onChange={(e) => setV({ ...v, status: e.target.value as typeof v.status })}>
             <option value="activo">Activo</option><option value="pausado">Pausado</option><option value="finalizado">Finalizado</option><option value="archivado">Archivado (solo lectura)</option>
@@ -107,8 +109,10 @@ function GeneralConfig() {
             {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
           </SelectField>
         </div>
+        {v.visibility === 'equipo' && <ProjectTeamsPicker disabled={archived} />}
         <label className="fl">Descripción<textarea className="in" rows={3} value={v.description} disabled={archived} onChange={(e) => setV({ ...v, description: e.target.value })} /></label>
         <label className="check"><input type="checkbox" checked={v.require_acceptance} disabled={archived} onChange={(e) => setV({ ...v, require_acceptance: e.target.checked })} /> Exigir criterios de aceptación para cerrar</label>
+        <label className="check"><input type="checkbox" checked={v.block_closing_blocked} disabled={archived} onChange={(e) => setV({ ...v, block_closing_blocked: e.target.checked })} /> Impedir cerrar una incidencia bloqueada (si otra abierta la bloquea)</label>
         <Notice tone="ok">{form.ok}</Notice>
         <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
         <Button variant="primary" disabled={form.busy} onClick={() => void saveAll()}>Guardar</Button>

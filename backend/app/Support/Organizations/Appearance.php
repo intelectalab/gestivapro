@@ -48,6 +48,7 @@ class Appearance
         $data['primary'] = BrandColor::readable($data['primary']);
         $data['logo_url'] = ! empty($stored['logo_path']) ? url("/api/organizaciones/{$orgId}/logo").'?v='.substr(md5($stored['logo_path']), 0, 8) : null;
         $data['favicon_url'] = ! empty($stored['favicon_path']) ? url("/api/organizaciones/{$orgId}/favicon").'?v='.substr(md5($stored['favicon_path']), 0, 8) : null;
+        $data['login_background_url'] = ! empty($stored['fondo_path']) ? url("/api/organizaciones/{$orgId}/fondo").'?v='.substr(md5($stored['fondo_path']), 0, 8) : null;
         $data['labels'] = $rows['labels'] ?? [];
         $data['modules'] = array_merge(OrgSettings::DEFAULTS['modules'], $rows['modules'] ?? []);
         $data['org_kind'] = Organization::find($orgId)?->kind;

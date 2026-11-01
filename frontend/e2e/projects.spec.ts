@@ -39,7 +39,8 @@ test('la líder crea un proyecto, una incidencia y la mueve en el tablero respet
   await page.getByRole('button', { name: 'Crear y abrir' }).click()
   await expect(page.getByRole('heading', { name: `${KEY}-1 · Validar el formulario de pago` })).toBeVisible()
   await page.getByLabel('Nuevo criterio de aceptación').fill('Rechaza montos negativos')
-  await page.getByRole('button', { name: 'Agregar' }).click()
+  // Desde S6 la ficha tiene otro «Agregar» (dependencias): se usa el del formulario de criterios.
+  await page.locator('form').filter({ has: page.getByLabel('Nuevo criterio de aceptación') }).getByRole('button', { name: 'Agregar' }).click()
   await expect(page.getByText('Rechaza montos negativos')).toBeVisible()
 
   // Comentario con texto «peligroso»: se muestra como texto

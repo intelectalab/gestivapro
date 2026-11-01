@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Notice } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
@@ -95,7 +95,12 @@ function MfaSetup({ onDone }: { onDone: () => void }) {
   const [codes, setCodes] = useState<string[] | null>(null)
   const form = useSubmit()
 
+  // Se pide una sola vez: cada pedido genera una clave nueva y, si se pidiera dos veces (React lo monta
+  // dos veces en desarrollo), la clave mostrada podría no ser la guardada.
+  const started = useRef(false)
   useEffect(() => {
+    if (started.current) return
+    started.current = true
     api.post<{ data: { secret: string; uri: string } }>('/cuenta/segundo-factor/iniciar').then(({ data }) => {
       setSetup(data.data)
       // El QR se dibuja en el navegador: la clave no sale a ningún servicio externo.

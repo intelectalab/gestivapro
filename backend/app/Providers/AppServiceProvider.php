@@ -6,6 +6,9 @@ use App\Models\Issue;
 use App\Models\WorkflowState;
 use App\Support\Delivery\Findings;
 use App\Support\Tenancy\OrgContext;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -27,6 +30,11 @@ class AppServiceProvider extends ServiceProvider
         // La sesión va por cookie. Los tokens «Bearer» que existen (CI y runners) los revisa su propio
         // controlador; Sanctum no debe tratarlos como tokens de API suyos.
         Sanctum::getAccessTokenFromRequestUsing(fn () => null);
+
+        // S7a-3: límites propios de los formularios por IP. Con «throttle:5,1» el contador de un visitante sin
+        // sesión se compartía con todas las demás rutas limitadas desde la misma IP.
+        RateLimiter::for('formulario-ver', fn (Request $request) => Limit::perMinute(60)->by('form-ver|'.$request->ip()));
+        RateLimiter::for('formulario-enviar', fn (Request $request) => Limit::perMinute(5)->by('form-enviar|'.$request->ip()));
 
         // S5-5: al terminar una incidencia vinculada a hallazgos, esos hallazgos pasan a «Corregido (por verificar)».
         Issue::updated(function (Issue $issue): void {

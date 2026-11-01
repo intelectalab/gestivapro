@@ -8,20 +8,28 @@ use App\Http\Controllers\Api\GitHubWebhookController;
 use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\OpsController;
+use App\Http\Controllers\Api\OrgPlanningController;
 use App\Http\Controllers\Api\OrgSettingsController;
 use App\Http\Controllers\Api\OrgUsersController;
+use App\Http\Controllers\Api\PeopleController;
 use App\Http\Controllers\Api\PlatformController;
 use App\Http\Controllers\Api\Projects\CodeController;
 use App\Http\Controllers\Api\Projects\DeliveryController;
 use App\Http\Controllers\Api\Projects\DeploymentController;
+use App\Http\Controllers\Api\Projects\DocController;
+use App\Http\Controllers\Api\Projects\FileController;
 use App\Http\Controllers\Api\Projects\FindingController;
+use App\Http\Controllers\Api\Projects\FormController;
+use App\Http\Controllers\Api\Projects\ImportController;
 use App\Http\Controllers\Api\Projects\IntegrationController;
 use App\Http\Controllers\Api\Projects\IssueController;
 use App\Http\Controllers\Api\Projects\LifecycleController;
 use App\Http\Controllers\Api\Projects\MyWorkController;
+use App\Http\Controllers\Api\Projects\PlanningController;
 use App\Http\Controllers\Api\Projects\ProjectConfigController;
 use App\Http\Controllers\Api\Projects\ProjectController;
 use App\Http\Controllers\Api\Projects\ProjectMemberController;
+use App\Http\Controllers\Api\Projects\ProjectTeamController;
 use App\Http\Controllers\Api\Projects\SecurityController;
 use App\Http\Controllers\Api\Projects\SprintController;
 use App\Http\Controllers\Api\Projects\VersionController;
@@ -29,6 +37,7 @@ use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\RunnerApiController;
 use App\Http\Controllers\Api\RunnersController;
 use App\Http\Controllers\Api\SystemController;
+use App\Http\Controllers\Api\TimeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -38,7 +47,11 @@ Route::get('/apariencia', [SystemController::class, 'appearance'])->name('api.ap
 Route::get('/estado', [SystemController::class, 'status'])->name('api.status');
 // S5 · Salud para un monitor externo: solo bien o mal, sin detalles.
 Route::get('/salud', [OpsController::class, 'status'])->middleware('throttle:60,1')->name('api.health');
-Route::get('/organizaciones/{orgId}/{kind}', [OrgSettingsController::class, 'image'])->whereIn('kind', ['logo', 'favicon'])->name('api.org.image');
+Route::get('/organizaciones/{orgId}/{kind}', [OrgSettingsController::class, 'image'])->whereIn('kind', ['logo', 'favicon', 'fondo'])->name('api.org.image');
+
+// S7a · Formularios: los públicos se responden sin iniciar sesión (límite por IP); los internos piden sesión.
+Route::get('/formularios/{token}', [FormController::class, 'showPublic'])->middleware('throttle:formulario-ver')->name('api.forms.public');
+Route::post('/formularios/{token}', [FormController::class, 'submitPublic'])->middleware('throttle:formulario-enviar')->name('api.forms.public.submit');
 
 Route::get('/auth/paso', [AuthController::class, 'pending'])->name('api.auth.pending');
 
@@ -132,6 +145,35 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::middleware('org')->group(function () {
             Route::get('/mi-trabajo', [MyWorkController::class, 'index'])->name('api.my_work');
 
+            // S7a · Personas y equipos
+            Route::get('/personas/{user}', [PeopleController::class, 'show'])->whereNumber('user')->name('api.people.show');
+            Route::put('/personas/{user}/github', [PeopleController::class, 'updateGithub'])->whereNumber('user')->name('api.people.github');
+            Route::get('/equipos', [PeopleController::class, 'teams'])->name('api.teams');
+            Route::post('/equipos', [PeopleController::class, 'storeTeam'])->name('api.teams.store');
+            Route::put('/equipos/{team}', [PeopleController::class, 'updateTeam'])->whereNumber('team')->name('api.teams.update');
+            Route::delete('/equipos/{team}', [PeopleController::class, 'destroyTeam'])->whereNumber('team')->name('api.teams.destroy');
+
+            // S6 · Planificación de la organización y registro de horas
+            Route::get('/hoja-de-ruta', [OrgPlanningController::class, 'roadmap'])->name('api.roadmap');
+            Route::get('/calendario', [OrgPlanningController::class, 'calendar'])->name('api.calendar');
+            Route::get('/carga', [OrgPlanningController::class, 'workload'])->name('api.workload');
+            Route::put('/carga/{user}', [OrgPlanningController::class, 'updateCapacity'])->whereNumber('user')->name('api.workload.capacity');
+            Route::get('/objetivos', [OrgPlanningController::class, 'objectives'])->name('api.objectives');
+            Route::post('/objetivos', [OrgPlanningController::class, 'storeObjective'])->name('api.objectives.store');
+            Route::put('/objetivos/{objective}', [OrgPlanningController::class, 'updateObjective'])->whereNumber('objective')->name('api.objectives.update');
+            Route::delete('/objetivos/{objective}', [OrgPlanningController::class, 'destroyObjective'])->whereNumber('objective')->name('api.objectives.destroy');
+            Route::patch('/resultados-clave/{keyResult}', [OrgPlanningController::class, 'updateKeyResult'])->whereNumber('keyResult')->name('api.key_results.update');
+            Route::get('/portafolios', [OrgPlanningController::class, 'portfolios'])->name('api.portfolios');
+            Route::post('/portafolios', [OrgPlanningController::class, 'storePortfolio'])->name('api.portfolios.store');
+            Route::put('/portafolios/{portfolio}', [OrgPlanningController::class, 'updatePortfolio'])->whereNumber('portfolio')->name('api.portfolios.update');
+            Route::delete('/portafolios/{portfolio}', [OrgPlanningController::class, 'destroyPortfolio'])->whereNumber('portfolio')->name('api.portfolios.destroy');
+            Route::get('/tiempo', [TimeController::class, 'index'])->name('api.time');
+            Route::post('/tiempo', [TimeController::class, 'store'])->middleware('throttle:60,1')->name('api.time.store');
+            Route::patch('/tiempo/{entry}', [TimeController::class, 'update'])->whereNumber('entry')->name('api.time.update');
+            Route::delete('/tiempo/{entry}', [TimeController::class, 'destroy'])->whereNumber('entry')->name('api.time.destroy');
+            Route::post('/tiempo/temporizador', [TimeController::class, 'startTimer'])->middleware('throttle:30,1')->name('api.time.timer.start');
+            Route::delete('/tiempo/temporizador', [TimeController::class, 'stopTimer'])->name('api.time.timer.stop');
+
             // S5 · Inicio, semáforo de entregas y avisos
             Route::get('/inicio', [HomeController::class, 'home'])->name('api.home');
             Route::get('/entregas', [HomeController::class, 'semaphore'])->name('api.semaphore');
@@ -198,6 +240,46 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::delete('/entornos/{environment}', [DeploymentController::class, 'destroyEnvironment'])->whereNumber('environment')->name('api.environments.destroy');
                 Route::post('/despliegues', [DeploymentController::class, 'store'])->middleware('throttle:10,1')->name('api.deployments.store');
                 Route::patch('/despliegues/{deployment}', [DeploymentController::class, 'update'])->whereNumber('deployment')->name('api.deployments.update');
+
+                // S7a · Archivos, documentación, formularios, importar y equipos vinculados
+                Route::get('/archivos', [FileController::class, 'index'])->name('api.files');
+                Route::post('/archivos', [FileController::class, 'store'])->middleware('throttle:30,1')->name('api.files.store');
+                Route::get('/archivos/{file}/descargar', [FileController::class, 'download'])->whereNumber('file')->name('api.files.download');
+                Route::patch('/archivos/{file}', [FileController::class, 'update'])->whereNumber('file')->name('api.files.update');
+                Route::delete('/archivos/{file}', [FileController::class, 'destroy'])->whereNumber('file')->name('api.files.destroy');
+                Route::get('/documentacion', [DocController::class, 'index'])->name('api.docs');
+                Route::post('/documentacion', [DocController::class, 'store'])->name('api.docs.store');
+                Route::get('/documentacion/{page}', [DocController::class, 'show'])->whereNumber('page')->name('api.docs.show');
+                Route::put('/documentacion/{page}', [DocController::class, 'update'])->whereNumber('page')->name('api.docs.update');
+                Route::delete('/documentacion/{page}', [DocController::class, 'destroy'])->whereNumber('page')->name('api.docs.destroy');
+                Route::get('/documentacion/{page}/versiones/{version}', [DocController::class, 'version'])->whereNumber(['page', 'version'])->name('api.docs.version');
+                Route::post('/documentacion/{page}/versiones/{version}/recuperar', [DocController::class, 'restore'])->whereNumber(['page', 'version'])->name('api.docs.restore');
+                Route::post('/documentacion/{page}/evidencia-f7', [DocController::class, 'markF7'])->whereNumber('page')->name('api.docs.f7');
+                Route::get('/formularios', [FormController::class, 'index'])->name('api.forms');
+                Route::post('/formularios', [FormController::class, 'store'])->name('api.forms.store');
+                Route::put('/formularios/{form}', [FormController::class, 'update'])->whereNumber('form')->name('api.forms.update');
+                Route::delete('/formularios/{form}', [FormController::class, 'destroy'])->whereNumber('form')->name('api.forms.destroy');
+                Route::post('/formularios/{form}/enlace', [FormController::class, 'rotate'])->whereNumber('form')->name('api.forms.rotate');
+                Route::get('/formularios/{form}/envios', [FormController::class, 'submissions'])->whereNumber('form')->name('api.forms.submissions');
+                Route::get('/importar/plantilla', [ImportController::class, 'template'])->name('api.import.template');
+                Route::post('/importar/vista-previa', [ImportController::class, 'preview'])->middleware('throttle:20,1')->name('api.import.preview');
+                Route::post('/importar', [ImportController::class, 'confirm'])->middleware('throttle:10,1')->name('api.import.confirm');
+                Route::get('/equipos', [ProjectTeamController::class, 'index'])->name('api.project_teams');
+                Route::put('/equipos', [ProjectTeamController::class, 'link'])->name('api.project_teams.link');
+                Route::post('/equipos/invitar', [ProjectTeamController::class, 'invite'])->name('api.project_teams.invite');
+
+                // S6 · Planificación del proyecto
+                Route::get('/gantt', [PlanningController::class, 'gantt'])->name('api.planning.gantt');
+                Route::get('/calendario', [PlanningController::class, 'calendar'])->name('api.planning.calendar');
+                Route::get('/dependencias', [PlanningController::class, 'dependencies'])->name('api.planning.deps');
+                Route::post('/dependencias', [PlanningController::class, 'storeDependency'])->name('api.planning.deps.store');
+                Route::delete('/dependencias/{dependency}', [PlanningController::class, 'destroyDependency'])->whereNumber('dependency')->name('api.planning.deps.destroy');
+                Route::get('/carga', [PlanningController::class, 'workload'])->name('api.planning.workload');
+                Route::put('/carga/{member}', [PlanningController::class, 'updateCapacity'])->whereNumber('member')->name('api.planning.workload.capacity');
+                Route::get('/riesgos', [PlanningController::class, 'risks'])->name('api.risks');
+                Route::post('/riesgos', [PlanningController::class, 'storeRisk'])->name('api.risks.store');
+                Route::patch('/riesgos/{risk}', [PlanningController::class, 'updateRisk'])->whereNumber('risk')->name('api.risks.update');
+                Route::delete('/riesgos/{risk}', [PlanningController::class, 'destroyRisk'])->whereNumber('risk')->name('api.risks.destroy');
 
                 // S5 · Entrega y Estándar mínimo
                 Route::get('/entrega', [DeliveryController::class, 'show'])->name('api.delivery');

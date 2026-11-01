@@ -105,6 +105,7 @@ class ProjectController extends ProjectBaseController
             'client_name' => $project->client_name,
             'require_acceptance' => $project->require_acceptance,
             'apply_delivery_standard' => $project->apply_delivery_standard,
+            'block_closing_blocked' => $project->block_closing_blocked,
             'lead' => $project->lead?->only(['id', 'name']),
             'permissions' => $this->projects->permissions($user, $project),
             'my_role' => $this->projects->member($user, $project)?->role?->name,
@@ -152,6 +153,7 @@ class ProjectController extends ProjectBaseController
             'category' => ['sometimes', Rule::in(Project::CATEGORIES)],
             'client_name' => ['nullable', 'string', 'max:150'],
             'require_acceptance' => ['sometimes', 'boolean'],
+            'block_closing_blocked' => ['sometimes', 'boolean'],
             'lead_id' => ['sometimes', 'nullable', 'integer'],
         ]);
         if ($project->isArchived() && array_diff(array_keys($data), ['status'])) {

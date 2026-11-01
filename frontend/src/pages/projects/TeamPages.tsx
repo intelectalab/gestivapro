@@ -5,6 +5,7 @@ import { Button, Card, Table, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { dateTime, useProject } from '../../lib/projects'
 import { useSubmit } from '../../lib/useSubmit'
+import { TeamInviteCard } from '../collab/CollabPages'
 import { ProjectShell } from './ProjectRoute'
 import type { Member } from './projectHooks'
 
@@ -62,6 +63,7 @@ export function TeamPage() {
     <ProjectShell title="Equipo" actions={manage ? <Button variant="accent" onClick={() => { setV({ email: '', role_id: String(defaultRole ?? '') }); setOpen(true) }}>+ Invitar al proyecto</Button> : <></>}>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>Integrantes del proyecto y su rol. Se puede invitar por correo.</p>
       <Card title="Integrantes">{data ? <Table columns={cols} rows={data.members} rowKey={(m) => m.id} /> : <p className="muted">Cargando…</p>}</Card>
+      {data && <TeamInviteCard roles={data.roles} onDone={async (m) => { setToast(m); await reload() }} />}
       <Modal
         title="Invitar al proyecto"
         open={open}

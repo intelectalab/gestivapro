@@ -23,3 +23,6 @@ Schedule::command('tfa:health')->everyFiveMinutes()->withoutOverlapping();
 // S5: avisos de plazos y entregas (y reabre riesgos aceptados vencidos) y resumen de avisos por correo.
 Schedule::command('tfa:delivery-daily')->dailyAt('07:30')->withoutOverlapping();
 Schedule::command('tfa:notices-digest')->dailyAt('08:00')->withoutOverlapping();
+
+// S7a: reintenta el antivirus de los archivos que quedaron en revisión.
+Schedule::command('tfa:files-scan')->everyFiveMinutes()->withoutOverlapping();

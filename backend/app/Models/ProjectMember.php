@@ -11,7 +11,7 @@ class ProjectMember extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['project_id', 'user_id', 'role_id', 'added_by'];
+    protected $fillable = ['project_id', 'user_id', 'role_id', 'added_by', 'capacity_points'];
 
     public function user(): BelongsTo
     {

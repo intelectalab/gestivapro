@@ -21,13 +21,13 @@ class Project extends Model
 
     public const LIFECYCLES = ['agil', 'cascada', 'devops', 'hibrido'];
 
-    public const VISIBILITIES = ['privado', 'organizacion'];
+    public const VISIBILITIES = ['privado', 'organizacion', 'equipo'];
 
     public const STATUSES = ['activo', 'pausado', 'finalizado', 'archivado'];
 
     public const CATEGORIES = ['cliente', 'generico', 'sin_cliente'];
 
-    protected $fillable = ['key', 'name', 'description', 'methodology', 'lifecycle', 'sprint_days', 'visibility', 'status', 'category', 'client_name', 'require_acceptance', 'apply_delivery_standard', 'lead_id', 'created_by', 'lifecycle_block'];
+    protected $fillable = ['key', 'name', 'description', 'methodology', 'lifecycle', 'sprint_days', 'visibility', 'status', 'category', 'client_name', 'require_acceptance', 'apply_delivery_standard', 'lead_id', 'created_by', 'lifecycle_block', 'block_closing_blocked'];
 
     protected function casts(): array
     {

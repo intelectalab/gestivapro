@@ -4,18 +4,21 @@ import { Link } from 'react-router'
 import { Toast } from '../../components/feedback'
 import { EmptyState } from '../../components/ui'
 import { api, readError } from '../../lib/api'
-import { useProject, type IssueRow, type State } from '../../lib/projects'
+import { rankBetween, useProject, type IssueRow, type State } from '../../lib/projects'
 import { useSession } from '../../lib/session'
 import { ProjectShell } from './ProjectRoute'
 import { Avatar, PriorityChip, TypeDot } from './shared'
 import { useIssues } from './useIssues'
+import './planning.css'
 
 function Card({ issue, projectKey }: { issue: IssueRow; projectKey: string }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: issue.id })
+  // La tarjeta también recibe otras: al soltar una encima, queda antes de ella (ordenar dentro de la columna).
+  const drop = useDroppable({ id: `card-${issue.id}` })
   const style = transform ? { transform: `translate(${transform.x}px, ${transform.y}px)`, zIndex: 20, opacity: isDragging ? 0.85 : 1 } : undefined
 
   return (
-    <div ref={setNodeRef} className="kb-card" style={style} {...attributes} {...listeners} aria-label={`${issue.key} ${issue.title}. Arrastra o usa espacio y flechas para moverla.`}>
+    <div ref={(el) => { setNodeRef(el); drop.setNodeRef(el) }} className={`kb-card${drop.isOver && !isDragging ? ' drop-before' : ''}`} style={style} {...attributes} {...listeners} aria-label={`${issue.key} ${issue.title}. Arrastra o usa espacio y flechas para moverla.`}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
         <TypeDot type={issue.type} />
         <span style={{ flex: 1 }}>{issue.title}</span>
@@ -69,13 +72,24 @@ export function BoardPage() {
 
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
     const issue = issues?.find((i) => i.id === active.id)
-    const stateId = over ? Number(String(over.id).replace('col-', '')) : null
-    if (!issue || !stateId || stateId === issue.status_id) return
+    if (!issue || !over) return
+    const overId = String(over.id)
+    const target = overId.startsWith('card-') ? issues?.find((i) => i.id === Number(overId.slice(5))) : undefined
+    const stateId = target ? target.status_id : Number(overId.replace('col-', ''))
+    if (!stateId || target?.id === issue.id) return
+    const patch: { status_id?: number; rank?: number } = {}
+    if (stateId !== issue.status_id) patch.status_id = stateId
+    if (target) {
+      const column = (issues ?? []).filter((i) => i.status_id === stateId && i.id !== issue.id).sort((a, b) => a.rank - b.rank)
+      const at = column.findIndex((i) => i.id === target.id)
+      patch.rank = rankBetween(column[at - 1]?.rank, target.rank)
+    }
+    if (!Object.keys(patch).length) return
     const previous = issues
-    setIssues((list) => list?.map((i) => (i.id === issue.id ? { ...i, status_id: stateId } : i)) ?? null)
+    setIssues((list) => list?.map((i) => (i.id === issue.id ? { ...i, ...patch } : i)) ?? null)
     try {
-      await api.patch(`/proyectos/${project.key}/incidencias/${issue.number}`, { status_id: stateId })
-      setToast(`${issue.key} pasó a «${project.states.find((s) => s.id === stateId)?.name}».`)
+      await api.patch(`/proyectos/${project.key}/incidencias/${issue.number}`, patch)
+      setToast(patch.status_id ? `${issue.key} pasó a «${project.states.find((s) => s.id === stateId)?.name}».` : `${issue.key} cambió de orden.`)
     } catch (e) {
       setIssues(previous)
       setToast(readError(e).message)
@@ -86,7 +100,7 @@ export function BoardPage() {
     <ProjectShell title="Tablero">
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <p className="muted" style={{ margin: 0, fontSize: 14, flex: 1 }}>
-          {scrum ? 'Incidencias del sprint activo por estado.' : 'Todas las incidencias por estado.'} Arrastra una tarjeta a otra columna.
+          {scrum ? 'Incidencias del sprint activo por estado.' : 'Todas las incidencias por estado.'} Arrastra una tarjeta a otra columna, o sobre otra tarjeta para ordenarla.
         </p>
         <label className="check"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Solo las mías</label>
       </div>
@@ -98,7 +112,7 @@ export function BoardPage() {
       ) : (
         <DndContext sensors={sensors} onDragEnd={(e) => void onDragEnd(e)}>
           <div className="kb">
-            {project.states.map((s) => <Column key={s.id} state={s} projectKey={project.key} issues={visible.filter((i) => i.status_id === s.id)} />)}
+            {project.states.map((s) => <Column key={s.id} state={s} projectKey={project.key} issues={visible.filter((i) => i.status_id === s.id).sort((a, b) => a.rank - b.rank)} />)}
           </div>
         </DndContext>
       )}
