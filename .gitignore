@@ -1,3 +1,5 @@
+# El repositorio lleva solo código. Lo demás se queda en la carpeta local.
+
 # Claves y configuración local (nunca al repositorio)
 .env
 .env.*
@@ -5,8 +7,20 @@
 *.pem
 *.key
 
-# Material de partida comprimido (las carpetas sí van)
+# Documentación, manuales y avances (se comparten aparte, no por el repositorio)
+/docs/
+*.docx
+
+# Material de partida y referencia: prototipo HTML, esquema v7, semillas y comprimidos
+/prototipo-taskflow-audit/
+/database/
 *.zip
+
+# Archivos para asistentes de IA (Claude Code, Laravel Boost)
+.claude/
+.mcp.json
+CLAUDE.md
+AGENTS.md
 
 # Dependencias y resultados generados
 node_modules/
@@ -15,7 +29,6 @@ frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
-docs/manual/capturas/
 
 # Sistema y editores
 .DS_Store
@@ -23,6 +36,3 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
-
-# Configuración local de Claude Code (launch.json sí se comparte)
-.claude/settings.local.json

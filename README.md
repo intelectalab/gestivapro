@@ -7,9 +7,5 @@ Gestor de proyectos de software con control de calidad y seguridad: ninguna vers
 | `backend/` | API en Laravel 13 sobre PostgreSQL |
 | `frontend/` | Aplicación web en React, TypeScript y Vite |
 | `docker/`, `docker-compose.yml` | Base de datos y correo de pruebas para desarrollo |
-| `docs/` | Pendientes, avances por sprint, instalación, modelo de datos y manual por rol |
-| `prototipo-taskflow-audit/` | Prototipo HTML (referencia de pantallas, textos y diseño) |
-| `database/` | Esquema v7 y semillas del material de partida (referencia) |
 
-- **Cómo instalarlo:** [docs/instalacion-y-despliegue.md](docs/instalacion-y-despliegue.md)
-- **Dónde estamos y qué falta:** [docs/pendientes.md](docs/pendientes.md)
+Este repositorio lleva solo código. La documentación (instalación, avances, pendientes, manual por rol) y el prototipo de referencia se entregan aparte.
