@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguridad del proyecto · Activos · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.nv.off{color:#9FB6D3}
+.tb{padding:10px 2px;color:#4A5568;text-decoration:none;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+a.tb:hover{color:#0A3A73}
+.tb.on{color:#0A3A73;border-color:#0A3A73;font-weight:600}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-crit{background:#FDECEC;color:#B42318}.c-alta{background:#FFF0E1;color:#9A4A00}.c-media{background:#FFF6D6;color:#6B5000}.c-baja{background:#EAF3FC;color:#11509A}.c-ok{background:#E4F6EB;color:#17663A}.c-gris{background:#F0F2F6;color:#4A5568}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;font-weight:600;color:#4A5568;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid #E4E8EF;background:#F7F9FC}
+.t td{padding:11px 12px;border-bottom:1px solid #F0F2F6;vertical-align:top}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.p{background:#0A3A73;border-color:#0A3A73;color:#fff}
+.btn.g{background:#F4B400;border-color:#F4B400;color:#15202E}
+.muted{color:#5B6676}
+.fl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#33404F}
+.in{font:400 14px Poppins,sans-serif;padding:9px 12px;border:1px solid #D5DBE5;border-radius:10px;background:#fff;color:#15202E}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="project" data-active="Seguridad"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Portal de Pagos PCL › Seguridad</div>
+        <h1 style="font-size: 20px; font-weight: 700">Activos</h1>
+      </div>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: registrar activos">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">CM</div>
+    </header>
+    <nav style="background: #fff; padding: 0 28px; display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid #E4E8EF" aria-label="Pestañas de Seguridad">
+      <a class="tb" href="Seguridad-Resumen.html">Resumen</a>
+      <a class="tb on" href="Seguridad-Activos.html">Activos</a>
+      <a class="tb" href="Seguridad-Escaneos.html">Perfiles y escaneos</a>
+      <a class="tb" href="Seguridad-Hallazgos.html">Hallazgos</a>
+      <a class="tb" href="Componentes-SBOM.html">Componentes</a>
+      <a class="tb" href="Conectar-CI.html">Conectar CI</a>
+      <a class="tb" href="Riesgo-IA.html">Riesgo IA</a>
+      <a class="tb" href="Cobertura-Ampliada.html">Cobertura ampliada</a>
+    </nav>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+        <p class="muted" style="margin: 0; font-size: 14px; max-width: 720px">Lo que se evalúa: repositorios, imágenes, direcciones web, ZIP, APIs, apps móviles o cuentas de nube. Una dirección web solo se escanea con la carta de autorización del dueño vigente.</p>
+        <button class="btn p" type="button" onClick="{{ toggleForm }}">+ Nuevo activo</button>
+      </div>
+
+      <template data-sc="if" data-value="showForm">
+        <section class="card" style="padding: 22px; display: flex; flex-direction: column; gap: 16px; border-color: #C9DDF3">
+          <h2 style="font-size: 16px">Nuevo activo</h2>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+            <label class="fl">Tipo
+              <select class="in" onChange="{{ pickKind }}">
+                <option value="repo">Repositorio</option>
+                <option value="url">Dirección web (DAST)</option>
+                <option value="image">Imagen de contenedor</option>
+                <option value="upload">Archivo ZIP</option>
+              </select>
+            </label>
+            <label class="fl">Nombre<input class="in" type="text" value="Portal QA"></label>
+            <label class="fl">{{ refLabel }}<input class="in" type="text" value="{{ refValue }}"></label>
+            <label class="fl">Criticidad
+              <select class="in"><option>Alta</option><option>Crítica</option><option>Media</option><option>Baja</option></select>
+            </label>
+            <label class="fl">Entorno
+              <select class="in"><option>QA</option><option>Desarrollo</option><option>Preproducción</option><option>Producción</option></select>
+            </label>
+          </div>
+          <template data-sc="if" data-value="isUrl">
+            <div style="background: #FFF6D6; border: 1px solid #F3DE9A; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px">
+              <b style="font-size: 14px; color: #4A3B00">Autorización obligatoria para escaneo dinámico</b>
+              <p style="margin: 0; font-size: 13px; color: #4A3B00">Sin una carta firmada por el dueño del sistema y vigente, este activo no podrá usar ZAP. La carta y quién la subió quedan en la auditoría.</p>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+                <label class="fl">Carta de autorización (PDF)<input class="in" type="file" accept="application/pdf"></label>
+                <label class="fl">Vigente hasta<input class="in" type="date" value="2026-12-31"></label>
+              </div>
+            </div>
+          </template>
+          <div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn" type="button" onClick="{{ toggleForm }}">Cancelar</button><a class="btn p" href="Seguridad-Escaneos.html">Guardar y definir perfil</a></div>
+        </section>
+      </template>
+
+      <section class="card" style="overflow: hidden">
+        <div style="overflow-x: auto">
+          <table class="t">
+            <thead><tr><th>Activo</th><th>Tipo</th><th>Criticidad</th><th>Entorno</th><th>Autorización DAST</th><th>Abiertos</th><th>Último escaneo</th><th></th></tr></thead>
+            <tbody>
+              <tr><td><b>pcl/portal-pagos</b><div class="muted" style="font-size: 12px">github.com · rama main</div></td><td>Repositorio</td><td><span class="chip c-alta">Alta</span></td><td>—</td><td class="muted">No aplica</td><td>26</td><td>Hoy 09:42</td><td><a href="Seguridad-Escaneos.html">Perfil</a></td></tr>
+              <tr><td><b>https://qa.pagos-pcl.pe</b></td><td>URL</td><td><span class="chip c-alta">Alta</span></td><td>QA</td><td><span class="chip c-ok">Vigente · 31/12/2026</span></td><td>5</td><td>Ayer 22:10</td><td><a href="Seguridad-Escaneos.html">Perfil</a></td></tr>
+              <tr><td><b>https://pagos-pcl.pe</b></td><td>URL</td><td><span class="chip c-crit">Crítica</span></td><td>Producción</td><td><span class="chip c-crit">Vencida · 30/09/2026</span><div class="muted" style="font-size: 12px; margin-top: 4px">ZAP deshabilitado</div></td><td>0</td><td>28/09</td><td><a href="Seguridad-Activos.html">Renovar carta</a></td></tr>
+              <tr><td><b>pcl/api-pagos:2.4.0</b></td><td>Imagen</td><td><span class="chip c-media">Media</span></td><td>QA</td><td class="muted">No aplica</td><td>1</td><td>24/10</td><td><a href="Seguridad-Escaneos.html">Perfil</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { showForm: true, kind: 'repo' }; }
+  renderVals() {
+    const k = this.state.kind;
+    const labels = { repo: ['URL del repositorio', 'https://github.com/pcl/portal-pagos'], url: ['Dirección web', 'https://qa.pagos-pcl.pe'], image: ['Imagen y etiqueta', 'pcl/api-pagos:2.4.0'], upload: ['Archivo ZIP', 'entrega-v2.4.zip'] };
+    return {
+      showForm: this.state.showForm,
+      isUrl: k === 'url',
+      refLabel: labels[k][0],
+      refValue: labels[k][1],
+      toggleForm: () => this.setState({ showForm: !this.state.showForm }),
+      pickKind: (e) => this.setState({ kind: e.target.value })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

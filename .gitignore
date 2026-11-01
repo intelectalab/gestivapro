@@ -1,0 +1,28 @@
+# Claves y configuración local (nunca al repositorio)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Material de partida comprimido (las carpetas sí van)
+*.zip
+
+# Dependencias y resultados generados
+node_modules/
+backend/vendor/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+docs/manual/capturas/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Configuración local de Claude Code (launch.json sí se comparte)
+.claude/settings.local.json

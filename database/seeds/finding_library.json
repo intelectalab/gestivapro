@@ -1,0 +1,103 @@
+{
+  "note": "Semilla mínima: un hallazgo modelo por punto de seguridad del Estándar mínimo. Descripción, impacto y recomendación se redactan en el artículo de ayuda del mismo slug y se copian aquí al cargar (HLP-02).",
+  "items": [
+    {
+      "code": "S1",
+      "title": "Sin claves, .env, .git ni copias accesibles desde la web",
+      "category": "manual",
+      "severity": "alta",
+      "help_slug": "entrega-s1-secretos-expuestos"
+    },
+    {
+      "code": "S2",
+      "title": "HTTPS con redirección y cabeceras de seguridad (HSTS, CSP, X-Frame-Options, nosniff)",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s2-https-y-cabeceras"
+    },
+    {
+      "code": "S3",
+      "title": "Cookies con Secure, HttpOnly y SameSite",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s3-cookies"
+    },
+    {
+      "code": "S4",
+      "title": "Consultas parametrizadas, sin inyección SQL",
+      "category": "manual",
+      "severity": "alta",
+      "help_slug": "entrega-s4-inyeccion-sql"
+    },
+    {
+      "code": "S5",
+      "title": "Salida escapada, sin XSS",
+      "category": "manual",
+      "severity": "alta",
+      "help_slug": "entrega-s5-xss"
+    },
+    {
+      "code": "S6",
+      "title": "Token CSRF en formularios",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s6-csrf"
+    },
+    {
+      "code": "S7",
+      "title": "Cada registro se valida contra su dueño (sin IDOR)",
+      "category": "manual",
+      "severity": "alta",
+      "help_slug": "entrega-s7-idor"
+    },
+    {
+      "code": "S8",
+      "title": "Límite de intentos en login y recuperación de clave",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s8-limite-de-intentos"
+    },
+    {
+      "code": "S9",
+      "title": "Contraseñas con bcrypt o argon2; sin usuarios ni claves por defecto",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s9-contrasenas"
+    },
+    {
+      "code": "S10",
+      "title": "Subida de archivos validada por tipo y tamaño, fuera de la carpeta pública",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s10-subida-de-archivos"
+    },
+    {
+      "code": "S11",
+      "title": "Errores sin rutas, consultas ni versiones",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s11-errores"
+    },
+    {
+      "code": "S12",
+      "title": "Dependencias sin vulnerabilidades críticas o altas",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s12-dependencias"
+    },
+    {
+      "code": "S13",
+      "title": "CORS restringido y sin listado de directorios",
+      "category": "manual",
+      "severity": "media",
+      "help_slug": "entrega-s13-cors-y-directorios"
+    },
+    {
+      "code": "S14",
+      "title": "En SaaS, los datos de una empresa nunca se ven desde otra",
+      "category": "manual",
+      "severity": "alta",
+      "help_slug": "entrega-s14-aislamiento-saas"
+    }
+  ]
+}

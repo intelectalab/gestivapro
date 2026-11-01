@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plataforma · Runners · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.tb{padding:10px 2px;color:#4A5568;text-decoration:none;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+a.tb:hover{color:#0A3A73}
+.tb.on{color:#0A3A73;border-color:#0A3A73;font-weight:600}
+.tb.off{color:#7A8494}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-ok{background:#E4F6EB;color:#17663A}.c-warn{background:#FFF6D6;color:#6B5000}.c-off{background:#F0F2F6;color:#4A5568}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;font-weight:600;color:#4A5568;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid #E4E8EF;background:#F7F9FC}
+.t td{padding:12px;border-bottom:1px solid #F0F2F6;vertical-align:top}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.p{background:#0A3A73;border-color:#0A3A73;color:#fff}
+.btn.s{padding:5px 10px;font-size:12.5px}
+.muted{color:#5B6676}
+.fl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#33404F}
+.in{font:400 14px Poppins,sans-serif;padding:9px 12px;border:1px solid #D5DBE5;border-radius:10px;background:#fff;color:#15202E}
+pre.code{margin:0;padding:12px 14px;background:#0F1B2D;color:#D7E3F4;border-radius:12px;font:12.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-x:auto}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="global" data-active="Plataforma"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Plataforma</div>
+        <h1 style="font-size: 20px; font-weight: 700">Runners</h1>
+      </div>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: instalar y escalar el runner">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">SA</div>
+    </header>
+    <nav style="background: #fff; padding: 0 28px; display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid #E4E8EF" aria-label="Pestañas de Plataforma">
+      <a class="tb" href="Plataforma-Organizaciones.html">Organizaciones</a>
+      <a class="tb on" href="Plataforma-Runners.html">Runners</a>
+      <a class="tb" href="Negocio-Plataforma.html">Negocio y planes</a>
+      <a class="tb" href="Plataforma-Copias.html">Copias</a>
+    </nav>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+        <p class="muted" style="margin: 0; font-size: 14px; max-width: 760px">Los runners ejecutan los escáneres en contenedores aislados: no llegan a la base de datos y solo hablan con TaskFlow por la API. El de código se puede multiplicar; el de DAST va siempre con su propio ZAP.</p>
+        <button class="btn p" type="button" onClick="{{ openNew }}">+ Nuevo runner</button>
+      </div>
+      <template data-sc="if" data-value="showNew">
+        <section class="card" style="padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; border-color: #C9DDF3">
+          <h2 style="font-size: 16px">Nuevo runner</h2>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+            <label class="fl">Nombre<input class="in" type="text" value="runner-codigo-3"></label>
+            <label class="fl">Alcance<select class="in"><option>Plataforma (todas las organizaciones)</option><option>Una organización</option></select></label>
+            <label class="fl">Motores<select class="in"><option>Código: Semgrep, Gitleaks, Trivy, Syft</option><option>DAST: ZAP</option></select></label>
+          </div>
+          <div style="background: #FFF6D6; border: 1px solid #F3DE9A; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+            <b style="font-size: 13.5px; color: #4A3B00">Copia el token ahora: no se volverá a mostrar</b>
+            <code style="font-size: 13px; word-break: break-all">tfr_8c1e0f2b7a9d44e6b3a1c5d7e9f0a2b4c6d8e0f1</code>
+          </div>
+          <pre class="code"># En el servidor, en el archivo .env
+TFA_RUNNER_TOKEN=tfr_8c1e…e0f1
+docker compose -f docker-compose.yml -f docker-compose.audit.yml up -d --scale runner=3</pre>
+          <div style="display: flex; justify-content: flex-end"><button class="btn" type="button" onClick="{{ openNew }}">Listo</button></div>
+        </section>
+      </template>
+      <section class="card" style="overflow: hidden">
+        <div style="overflow-x: auto">
+          <table class="t">
+            <thead><tr><th>Runner</th><th>Alcance</th><th>Motores</th><th>Estado</th><th>Último contacto</th><th>Trabajos hoy</th><th></th></tr></thead>
+            <tbody>
+              <template data-sc="for" data-list="runners" data-as="r">
+                <tr>
+                  <td><b>{{ r.name }}</b><div class="muted" style="font-size: 12px">{{ r.prefix }} · versión 1.0.0</div></td>
+                  <td>{{ r.scope }}</td>
+                  <td>{{ r.engines }}</td>
+                  <td><span class="chip {{ r.cls }}">{{ r.state }}</span></td>
+                  <td>{{ r.seen }}<div class="muted" style="font-size: 12px">{{ r.ip }}</div></td>
+                  <td>{{ r.jobs }}</td>
+                  <td><template data-sc="if" data-value="r.canRevoke"><button class="btn s" type="button" onClick="{{ r.revoke }}">Revocar</button></template></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1050}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { showNew: false, revoked: {} }; }
+  renderVals() {
+    const base = [
+      { id: 1, name: 'runner-codigo-1', prefix: 'tfr_3a9c', scope: 'Plataforma', engines: 'Semgrep, Gitleaks, Trivy, Syft', state: 'Activo', cls: 'c-ok', seen: 'Hace 12 s', ip: '172.20.0.5', jobs: 38 },
+      { id: 2, name: 'runner-codigo-2', prefix: 'tfr_77e1', scope: 'Plataforma', engines: 'Semgrep, Gitleaks, Trivy, Syft', state: 'Activo', cls: 'c-ok', seen: 'Hace 20 s', ip: '172.20.0.6', jobs: 35 },
+      { id: 3, name: 'runner-dast', prefix: 'tfr_c402', scope: 'Plataforma', engines: 'ZAP', state: 'Activo', cls: 'c-ok', seen: 'Hace 9 s', ip: '172.21.0.3', jobs: 4 },
+      { id: 4, name: 'runner-cliente-andina', prefix: 'tfr_5b0d', scope: 'Org. Comercial Andina', engines: 'Semgrep, Gitleaks, Trivy, Syft', state: 'Sin contacto', cls: 'c-warn', seen: 'Hace 3 h', ip: '190.12.44.18', jobs: 0 }
+    ];
+    const rv = this.state.revoked;
+    return {
+      showNew: this.state.showNew,
+      openNew: () => this.setState({ showNew: !this.state.showNew }),
+      runners: base.map((r) => rv[r.id]
+        ? { ...r, state: 'Revocado', cls: 'c-off', canRevoke: false, revoke: () => {} }
+        : { ...r, canRevoke: true, revoke: () => this.setState({ revoked: { ...this.state.revoked, [r.id]: true } }) })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

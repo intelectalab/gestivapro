@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditorías · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.tb{padding:10px 2px;color:#4A5568;text-decoration:none;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+a.tb:hover{color:#0A3A73}
+.tb.on{color:#0A3A73;border-color:#0A3A73;font-weight:600}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-ok{background:#E4F6EB;color:#17663A}.c-warn{background:#FFF6D6;color:#6B5000}.c-bad{background:#FDECEC;color:#B42318}.c-blue{background:#EAF3FC;color:#11509A}.c-gris{background:#F0F2F6;color:#4A5568}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;font-weight:600;color:#4A5568;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid #E4E8EF;background:#F7F9FC}
+.t td{padding:12px;border-bottom:1px solid #F0F2F6;vertical-align:top}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.p{background:#0A3A73;border-color:#0A3A73;color:#fff}
+.muted{color:#5B6676}
+.fl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#33404F}
+.in{font:400 14px Poppins,sans-serif;padding:9px 12px;border:1px solid #D5DBE5;border-radius:10px;background:#fff;color:#15202E}
+.ck{display:flex;gap:8px;align-items:center;font-size:13.5px;font-weight:400}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="global" data-active="Auditorías"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Organización</div>
+        <h1 style="font-size: 20px; font-weight: 700">Auditorías</h1>
+      </div>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: crear una auditoría">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">AU</div>
+    </header>
+    <nav style="background: #fff; padding: 0 28px; display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid #E4E8EF" aria-label="Pestañas de Auditorías">
+      <a class="tb on" href="Auditorias-Lista.html">Auditorías</a>
+      <a class="tb" href="Proveedores.html">Proveedores</a>
+      <a class="tb" href="Portal-Cliente.html">Vista del cliente</a>
+    </nav>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+        <p class="muted" style="margin: 0; font-size: 14px; max-width: 760px">Encargos formales con alcance, normas, auditor y revisor. Terminan en un informe con QR que cualquiera puede verificar.</p>
+        <button class="btn p" type="button" onClick="{{ toggleNew }}">+ Nueva auditoría</button>
+      </div>
+      <template data-sc="if" data-value="showNew">
+        <section class="card" style="padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; border-color: #C9DDF3">
+          <h2 style="font-size: 16px">Nueva auditoría · AUD-2026-008</h2>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+            <label class="fl">Título<input class="in" type="text" value="Auditoría de seguridad Portal de Pagos 2.4"></label>
+            <label class="fl">Cliente<input class="in" type="text" value="Comercial Andina SAC"></label>
+            <label class="fl">Proveedor evaluado<input class="in" type="text" value="DevSur SAC"></label>
+            <label class="fl">Proyecto<select class="in"><option>Portal de Pagos PCL</option></select></label>
+            <label class="fl">Auditor<select class="in"><option>Rosa V.</option><option>Pedro Q.</option></select></label>
+            <label class="fl">Revisor (no puede ser el auditor)<select class="in"><option>Pedro Q.</option><option>Rosa V.</option></select></label>
+          </div>
+          <fieldset style="border: 1px solid #E4E8EF; border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px">
+            <legend style="font-size: 13px; font-weight: 600; padding: 0 6px">Normas</legend>
+            <label class="ck"><input type="checkbox" checked> OWASP ASVS 5.0 · nivel 2</label>
+            <label class="ck"><input type="checkbox" checked> OWASP Top 10</label>
+            <label class="ck"><input type="checkbox"> OWASP API Top 10</label>
+            <label class="ck"><input type="checkbox"> OWASP Top 10 para LLM</label>
+            <label class="ck"><input type="checkbox"> ISO/IEC 25010 (calidad)</label>
+            <label class="ck"><input type="checkbox"> ISO/IEC 27001 · controles 8.x</label>
+            <label class="ck"><input type="checkbox" checked> Ley 29733 (interpretación técnica)</label>
+            <label class="ck"><input type="checkbox"> SBS 504-2021 (interpretación técnica)</label>
+          </fieldset>
+          <label class="fl">Alcance y limitaciones<textarea class="in" rows="2">Aplicación web y API de la versión 2.4 en el entorno de QA. No incluye infraestructura del proveedor de pagos.</textarea></label>
+          <div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn" type="button" onClick="{{ toggleNew }}">Cancelar</button><a class="btn p" href="Auditoria-Controles.html">Crear y planificar</a></div>
+        </section>
+      </template>
+      <section class="card" style="overflow: hidden">
+        <div style="overflow-x: auto">
+          <table class="t">
+            <thead><tr><th>Código</th><th>Auditoría</th><th>Cliente / proveedor</th><th>Normas</th><th>Estado</th><th>Puntaje</th><th>Dictamen</th><th>Vigencia</th></tr></thead>
+            <tbody>
+              <tr><td><a href="Auditoria-Controles.html"><b>AUD-2026-007</b></a></td><td>Seguridad Portal de Pagos 2.4</td><td>Comercial Andina SAC<div class="muted" style="font-size: 12px">DevSur SAC</div></td><td>ASVS 5.0 N2, Top 10, Ley 29733</td><td><span class="chip c-blue">En ejecución</span></td><td>72</td><td class="muted">—</td><td class="muted">—</td></tr>
+              <tr><td><a href="Auditoria-Informe.html"><b>AUD-2026-006</b></a></td><td>App de reservas 1.0</td><td>Hoteles del Sur SAC<div class="muted" style="font-size: 12px">CodeAndes EIRL</div></td><td>ASVS 5.0 N1, MASVS</td><td><span class="chip c-ok">Emitida</span></td><td>84</td><td><span class="chip c-ok">Aprobado</span></td><td>hasta 14/10/2027</td></tr>
+              <tr><td><b>AUD-2026-005</b></td><td>Intranet de RR. HH.</td><td>Comercial Andina SAC<div class="muted" style="font-size: 12px">DevSur SAC</div></td><td>ASVS 5.0 N2, ISO 27001</td><td><span class="chip c-ok">Emitida</span></td><td>66</td><td><span class="chip c-warn">Con observaciones</span></td><td>hasta 02/08/2027</td></tr>
+              <tr><td><b>AUD-2026-004</b></td><td>Tienda en línea 3.2</td><td>Moda Lima SAC<div class="muted" style="font-size: 12px">WebPerú SAC</div></td><td>Top 10, API Top 10</td><td><span class="chip c-bad">Revocada</span></td><td>58</td><td><span class="chip c-bad">No aprobado</span></td><td class="muted">Revocado el 30/06/2026</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1050}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { showNew: false }; }
+  renderVals() { return { showNew: this.state.showNew, toggleNew: () => this.setState({ showNew: !this.state.showNew }) }; }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

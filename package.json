@@ -1,0 +1,13 @@
+{
+  "name": "taskflow-audit",
+  "private": true,
+  "description": "TaskFlow Audit: gestor de proyectos de software con control de calidad y seguridad",
+  "scripts": {
+    "servicios": "docker compose up -d",
+    "test": "npm run test:backend && npm run test:frontend && npm run test:navegador",
+    "test:backend": "cd backend && php artisan test --compact",
+    "test:frontend": "npm --prefix frontend test",
+    "test:navegador": "npm --prefix frontend run e2e",
+    "manual": "npm --prefix frontend run manual"
+  }
+}

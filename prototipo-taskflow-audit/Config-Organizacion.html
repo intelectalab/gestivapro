@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organización y apariencia · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;align-items:stretch">
+  <aside data-shell="global" data-active="Configuración"></aside>
+  <div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+    <header style="background:#fff;border-bottom:1px solid #E4E8EF;padding:14px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:14px">
+      <div style="flex:1 1 260px"><div style="font-size:12px;color:#5B6676">Proyectos › Configuración</div><h1 style="font-size:20px;font-weight:700">Organización y apariencia</h1></div>
+      <form data-next="Busqueda.html" style="flex:0 1 300px;display:flex"><label style="flex:1;display:flex;align-items:center;gap:8px;border:1px solid #D5DBE5;border-radius:10px;padding:8px 12px;color:#5B6676;font-size:14px">Buscar<input type="search" placeholder="Buscar o ejecutar un comando…" style="border:0;outline:0;font:inherit;flex:1;min-width:0"></label></form>
+      <button class="btn g" type="button" data-modal="m-nuevo">+ Nuevo proyecto</button>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda de esta pantalla">?</a>
+      <a class="btn" href="Notificaciones.html" aria-label="Notificaciones"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21a2 2 0 0 0 4 0"></path></svg></a>
+      <a href="Mi-Cuenta.html" style="width:38px;height:38px;border-radius:50%;background:#0A3A73;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;text-decoration:none" aria-label="Mi cuenta">M</a>
+    </header>
+    <nav style="background:#fff;padding:0 28px;display:flex;gap:22px;overflow-x:auto;border-bottom:1px solid #E4E8EF" aria-label="Pestañas"><a class="tb" href="Config-General.html">General</a><a class="tb on" href="Config-Organizacion.html">Organización y apariencia</a><a class="tb" href="Config-Usuarios.html">Usuarios</a><a class="tb" href="Config-Roles.html">Roles y permisos</a><a class="tb" href="Config-Tipos.html">Tipos de incidencia</a><a class="tb" href="Config-Correo.html">Correo (SMTP)</a><a class="tb" href="Config-Plantillas-Correo.html">Plantillas de correo</a><a class="tb" href="Config-Recordatorios.html">Recordatorios</a><a class="tb" href="Config-Acceso.html">Seguridad de acceso</a><a class="tb" href="Plataforma-Copias.html">Copias de seguridad</a><a class="tb" href="Config-Bitacora.html">Auditoría</a><a class="tb" href="Config-Seguridad.html">Seguridad y entrega</a><a class="tb" href="Entrega-Proyecto.html">Estándar mínimo</a><a class="tb" href="Componentes-SBOM.html">Licencias</a><a class="tb" href="Config-Integraciones.html">Integraciones externas</a><a class="tb" href="Asistente-IA.html">Asistente con IA</a><a class="tb" href="Auditoria-Alcance.html">Normas</a></nav>
+    <main style="padding:24px 28px 40px;display:flex;flex-direction:column;gap:20px">
+    <p class="muted" style="margin:0 0 4px;font-size:14px">Logo, colores, tema y pie de página.</p>
+    <section class="card" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;"><h2 style="font-size:16px">Apariencia</h2><form style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px" data-say="Guardado de ejemplo: en el prototipo no se guarda nada."><label class="fl">Nombre visible<input class="in" type="text" value="Proyectos"></label><label class="fl">Color principal<input class="in" type="text" value="#0A3A73"></label><label class="fl">Color de acento<input class="in" type="text" value="#F4B400"></label><label class="fl">Tema por defecto<select class="in"><option>Claro</option><option>Oscuro</option><option>Automático</option></select></label><label class="fl">Logo<input class="in" type="file"></label><label class="fl">Favicon<input class="in" type="file"></label><label class="fl">Pie de página<input class="in" type="text" value="GRUPO DE SOLUCIONES CREATIVAS · RUC 20607431117"></label><div style="grid-column:1/-1"><button class="btn p" type="submit">Guardar</button></div></form></section>
+    </main>
+  </div>
+</div>
+
+<div id="m-nuevo" class="tf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="m-nuevo-t"><div>
+  <h2 id="m-nuevo-t" style="font-size:18px">Nuevo proyecto</h2>
+  <label class="fl">Nombre<input class="in" value="Nuevo sistema a medida"></label>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">
+    <label class="fl">Plantilla<select class="in"><optgroup label="Plantillas del sistema"><option>Scrum</option><option>Kanban</option><option>Cascada</option></optgroup><optgroup label="Plantillas propias"><option>SaaS multiempresa (base GSC)</option><option>Web corporativa administrable</option><option>Capacitación para cliente</option></optgroup></select></label>
+    <label class="fl">Ciclo de vida<select class="in"><option>Ágil</option><option>Cascada</option><option>DevOps</option><option>Híbrido</option></select></label>
+  </div>
+  <label style="display:flex;gap:8px;font-size:13.5px"><input type="checkbox" checked> Aplicar el Estándar mínimo de entrega (S1–S14, F1–F7)</label>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Cancelar</button><button class="btn p" type="button" data-close="Proyecto creado de ejemplo (en el prototipo no se guarda).">Crear proyecto</button></div>
+</div></div>
+<script src="assets/shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{
+  "org_settings": {
+    "sla_critica_dias": "7",
+    "sla_alta_dias": "30",
+    "sla_media_dias": "90",
+    "sla_baja_dias": "180",
+    "prioridad_epss_alta": "0.1",
+    "prioridad_cvss_critica": "9.0",
+    "prioridad_cvss_alta": "7.0",
+    "entrega_aviso_dias": "3",
+    "entrega_bloquea_severidad": "alta",
+    "escaneo_timeout_min": "30",
+    "artefactos_retencion_dias": "180",
+    "sarif_max_mb": "20",
+    "ia_proveedor": "",
+    "ia_api_key_enc": "",
+    "ia_activa": "0",
+    "riesgo_ia_pr_grande_lineas": "400",
+    "mfa_obligatorio_admins": "0",
+    "amenazas_obligatorio": "0"
+  },
+  "app_settings": {
+    "tfa_runner_registro_abierto": "0",
+    "tfa_intel_hora": "03",
+    "tfa_modo_sin_internet": "0",
+    "tfa_prueba_dias": "14",
+    "tfa_prueba_aviso_dias": "3",
+    "tfa_gracia_cierre_dias": "30",
+    "tfa_pasarela": "",
+    "tfa_facturacion_proveedor": "",
+    "tfa_pagina_estado_url": ""
+  },
+  "note": "Valores por defecto. Los marcados vacíos se definen en la decisión abierta correspondiente (docs/audit/11)."
+}

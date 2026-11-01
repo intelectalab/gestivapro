@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificación de informe · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:10px 14px;font-size:14.5px}
+.kv dt{color:#5B6676}.kv dd{margin:0;word-break:break-all}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;font:600 13px Poppins,sans-serif;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer;text-decoration:none}
+.btn.on{background:#EAF3FC;border-color:#9CC2F0;color:#0A3A73}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; box-sizing: border-box; padding: 48px 16px; display: flex; flex-direction: column; align-items: center; gap: 20px">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <div style="width: 40px; height: 40px; border-radius: 10px; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700">CA</div>
+    <span style="font-family: 'Plus Jakarta Sans', Poppins, sans-serif; font-weight: 800; font-size: 18px">Consultora emisora del informe</span>
+  </div>
+  <main style="width: 100%; max-width: 620px; background: #fff; border: 1px solid #E4E8EF; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px -4px rgba(16,24,40,.10)">
+    <div style="padding: 22px 26px; background: {{ bandBg }}; color: {{ bandFg }}; display: flex; align-items: center; gap: 12px">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+      <div><div style="font-size: 12px; letter-spacing: .08em; text-transform: uppercase">Estado del informe</div><b style="font-family: 'Plus Jakarta Sans', Poppins, sans-serif; font-size: 22px">{{ stateLabel }}</b></div>
+    </div>
+    <div style="padding: 24px 26px; display: flex; flex-direction: column; gap: 16px">
+      <h1 style="font-size: 22px; font-weight: 800">Informe AUD-2026-006</h1>
+      <dl class="kv">
+        <dt>Cliente</dt><dd>Hoteles del Sur SAC</dd>
+        <dt>Fecha de emisión</dt><dd>14/10/2026</dd>
+        <dt>Dictamen</dt><dd>Aprobado</dd>
+        <dt>Vigencia</dt><dd>hasta 14/10/2027</dd>
+        <dt>{{ extraLabel }}</dt><dd>{{ extraValue }}</dd>
+        <dt>Huella SHA-256</dt><dd><code style="font-size: 12.5px">9f2c41d0a7e3b85c1d4e7a0f3b6c9d2e5f8a1b4c7d0e3f6a6e1b0d44c9a2f7e1</code></dd>
+      </dl>
+      <p style="margin: 0; font-size: 13px; color: #4A5568; line-height: 1.6">Compara la huella con la del PDF que recibiste: si coincide, el documento no fue modificado. Esta página no muestra hallazgos ni detalles técnicos.</p>
+    </div>
+  </main>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: #4A5568">
+    Solo en el prototipo, ver como:
+    <button class="btn {{ v1 }}" type="button" onClick="{{ sVig }}">Vigente</button>
+    <button class="btn {{ v2 }}" type="button" onClick="{{ sVen }}">Vencido</button>
+    <button class="btn {{ v3 }}" type="button" onClick="{{ sRev }}">Revocado</button>
+    <a class="btn" href="index.html">← Índice del prototipo</a>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { s: 'vig' }; }
+  renderVals() {
+    const s = this.state.s;
+    const map = {
+      vig: ['Vigente', '#E4F6EB', '#17663A', 'Estado', 'Válido y sin cambios'],
+      ven: ['Vencido', '#FFF6D6', '#6B5000', 'Venció el', '14/10/2027'],
+      rev: ['Revocado', '#FDECEC', '#B42318', 'Revocado el', '20/11/2026']
+    }[s];
+    return {
+      stateLabel: map[0], bandBg: map[1], bandFg: map[2], extraLabel: map[3], extraValue: map[4],
+      v1: s === 'vig' ? 'on' : '', v2: s === 'ven' ? 'on' : '', v3: s === 'rev' ? 'on' : '',
+      sVig: () => this.setState({ s: 'vig' }), sVen: () => this.setState({ s: 'ven' }), sRev: () => this.setState({ s: 'rev' })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

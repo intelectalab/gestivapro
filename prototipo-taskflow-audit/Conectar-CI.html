@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguridad del proyecto · Conectar CI · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.nv.off{color:#9FB6D3}
+.tb{padding:10px 2px;color:#4A5568;text-decoration:none;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+a.tb:hover{color:#0A3A73}
+.tb.on{color:#0A3A73;border-color:#0A3A73;font-weight:600}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-ok{background:#E4F6EB;color:#17663A}.c-gris{background:#F0F2F6;color:#4A5568}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.p{background:#0A3A73;border-color:#0A3A73;color:#fff}
+.btn.on{background:#EAF3FC;border-color:#9CC2F0;color:#0A3A73}
+.muted{color:#5B6676}
+.step{display:flex;gap:14px;align-items:flex-start}
+.num{flex:0 0 30px;height:30px;border-radius:50%;background:#0A3A73;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+pre.code{margin:0;padding:14px 16px;background:#0F1B2D;color:#D7E3F4;border-radius:12px;font:12.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-x:auto}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="project" data-active="Seguridad"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Portal de Pagos PCL › Seguridad</div>
+        <h1 style="font-size: 20px; font-weight: 700">Conectar CI</h1>
+      </div>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: conectar el CI">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">CM</div>
+    </header>
+    <nav style="background: #fff; padding: 0 28px; display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid #E4E8EF" aria-label="Pestañas de Seguridad">
+      <a class="tb" href="Seguridad-Resumen.html">Resumen</a>
+      <a class="tb" href="Seguridad-Activos.html">Activos</a>
+      <a class="tb" href="Seguridad-Escaneos.html">Perfiles y escaneos</a>
+      <a class="tb" href="Seguridad-Hallazgos.html">Hallazgos</a>
+      <a class="tb" href="Componentes-SBOM.html">Componentes</a>
+      <a class="tb on" href="Conectar-CI.html">Conectar CI</a>
+      <a class="tb" href="Riesgo-IA.html">Riesgo IA</a>
+      <a class="tb" href="Cobertura-Ampliada.html">Cobertura ampliada</a>
+    </nav>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px; max-width: 980px">
+      <p class="muted" style="margin: 0; font-size: 14px">Con esto, cada cambio en el repositorio se escanea en el CI del equipo y los resultados llegan solos a este proyecto. El código no sale del CI: solo se envían los resultados.</p>
+      <section class="card" style="padding: 22px; display: flex; flex-direction: column; gap: 22px">
+        <div class="step"><div class="num">1</div><div style="display: flex; flex-direction: column; gap: 8px; flex: 1">
+          <b>Crea un token de API con permiso de escritura</b>
+          <span class="muted" style="font-size: 13.5px">En Mi cuenta › Tokens de API. Se muestra una sola vez: cópialo.</span>
+          <span><button class="btn" type="button">Crear token ahora</button></span>
+        </div></div>
+        <div class="step"><div class="num">2</div><div style="display: flex; flex-direction: column; gap: 8px; flex: 1">
+          <b>Guárdalo como secreto del repositorio</b>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; font-size: 13px">
+            <div style="background: #F7F9FC; border: 1px solid #E4E8EF; border-radius: 10px; padding: 10px 12px"><div class="muted">TASKFLOW_URL</div><code>https://tf.gscreativas.pe</code></div>
+            <div style="background: #F7F9FC; border: 1px solid #E4E8EF; border-radius: 10px; padding: 10px 12px"><div class="muted">TASKFLOW_PROJECT</div><code>14</code></div>
+            <div style="background: #F7F9FC; border: 1px solid #E4E8EF; border-radius: 10px; padding: 10px 12px"><div class="muted">TASKFLOW_TOKEN</div><code>el token del paso 1</code></div>
+          </div>
+        </div></div>
+        <div class="step"><div class="num">3</div><div style="display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0">
+          <b>Copia la plantilla en tu repositorio</b>
+          <div style="display: flex; gap: 8px">
+            <button class="btn {{ ghOn }}" type="button" onClick="{{ pickGh }}">GitHub Actions</button>
+            <button class="btn {{ glOn }}" type="button" onClick="{{ pickGl }}">GitLab CI</button>
+          </div>
+          <span class="muted" style="font-size: 13px">Archivo: <code>{{ path }}</code></span>
+          <pre class="code">{{ snippet }}</pre>
+          <span><button class="btn" type="button">Copiar plantilla completa</button></span>
+        </div></div>
+        <div class="step"><div class="num">4</div><div style="display: flex; flex-direction: column; gap: 8px; flex: 1">
+          <b>Comprueba el primer envío</b>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 14px"><span class="chip c-ok">Recibido</span> Último envío desde el CI: ayer 22:10 · 4 archivos · 1 hallazgo nuevo</div>
+        </div></div>
+      </section>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { ci: 'gh' }; }
+  renderVals() {
+    const gh = this.state.ci === 'gh';
+    return {
+      ghOn: gh ? 'on' : '',
+      glOn: gh ? '' : 'on',
+      path: gh ? '.github/workflows/taskflow-audit.yml' : '.gitlab-ci.yml (include)',
+      snippet: gh
+        ? 'name: TaskFlow Audit\non: [push, pull_request]\njobs:\n  escaneo:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: semgrep scan … --sarif -o semgrep.sarif\n      - run: gitleaks detect … -r gitleaks.sarif\n      …\n      - name: Enviar resultados a TaskFlow\n        run: curl -X POST "$TF_URL/rest.php/projects/14/scans" …'
+        : 'taskflow-audit:\n  stage: test\n  image: python:3.12-slim\n  script:\n    - semgrep scan … --sarif -o semgrep.sarif\n    - gitleaks detect … -r gitleaks.sarif\n    …\n    - curl -X POST "$TASKFLOW_URL/rest.php/projects/14/scans" …',
+      pickGh: () => this.setState({ ci: 'gh' }),
+      pickGl: () => this.setState({ ci: 'gl' })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+{
+  "note": "Precios y límites por definir (decisión abierta DN-02). La estructura es la que usa la tabla plans.",
+  "plans": [
+    {
+      "code": "interno",
+      "name": "Uso interno",
+      "public": false,
+      "price_pen": null,
+      "price_usd": null,
+      "limits": {
+        "usuarios": null,
+        "proyectos": null,
+        "activos": null,
+        "minutos_escaneo_mes": null,
+        "almacenamiento_mb": null
+      }
+    },
+    {
+      "code": "prueba",
+      "name": "Prueba gratuita",
+      "public": false,
+      "price_pen": 0,
+      "price_usd": 0,
+      "limits": {
+        "usuarios": null,
+        "proyectos": null,
+        "activos": null,
+        "minutos_escaneo_mes": null,
+        "almacenamiento_mb": null
+      },
+      "note": "Plan que usa toda organización en trial (RN-100); límites por definir con DN-02"
+    },
+    {
+      "code": "basico",
+      "name": "Básico",
+      "public": true,
+      "price_pen": null,
+      "price_usd": null,
+      "limits": {
+        "usuarios": null,
+        "proyectos": null,
+        "activos": null,
+        "minutos_escaneo_mes": null,
+        "almacenamiento_mb": null
+      }
+    },
+    {
+      "code": "profesional",
+      "name": "Profesional",
+      "public": true,
+      "price_pen": null,
+      "price_usd": null,
+      "limits": {
+        "usuarios": null,
+        "proyectos": null,
+        "activos": null,
+        "minutos_escaneo_mes": null,
+        "almacenamiento_mb": null
+      }
+    },
+    {
+      "code": "empresa",
+      "name": "Empresa",
+      "public": true,
+      "price_pen": null,
+      "price_usd": null,
+      "limits": {
+        "usuarios": null,
+        "proyectos": null,
+        "activos": null,
+        "minutos_escaneo_mes": null,
+        "almacenamiento_mb": null
+      }
+    },
+    {
+      "code": "dedicada",
+      "name": "Instalación dedicada",
+      "public": false,
+      "price_pen": null,
+      "price_usd": null,
+      "limits": {}
+    }
+  ]
+}

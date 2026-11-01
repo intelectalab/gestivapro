@@ -1,0 +1,346 @@
+{
+  "name": "Estándar mínimo de entrega",
+  "version": 1,
+  "note": "Los IDs de alertas de ZAP corresponden a ZAP 2.15/2.16; verificarlos contra la versión instalada en el runner (decisión abierta DT-04).",
+  "items": [
+    {
+      "code": "S1",
+      "area": "seguridad",
+      "title": "Sin claves, .env, .git ni copias accesibles desde la web",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "no_open_findings",
+          "filter": {
+            "category": [
+              "secret"
+            ]
+          }
+        },
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "40035"
+          ],
+          "mode": "full"
+        }
+      ],
+      "help_slug": "entrega-s1-secretos-expuestos",
+      "blocking": true,
+      "position": 1
+    },
+    {
+      "code": "S2",
+      "area": "seguridad",
+      "title": "HTTPS con redirección y cabeceras de seguridad (HSTS, CSP, X-Frame-Options, nosniff)",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "10035",
+            "10038",
+            "10020",
+            "10021"
+          ]
+        }
+      ],
+      "help_slug": "entrega-s2-https-y-cabeceras",
+      "blocking": true,
+      "position": 2
+    },
+    {
+      "code": "S3",
+      "area": "seguridad",
+      "title": "Cookies con Secure, HttpOnly y SameSite",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "10010",
+            "10011",
+            "10054"
+          ]
+        }
+      ],
+      "help_slug": "entrega-s3-cookies",
+      "blocking": true,
+      "position": 3
+    },
+    {
+      "code": "S4",
+      "area": "seguridad",
+      "title": "Consultas parametrizadas, sin inyección SQL",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "no_open_findings",
+          "filter": {
+            "cwe": [
+              "CWE-89"
+            ]
+          }
+        },
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "40018"
+          ],
+          "mode": "full"
+        }
+      ],
+      "help_slug": "entrega-s4-inyeccion-sql",
+      "blocking": true,
+      "position": 4
+    },
+    {
+      "code": "S5",
+      "area": "seguridad",
+      "title": "Salida escapada, sin XSS",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "no_open_findings",
+          "filter": {
+            "cwe": [
+              "CWE-79",
+              "CWE-80"
+            ]
+          }
+        },
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "40012",
+            "40014"
+          ],
+          "mode": "full"
+        }
+      ],
+      "help_slug": "entrega-s5-xss",
+      "blocking": true,
+      "position": 5
+    },
+    {
+      "code": "S6",
+      "area": "seguridad",
+      "title": "Token CSRF en formularios",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "no_open_findings",
+          "filter": {
+            "cwe": [
+              "CWE-352"
+            ]
+          }
+        },
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "10202"
+          ]
+        }
+      ],
+      "help_slug": "entrega-s6-csrf",
+      "blocking": true,
+      "position": 6
+    },
+    {
+      "code": "S7",
+      "area": "seguridad",
+      "title": "Cada registro se valida contra su dueño (sin IDOR)",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-s7-idor",
+      "blocking": true,
+      "position": 7
+    },
+    {
+      "code": "S8",
+      "area": "seguridad",
+      "title": "Límite de intentos en login y recuperación de clave",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-s8-limite-de-intentos",
+      "blocking": true,
+      "position": 8
+    },
+    {
+      "code": "S9",
+      "area": "seguridad",
+      "title": "Contraseñas con bcrypt o argon2; sin usuarios ni claves por defecto",
+      "kind": "mixed",
+      "auto_rule": [
+        {
+          "type": "no_open_findings",
+          "filter": {
+            "cwe": [
+              "CWE-327",
+              "CWE-328",
+              "CWE-916",
+              "CWE-798"
+            ]
+          }
+        }
+      ],
+      "help_slug": "entrega-s9-contrasenas",
+      "blocking": true,
+      "position": 9
+    },
+    {
+      "code": "S10",
+      "area": "seguridad",
+      "title": "Subida de archivos validada por tipo y tamaño, fuera de la carpeta pública",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-s10-subida-de-archivos",
+      "blocking": true,
+      "position": 10
+    },
+    {
+      "code": "S11",
+      "area": "seguridad",
+      "title": "Errores sin rutas, consultas ni versiones",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "90022",
+            "10023",
+            "10036",
+            "10037"
+          ]
+        }
+      ],
+      "help_slug": "entrega-s11-errores",
+      "blocking": true,
+      "position": 11
+    },
+    {
+      "code": "S12",
+      "area": "seguridad",
+      "title": "Dependencias sin vulnerabilidades críticas o altas",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "no_open_findings",
+          "filter": {
+            "category": [
+              "sca"
+            ],
+            "severity_min": "alta"
+          }
+        }
+      ],
+      "help_slug": "entrega-s12-dependencias",
+      "blocking": true,
+      "position": 12
+    },
+    {
+      "code": "S13",
+      "area": "seguridad",
+      "title": "CORS restringido y sin listado de directorios",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "zap_alert_absent",
+          "alerts": [
+            "40040",
+            "0"
+          ],
+          "mode": "full"
+        }
+      ],
+      "help_slug": "entrega-s13-cors-y-directorios",
+      "blocking": true,
+      "position": 13
+    },
+    {
+      "code": "S14",
+      "area": "seguridad",
+      "title": "En SaaS, los datos de una empresa nunca se ven desde otra",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-s14-aislamiento-saas",
+      "blocking": true,
+      "position": 14
+    },
+    {
+      "code": "F1",
+      "area": "funcionamiento",
+      "title": "Pruebas de los flujos críticos pasando (login, pago, registro principal)",
+      "kind": "auto",
+      "auto_rule": [
+        {
+          "type": "ci_green"
+        }
+      ],
+      "help_slug": "entrega-f1-pruebas-criticas",
+      "blocking": true,
+      "position": 15
+    },
+    {
+      "code": "F2",
+      "area": "funcionamiento",
+      "title": "Prueba básica de carga con el uso esperado",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-f2-carga",
+      "blocking": true,
+      "position": 16
+    },
+    {
+      "code": "F3",
+      "area": "funcionamiento",
+      "title": "Copia de seguridad automática y restauración probada",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-f3-copias",
+      "blocking": true,
+      "position": 17
+    },
+    {
+      "code": "F4",
+      "area": "funcionamiento",
+      "title": "Registro de errores y aviso de caída",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-f4-monitoreo",
+      "blocking": true,
+      "position": 18
+    },
+    {
+      "code": "F5",
+      "area": "funcionamiento",
+      "title": "Validación de formularios en el servidor",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-f5-validacion",
+      "blocking": true,
+      "position": 19
+    },
+    {
+      "code": "F6",
+      "area": "funcionamiento",
+      "title": "Funciona en celular y navegadores principales",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-f6-navegadores",
+      "blocking": true,
+      "position": 20
+    },
+    {
+      "code": "F7",
+      "area": "funcionamiento",
+      "title": "Manual de usuario y de despliegue entregados",
+      "kind": "manual",
+      "auto_rule": null,
+      "help_slug": "entrega-f7-manuales",
+      "blocking": true,
+      "position": 21
+    }
+  ]
+}

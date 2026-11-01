@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro y prueba gratuita · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.fl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#33404F}
+.in{font:400 14px Poppins,sans-serif;padding:10px 12px;border:1px solid #D5DBE5;border-radius:10px;background:#fff;color:#15202E}
+.ck{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.5}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:12px 18px;border-radius:10px;font:600 15px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.g{background:#F4B400;border-color:#F4B400;color:#15202E}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.li{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5}
+.li b{color:#F4D27A}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap">
+  <section style="flex: 1 1 420px; box-sizing: border-box; background: linear-gradient(160deg, #0A3A73 0%, #062549 100%); color: #fff; padding: 48px 6%; display: flex; flex-direction: column; gap: 22px; justify-content: center">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <div style="width: 38px; height: 38px; border-radius: 10px; background: #F4B400; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0A3A73" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"></path><path d="M9 12l2 2 4-4"></path></svg></div>
+      <span style="font-family: 'Plus Jakarta Sans', Poppins, sans-serif; font-weight: 800; font-size: 22px">TaskFlow Audit</span>
+    </div>
+    <h1 style="font-size: 36px; line-height: 1.15; font-weight: 800; max-width: 520px">Sabe si el software que te entregan es seguro y está bien hecho</h1>
+    <div style="display: flex; flex-direction: column; gap: 12px; max-width: 520px">
+      <div class="li"><b>✓</b><span>Escaneo de código, secretos, dependencias y web en tu propio servidor.</span></div>
+      <div class="li"><b>✓</b><span>Ninguna entrega pasa a Producción sin el Estándar mínimo.</span></div>
+      <div class="li"><b>✓</b><span>Informes de auditoría en español con QR verificable.</span></div>
+    </div>
+    <p style="margin: 0; color: #BCD0EA; font-size: 14px">14 días de prueba. Sin tarjeta.</p>
+  </section>
+  <main style="flex: 1 1 460px; box-sizing: border-box; padding: 48px 6%; display: flex; flex-direction: column; justify-content: center">
+    <template data-sc="if" data-value="form">
+      <form style="max-width: 480px; width: 100%; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="font-size: 24px; font-weight: 800">Crea la cuenta de tu empresa</h2>
+        <label class="fl">Razón social<input class="in" type="text" value="Comercial Andina SAC"></label>
+        <label class="fl">RUC<input class="in" type="text" inputmode="numeric" value="20512345678"></label>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px">
+          <label class="fl">Tu nombre<input class="in" type="text" value="Gabriela Chávez"></label>
+          <label class="fl">Correo de trabajo<input class="in" type="email" value="gchavez@andina.pe"></label>
+        </div>
+        <label class="fl">Contraseña<input class="in" type="password" value="contraseña-segura"></label>
+        <div style="display: flex; flex-direction: column; gap: 8px; background: #fff; border: 1px solid #E4E8EF; border-radius: 12px; padding: 12px 14px">
+          <label class="ck"><input type="checkbox" checked="{{ a1 }}" onChange="{{ t1 }}"><span>Acepto los <a href="Registro.html">términos y condiciones</a> (versión 1.0)</span></label>
+          <label class="ck"><input type="checkbox" checked="{{ a2 }}" onChange="{{ t2 }}"><span>Acepto la <a href="Registro.html">política de privacidad</a></span></label>
+          <label class="ck"><input type="checkbox" checked="{{ a3 }}" onChange="{{ t3 }}"><span>Acepto el <a href="Registro.html">acuerdo de tratamiento de datos</a> (Ley 29733)</span></label>
+          <span style="font-size: 12px; color: #6B5000; background: #FFF6D6; border-radius: 8px; padding: 6px 10px">Textos de ejemplo. El registro no se abre al público hasta tener los textos aprobados por asesoría legal.</span>
+        </div>
+        <div style="border: 1px dashed #9AA6B6; border-radius: 10px; padding: 12px; font-size: 13px; color: #4A5568; text-align: center">Verificación de seguridad (captcha)</div>
+        <button class="btn g" type="button" disabled="{{ blocked }}" onClick="{{ submit }}">Empezar prueba de 14 días</button>
+        <span style="font-size: 13px; color: #5B6676; text-align: center">¿Ya tienes cuenta? <a href="Seguridad-Resumen.html">Ingresa</a></span>
+      </form>
+    </template>
+    <template data-sc="if" data-value="done">
+      <div style="max-width: 480px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="font-size: 24px; font-weight: 800">Revisa tu correo</h2>
+        <p style="margin: 0; font-size: 15px; line-height: 1.6">Te enviamos un enlace a gchavez@andina.pe para confirmar la cuenta. Tu prueba termina el <b>10/11/2026</b>; te avisaremos 3 días antes.</p>
+        <a class="btn g" href="Plan-y-Pagos.html">Ver mi plan</a>
+      </div>
+    </template>
+    <a href="index.html" style="margin-top: 24px; font-size: 13px">← Índice del prototipo</a>
+  </main>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { a1: true, a2: true, a3: false, done: false }; }
+  renderVals() {
+    const s = this.state;
+    return {
+      a1: s.a1, a2: s.a2, a3: s.a3,
+      t1: () => this.setState({ a1: !s.a1 }), t2: () => this.setState({ a2: !s.a2 }), t3: () => this.setState({ a3: !s.a3 }),
+      blocked: !(s.a1 && s.a2 && s.a3),
+      form: !s.done, done: s.done,
+      submit: () => this.setState({ done: true })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

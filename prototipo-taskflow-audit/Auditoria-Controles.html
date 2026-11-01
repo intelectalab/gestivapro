@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoría AUD-2026-007 · Controles y puntaje · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.tb{padding:10px 2px;color:#4A5568;text-decoration:none;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+a.tb:hover{color:#0A3A73}
+.tb.on{color:#0A3A73;border-color:#0A3A73;font-weight:600}
+.tb.off{color:#7A8494}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.r-pass{background:#E4F6EB;color:#17663A}.r-fail{background:#FDECEC;color:#B42318}.r-partial{background:#FFF6D6;color:#6B5000}.r-pending{background:#F0F2F6;color:#4A5568}.r-na{background:#F0F2F6;color:#4A5568}.c-blue{background:#EAF3FC;color:#11509A}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+.t th{text-align:left;font-weight:600;color:#4A5568;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid #E4E8EF;background:#F7F9FC}
+.t td{padding:11px 12px;border-bottom:1px solid #F0F2F6;vertical-align:top}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.p{background:#0A3A73;border-color:#0A3A73;color:#fff}
+.muted{color:#5B6676}
+.in{font:400 13px Poppins,sans-serif;padding:6px 8px;border:1px solid #D5DBE5;border-radius:8px;background:#fff;color:#15202E}
+.st{flex:1 1 120px;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600;text-align:center}
+.bar{display:flex;align-items:center;gap:10px;font-size:13.5px}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="global" data-active="Auditorías"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › <a href="Auditorias-Lista.html">Auditorías</a></div>
+        <h1 style="font-size: 20px; font-weight: 700">AUD-2026-007 · Seguridad Portal de Pagos 2.4</h1>
+      </div>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: evaluar controles">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">RV</div>
+    </header>
+    <nav style="background: #fff; padding: 0 28px; display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid #E4E8EF" aria-label="Pestañas de la auditoría">
+      <a class="tb" href="Auditoria-Alcance.html">Alcance y normas</a>
+      <a class="tb on" href="Auditoria-Controles.html">Controles y puntaje</a>
+      <a class="tb" href="Auditoria-Pentest.html">Pentest</a>
+      <a class="tb" href="Auditoria-Hallazgos.html">Hallazgos incluidos</a>
+      <a class="tb" href="Auditoria-Informe.html">Informe</a>
+    </nav>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <div class="st" style="background: #E4F6EB; color: #17663A">1 · Planificada ✓</div>
+        <div class="st" style="background: #0A3A73; color: #fff">2 · En ejecución</div>
+        <div class="st" style="background: #F0F2F6; color: #4A5568">3 · En revisión</div>
+        <div class="st" style="background: #F0F2F6; color: #4A5568">4 · Emitida</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+        <section class="card" style="flex: 999 1 560px; min-width: 0; overflow: hidden">
+          <div style="padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+            <h2 style="font-size: 16px; margin-right: auto">Controles · 186 de 212 evaluados</h2>
+            <select class="in" aria-label="Norma"><option>OWASP ASVS 5.0 · N2</option><option>OWASP Top 10</option><option>Ley 29733</option></select>
+            <select class="in" aria-label="Resultado"><option>Todos</option><option>No cumple</option><option>Pendiente</option></select>
+          </div>
+          <div style="overflow-x: auto">
+            <table class="t">
+              <thead><tr><th>Control</th><th>Origen</th><th>Resultado</th><th>Evidencia</th></tr></thead>
+              <tbody>
+                <template data-sc="for" data-list="rows" data-as="c">
+                  <tr>
+                    <td><b>{{ c.code }}</b><div style="font-size: 13px">{{ c.title }}</div></td>
+                    <td><span class="chip c-blue">{{ c.source }}</span></td>
+                    <td>
+                      <template data-sc="if" data-value="c.manual">
+                        <select class="in" onChange="{{ c.set }}" aria-label="Resultado del control">
+                          <option value="{{ c.result }}">{{ c.resultLabel }}</option><option value="pass">Cumple</option><option value="partial">Parcial</option><option value="fail">No cumple</option><option value="na">No aplica</option>
+                        </select>
+                      </template>
+                      <template data-sc="if" data-value="c.auto"><span class="chip r-{{ c.result }}">{{ c.resultLabel }}</span></template>
+                    </td>
+                    <td style="font-size: 13px">{{ c.evidence }}<template data-sc="if" data-value="c.needEv"><div style="color: #B42318; font-weight: 600; margin-top: 4px">Falta evidencia: obligatoria si no cumple o es parcial</div></template></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <aside style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 16px">
+          <section class="card" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+            <h2 style="font-size: 16px">Puntaje por dimensión</h2>
+            <div class="bar"><span style="width: 110px">Seguridad</span><div style="flex: 1; height: 10px; background: #F0F2F6; border-radius: 6px"><div style="width: 64%; height: 10px; background: #2F80D1; border-radius: 6px"></div></div><b>64</b></div>
+            <div class="bar"><span style="width: 110px">Calidad</span><div style="flex: 1; height: 10px; background: #F0F2F6; border-radius: 6px"><div style="width: 78%; height: 10px; background: #2F80D1; border-radius: 6px"></div></div><b>78</b></div>
+            <div class="bar"><span style="width: 110px">Dependencias</span><div style="flex: 1; height: 10px; background: #F0F2F6; border-radius: 6px"><div style="width: 70%; height: 10px; background: #2F80D1; border-radius: 6px"></div></div><b>70</b></div>
+            <div class="bar"><span style="width: 110px">Procesos</span><div style="flex: 1; height: 10px; background: #F0F2F6; border-radius: 6px"><div style="width: 80%; height: 10px; background: #2F80D1; border-radius: 6px"></div></div><b>80</b></div>
+            <div class="bar"><span style="width: 110px">Cumplimiento</span><div style="flex: 1; height: 10px; background: #F0F2F6; border-radius: 6px"><div style="width: 68%; height: 10px; background: #2F80D1; border-radius: 6px"></div></div><b>68</b></div>
+            <div style="border-top: 1px solid #E4E8EF; padding-top: 12px; display: flex; justify-content: space-between; align-items: center"><span>Puntaje total <b style="font-size: 22px; font-family: 'Plus Jakarta Sans', Poppins, sans-serif">72</b></span><span class="chip r-partial">Con observaciones</span></div>
+            <span class="muted" style="font-size: 12px">Aprobado desde 80 · con observaciones desde 60 (ajustable por organización).</span>
+          </section>
+          <section class="card" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+            <h2 style="font-size: 16px">Pentest manual</h2>
+            <label style="font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 6px">Agregar desde la biblioteca
+              <select class="in"><option>IDOR en consulta de pagos ajenos</option><option>Sesión que no expira al cerrar</option><option>Enumeración de usuarios en recuperación</option></select>
+            </label>
+            <button class="btn" type="button">Agregar con evidencia</button>
+            <span class="muted" style="font-size: 12.5px">3 hallazgos manuales cargados · 1 con re-test pendiente</span>
+          </section>
+          <button class="btn p" type="button" style="justify-content: center">Enviar a revisión</button>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { res: {} }; }
+  renderVals() {
+    const L = { pass: 'Cumple', fail: 'No cumple', partial: 'Parcial', pending: 'Pendiente', na: 'No aplica' };
+    const base = [
+      ['V1.2.5', 'Consultas a la base de datos parametrizadas', 'auto', 'fail', 'Hallazgo #1042 abierto (CWE-89)'],
+      ['V3.4.1', 'Cookies con atributos Secure y HttpOnly', 'auto', 'pass', 'ZAP 25/10 sin alertas 10010 y 10054'],
+      ['V6.2.1', 'Contraseñas con algoritmo resistente (bcrypt o argon2)', 'auto', 'partial', 'Hash MD5 en contraseñas temporales'],
+      ['V8.2.2', 'Acceso a registros validado contra su dueño', 'manual', 'fail', 'Pentest: IDOR en /pagos/{id}'],
+      ['V8.3.1', 'Permisos verificados en el servidor', 'manual', 'pending', ''],
+      ['V13.4.2', 'Sin listado de directorios', 'auto', 'pass', 'ZAP activo sin alerta 0'],
+      ['V14.2.1', 'Dependencias sin vulnerabilidades conocidas', 'auto', 'fail', 'lodash y axios con CVE abiertas']
+    ];
+    const res = this.state.res;
+    return {
+      rows: base.map(([code, title, src, r0, ev]) => {
+        const r = res[code] || r0;
+        return {
+          code, title, source: src === 'auto' ? 'Automático' : 'Manual',
+          manual: src === 'manual', auto: src === 'auto',
+          result: r, resultLabel: L[r], evidence: ev || '—',
+          needEv: src === 'manual' && (r === 'fail' || r === 'partial') && !ev,
+          set: (e) => this.setState({ res: { ...this.state.res, [code]: e.target.value } })
+        };
+      })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

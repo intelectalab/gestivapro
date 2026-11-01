@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuración · Integraciones externas · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.tb{padding:10px 2px;color:#4A5568;text-decoration:none;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+a.tb:hover{color:#0A3A73}
+.tb.on{color:#0A3A73;border-color:#0A3A73;font-weight:600}
+.tb.off{color:#7A8494}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-ok{background:#E4F6EB;color:#17663A}.c-off{background:#F0F2F6;color:#4A5568}.c-err{background:#FDECEC;color:#B42318}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;font:600 13px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.muted{color:#5B6676}
+.it{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;border-bottom:1px solid #F0F2F6}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="global" data-active="Configuración"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Configuración</div>
+        <h1 style="font-size: 20px; font-weight: 700">Integraciones externas</h1>
+      </div>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: integraciones externas">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">AD</div>
+    </header>
+    <nav style="background: #fff; padding: 0 28px; display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid #E4E8EF" aria-label="Pestañas de Configuración">
+      <a class="tb" href="Config-General.html">General</a>
+      <a class="tb" href="Config-Usuarios.html">Usuarios</a>
+      <a class="tb" href="Config-Seguridad.html">Seguridad y entrega</a>
+      <a class="tb" href="Entrega-Proyecto.html">Estándar mínimo</a>
+      <a class="tb" href="Componentes-SBOM.html">Licencias</a>
+      <a class="tb on" href="Config-Integraciones.html">Integraciones externas</a>
+      <a class="tb" href="Asistente-IA.html">Asistente con IA</a>
+      <a class="tb" href="Auditoria-Controles.html">Normas</a>
+    </nav>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px; max-width: 1080px">
+      <section class="card" style="padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between">
+        <div style="flex: 1 1 420px">
+          <h2 style="font-size: 16px">Modo sin internet</h2>
+          <p class="muted" style="margin: 4px 0 0; font-size: 13.5px">El análisis siempre corre en tu servidor; el código nunca se envía a terceros. Con este modo, además, no sale ninguna conexión: las bases se cargan a mano.</p>
+        </div>
+        <label class="sw"><input type="checkbox" checked="{{ offline }}" onChange="{{ toggleOffline }}"> {{ offlineLabel }}</label>
+      </section>
+      <template data-sc="if" data-value="offline">
+        <section class="card" style="padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #FFF6D6; border-color: #F3DE9A">
+          <span style="flex: 1 1 360px; font-size: 13.5px; color: #4A3B00">Sube los archivos de EPSS, KEV y OSV descargados en otro equipo. La prioridad se recalcula al cargarlos.</span>
+          <input type="file" aria-label="Subir bases de vulnerabilidades">
+        </section>
+      </template>
+      <section class="card" style="overflow: hidden">
+        <div style="padding: 14px 18px; border-bottom: 1px solid #E4E8EF"><h2 style="font-size: 15px">Necesarias · gratuitas</h2></div>
+        <template data-sc="for" data-list="need" data-as="i">
+          <div class="it">
+            <div style="flex: 1 1 320px"><b style="font-size: 14px">{{ i.name }}</b><div class="muted" style="font-size: 12.5px">Sale del servidor: {{ i.out }}</div></div>
+            <span class="chip {{ i.cls }}">{{ i.state }}</span>
+            <span class="muted" style="font-size: 12.5px; width: 150px">{{ i.last }}</span>
+            <label class="sw"><input type="checkbox" checked="{{ i.on }}" onChange="{{ i.toggle }}"> Activa</label>
+            <button class="btn" type="button">Probar</button>
+          </div>
+        </template>
+      </section>
+      <section class="card" style="overflow: hidden">
+        <div style="padding: 14px 18px; border-bottom: 1px solid #E4E8EF"><h2 style="font-size: 15px">Opcionales · apagadas por defecto</h2></div>
+        <template data-sc="for" data-list="opt" data-as="i">
+          <div class="it">
+            <div style="flex: 1 1 320px"><b style="font-size: 14px">{{ i.name }}</b><div class="muted" style="font-size: 12.5px">Sale del servidor: {{ i.out }}</div></div>
+            <span class="chip {{ i.cls }}">{{ i.state }}</span>
+            <span class="muted" style="font-size: 12.5px; width: 150px">{{ i.last }}</span>
+            <label class="sw"><input type="checkbox" checked="{{ i.on }}" onChange="{{ i.toggle }}"> Activa</label>
+            <button class="btn" type="button">Probar</button>
+          </div>
+        </template>
+      </section>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { offline: false, on: { git: true, epss: true, kev: true, osv: true, trivy: true, ia: false, pay: false, ose: false } }; }
+  renderVals() {
+    const off = this.state.offline;
+    const mk = (key, name, out, last, err) => {
+      const on = this.state.on[key] && !off;
+      return {
+        name, out, on,
+        state: off ? 'Bloqueada (sin internet)' : (on ? (err ? 'Error' : 'Funcionando') : 'Apagada'),
+        cls: off || !on ? 'c-off' : (err ? 'c-err' : 'c-ok'),
+        last: on ? last : '—',
+        toggle: () => this.setState({ on: { ...this.state.on, [key]: !this.state.on[key] } })
+      };
+    };
+    return {
+      offline: off,
+      offlineLabel: off ? 'Activado' : 'Desactivado',
+      toggleOffline: () => this.setState({ offline: !off }),
+      need: [
+        mk('git', 'Repositorios (GitHub, GitLab, Bitbucket)', 'solo la descarga del código, de lectura', 'Hoy 09:36'),
+        mk('epss', 'EPSS · probabilidad de explotación', 'nada; se descarga un archivo diario', 'Hoy 03:00'),
+        mk('kev', 'CISA KEV · vulnerabilidades explotadas', 'nada; se descarga el catálogo', 'Hoy 03:00'),
+        mk('osv', 'OSV · vulnerabilidades por paquete', 'nombres y versiones de paquetes', 'Hoy 03:02'),
+        mk('trivy', 'Base de vulnerabilidades del escáner', 'nada; se descarga la base', 'Ayer 03:05 · reintento hoy', true)
+      ],
+      opt: [
+        mk('ia', 'Asistente con IA (proveedor a elección)', 'solo el fragmento del hallazgo, con la clave de la organización', '—'),
+        mk('pay', 'Pasarela de pago', 'datos del cobro (nunca la tarjeta)', '—'),
+        mk('ose', 'Facturación electrónica (OSE/PSE)', 'datos del comprobante', '—')
+      ]
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

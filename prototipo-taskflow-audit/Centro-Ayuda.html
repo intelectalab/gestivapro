@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centro de ayuda · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.muted{color:#5B6676}
+.art{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:0;background:transparent;font:400 14px Poppins,sans-serif;color:#15202E;cursor:pointer}
+.art:hover{background:#F0F4FA}
+.art.on{background:#EAF3FC;color:#0A3A73;font-weight:600}
+.cat{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5568;padding:12px 12px 4px}
+.badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#FFF6D6;color:#6B5000;margin-left:6px}
+ol.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="global" data-active="Ayuda"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Ayuda</div>
+        <h1 style="font-size: 20px; font-weight: 700">Centro de ayuda</h1>
+      </div>
+      <label style="flex: 0 1 380px; display: flex; align-items: center; gap: 8px; border: 1px solid #D5DBE5; border-radius: 10px; padding: 8px 12px; color: #5B6676; font-size: 14px">Buscar <input type="search" placeholder="¿Qué necesitas hacer?" style="border: 0; outline: 0; font: inherit; flex: 1; min-width: 0"></label>
+    </header>
+    <main style="padding: 24px 28px 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <nav class="card" style="flex: 1 1 280px; padding: 8px" aria-label="Artículos">
+        <div class="cat">Seguridad y entrega</div>
+        <template data-sc="for" data-list="sec" data-as="a">
+          <button class="art {{ a.on }}" type="button" onClick="{{ a.pick }}">{{ a.title }}</button>
+        </template>
+        <div class="cat">Componentes y licencias</div>
+        <button class="art" type="button">Leer el SBOM</button>
+        <button class="art" type="button">Política de licencias</button>
+        <div class="cat">Auditorías y normas</div>
+        <button class="art" type="button">Crear una auditoría</button>
+        <button class="art" type="button">Verificar un informe con QR</button>
+        <div class="cat">Cuenta y suscripción</div>
+        <button class="art" type="button">Registro y prueba gratuita</button>
+        <button class="art" type="button">Planes y pagos</button>
+      </nav>
+      <article class="card" style="flex: 999 1 520px; min-width: 0; padding: 26px 30px; display: flex; flex-direction: column; gap: 14px">
+        <div class="muted" style="font-size: 12.5px">{{ cat }} · para {{ aud }}</div>
+        <h2 style="font-size: 26px; font-weight: 800">{{ title }}</h2>
+        <p style="margin: 0; font-size: 15px; line-height: 1.7">{{ intro }}</p>
+        <ol class="steps">
+          <template data-sc="for" data-list="steps" data-as="s"><li>{{ s.t }}</li></template>
+        </ol>
+        <div style="background: #EAF3FC; border-radius: 12px; padding: 14px 16px; font-size: 14px; line-height: 1.6"><b style="color: #0A3A73">Si algo falla:</b> {{ fail }}</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px"><a class="btn" href="{{ goto }}">Ir a la pantalla</a></div>
+        <p class="muted" style="margin: 0; font-size: 12.5px">Este artículo se abre también con el botón «?» de su pantalla.</p>
+      </article>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { a: 0 }; }
+  renderVals() {
+    const arts = [
+      { title: 'Estándar mínimo de entrega', cat: 'Seguridad y entrega', aud: 'todos', goto: 'Entrega-Proyecto.html',
+        intro: 'Es la lista de 21 puntos (14 de seguridad y 7 de funcionamiento) que toda versión debe cumplir antes de pasar a Producción. Son los problemas que más encuentra un ethical hacking.',
+        steps: ['Abre el proyecto y entra a Entrega. Elige la versión.', 'Los puntos automáticos se evalúan solos con el último escaneo. Si uno falla, «Ver hallazgos» te lleva a lo que hay que corregir.', 'Los puntos manuales se marcan con «Marcar con evidencia»: escribe qué revisaste y adjunta una captura o documento.', 'Cuando el semáforo está en verde, la versión puede liberarse. Si no, el paso a Producción queda bloqueado.'],
+        fail: 'si hay una urgencia, quien tenga el permiso «Forzar entrega» puede liberar con un motivo escrito; queda registrado.' },
+      { title: 'Atender un hallazgo', cat: 'Seguridad y entrega', aud: 'todos', goto: 'Hallazgo-Detalle.html',
+        intro: 'Un hallazgo es un problema que encontró un escáner o un auditor. Cada uno tiene una prioridad y un plazo de corrección.',
+        steps: ['Lee el hallazgo: qué es, dónde está y por qué tiene esa prioridad.', 'Confírmalo y asígnalo a un responsable.', 'Crea la incidencia para corregirlo; queda vinculada.', 'Cuando la incidencia termina, el próximo escaneo verifica que ya no aparece y lo cierra.'],
+        fail: 'si crees que no es un problema real, márcalo como falso positivo con una justificación.' },
+      { title: 'Conectar el CI', cat: 'Seguridad y entrega', aud: 'todos', goto: 'Conectar-CI.html',
+        intro: 'Así cada cambio del repositorio se escanea solo y los resultados llegan al proyecto.',
+        steps: ['Crea un token de API con permiso de escritura.', 'Guárdalo como secreto del repositorio junto con la dirección y el número del proyecto.', 'Copia la plantilla de GitHub Actions o GitLab CI.', 'Haz un cambio y revisa que aparezca «Recibido».'],
+        fail: 'revisa que el token no esté vencido y que tenga permiso para lanzar escaneos.' },
+      { title: 'Falso positivo y riesgo aceptado', cat: 'Seguridad y entrega', aud: 'todos', goto: 'Hallazgo-Detalle.html',
+        intro: 'Dos formas de cerrar un hallazgo sin corregirlo, siempre con justificación.',
+        steps: ['Falso positivo: el escáner se equivocó. No vuelve a abrirse aunque reaparezca.', 'Riesgo aceptado: es real pero se decide no corregirlo por ahora. Requiere fecha de vencimiento (máximo un año).', 'Ambos requieren el permiso «Aceptar riesgos».', 'Al vencer un riesgo aceptado, el hallazgo vuelve a abrirse solo.'],
+        fail: 'si no ves el botón, pide el permiso a tu líder de proyecto.' },
+      { title: 'Semáforo de entregas', cat: 'Seguridad y entrega', aud: 'área de revisión', goto: 'Semaforo-Entregas.html',
+        intro: 'Vista de todos los proyectos para saber cuáles pueden liberarse.',
+        steps: ['Verde: todo cumple.', 'Ámbar: faltan evidencias manuales.', 'Rojo: hay puntos que fallan o la entrega está a menos de 3 días con pendientes.', 'Filtra «Solo esta semana» para planificar la revisión.'],
+        fail: 'si un proyecto no aparece, revisa que tenga versiones con fecha de entrega.' },
+      { title: 'Instalar y escalar el runner', cat: 'Instalación y soporte', aud: 'administradores', goto: 'Plataforma-Runners.html',
+        intro: 'El runner es el contenedor que ejecuta los escáneres, separado de la base de datos.',
+        steps: ['En Plataforma › Runners crea uno y copia el token.', 'Ponlo en el archivo .env del servidor.', 'Levanta los contenedores con docker compose.', 'Para más escaneos a la vez, aumenta la cantidad con --scale.'],
+        fail: 'si dice «Sin contacto», revisa que el servidor llegue a la dirección pública de TaskFlow.' }
+    ];
+    const i = this.state.a;
+    const cur = arts[i];
+    return {
+      sec: arts.map((a, k) => ({ title: a.title, on: k === i ? 'on' : '', pick: () => this.setState({ a: k }) })),
+      title: cur.title, cat: cur.cat, aud: cur.aud, intro: cur.intro, fail: cur.fail, goto: cur.goto,
+      steps: cur.steps.map((t) => ({ t }))
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

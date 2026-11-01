@@ -1,0 +1,46 @@
+/*
+ * Colores, tipografía y medidas del sistema, tomados del prototipo.
+ * --brand y --accent los cambia cada organización (Configuración · Organización y apariencia):
+ * la aplicación los recibe de /api/apariencia y los escribe en :root.
+ */
+:root {
+  --brand: #0a3a73;
+  --brand-dark: #062549;
+  --brand-link: #11509a;
+  --accent: #f4b400;
+  --on-accent: #15202e;
+
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-alt: #f7f9fc;
+  --border: #e4e8ef;
+  --border-strong: #d5dbe5;
+  --line: #f0f2f6;
+  --text: #15202e;
+  --text-2: #33404f;
+  --text-muted: #5b6676;
+  --text-soft: #4a5568;
+
+  --side-text: #dce7f5;
+  --side-muted: #9fb6d3;
+  --side-ctx: #bcd0ea;
+
+  --info: #2f80d1;
+  --danger: #e5484d;
+  --warning: #e07a1f;
+
+  --chip-crit-bg: #fdecec; --chip-crit: #b42318;
+  --chip-alta-bg: #fff0e1; --chip-alta: #9a4a00;
+  --chip-media-bg: #fff6d6; --chip-media: #6b5000;
+  --chip-baja-bg: #eaf3fc; --chip-baja: #11509a;
+  --chip-ok-bg: #e4f6eb; --chip-ok: #17663a;
+  --chip-gris-bg: #f0f2f6; --chip-gris: #4a5568;
+  --chip-lila-bg: #efedff; --chip-lila: #4b3ba8;
+
+  --radius: 10px;
+  --radius-card: 16px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+
+  --font-body: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-title: 'Plus Jakarta Sans', 'Poppins', sans-serif;
+}

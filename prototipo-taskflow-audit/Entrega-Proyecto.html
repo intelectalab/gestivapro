@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrega del proyecto · Estándar mínimo · Prototipo TaskFlow Audit</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F9;font-family:Poppins,system-ui,sans-serif;color:#15202E}
+a{color:#11509A}a:hover{color:#0A3A73}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Poppins,sans-serif;margin:0}
+.nv{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;color:#DCE7F5;text-decoration:none;font-size:14px}
+a.nv:hover{background:rgba(255,255,255,.08);color:#fff}
+.nv.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.nv.off{color:#9FB6D3}
+.card{background:#fff;border:1px solid #E4E8EF;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06)}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.r-pass{background:#E4F6EB;color:#17663A}.r-fail{background:#FDECEC;color:#B42318}.r-pending{background:#FFF6D6;color:#6B5000}.r-na{background:#F0F2F6;color:#4A5568}.c-gris{background:#F0F2F6;color:#4A5568}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;font:600 14px Poppins,sans-serif;text-decoration:none;border:1px solid #D5DBE5;background:#fff;color:#15202E;cursor:pointer}
+.btn.p{background:#0A3A73;border-color:#0A3A73;color:#fff}
+.btn.s{padding:5px 10px;font-size:12.5px}
+.muted{color:#5B6676}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 16px;border-bottom:1px solid #F0F2F6;font-size:13.5px}
+.code{flex:0 0 38px;font-weight:700;color:#0A3A73;font-family:"Plus Jakarta Sans",Poppins,sans-serif}
+.fl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#33404F}
+.in{font:400 14px Poppins,sans-serif;padding:9px 12px;border:1px solid #D5DBE5;border-radius:10px;background:#fff;color:#15202E}
+</style>
+</head>
+<body>
+<div id="dc-host"></div>
+<template id="dc-root">
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside data-shell="project" data-active="Entrega"></aside>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #fff; border-bottom: 1px solid #E4E8EF; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <div style="flex: 1 1 260px">
+        <div style="font-size: 12px; color: #5B6676">Proyectos › Portal de Pagos PCL</div>
+        <h1 style="font-size: 20px; font-weight: 700">Entrega · Estándar mínimo</h1>
+      </div>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600">Versión <select class="in"><option>2.4 · entrega 05/11/2026</option><option>2.3 · liberada 02/10/2026</option></select></label>
+      <a class="btn" href="Centro-Ayuda.html" aria-label="Ayuda: Estándar mínimo de entrega">?</a>
+      <div style="width: 38px; height: 38px; border-radius: 50%; background: #0A3A73; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600">CM</div>
+    </header>
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+      <section class="card" style="padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 18px; align-items: center; border-left: 6px solid {{ lightColor }}">
+        <div style="flex: 1 1 340px; display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 10px"><span style="width: 14px; height: 14px; border-radius: 50%; background: {{ lightColor }}"></span><b style="font-size: 18px; font-family: 'Plus Jakarta Sans', Poppins, sans-serif">{{ lightLabel }}</b></div>
+          <span style="font-size: 14px">{{ passCount }} de 21 puntos cumplen · entrega el 05/11/2026 (faltan 9 días)</span>
+          <span class="muted" style="font-size: 13px">Bloquean el paso a Producción: <b style="color: #B42318">{{ blockers }}</b></span>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button class="btn" type="button">Volver a evaluar</button>
+          <button class="btn" type="button" onClick="{{ toggleForce }}">Forzar entrega…</button>
+        </div>
+      </section>
+      <template data-sc="if" data-value="showForce">
+        <section class="card" style="padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; border-color: #F3B4B4; background: #FFF8F8">
+          <b style="color: #B42318">Forzar la entrega con puntos pendientes</b>
+          <span style="font-size: 13.5px">Solo personas con el permiso «Forzar entrega». El motivo (mínimo 20 caracteres) queda en la bitácora del ciclo de vida y en la auditoría.</span>
+          <label class="fl">Motivo<textarea class="in" rows="2">Corrección urgente del cobro duplicado; S4 se corrige en 2.4.1 antes del 08/11.</textarea></label>
+          <div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn" type="button" onClick="{{ toggleForce }}">Cancelar</button><button class="btn p" type="button">Forzar y registrar</button></div>
+        </section>
+      </template>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 20px; align-items: start">
+        <section class="card" style="overflow: hidden">
+          <div style="padding: 16px; display: flex; justify-content: space-between"><h2 style="font-size: 16px">Seguridad · S1 a S14</h2><span class="muted" style="font-size: 13px">Automáticos con escáneres</span></div>
+          <template data-sc="for" data-list="sec" data-as="it">
+            <div class="row">
+              <span class="code">{{ it.code }}</span>
+              <span style="flex: 1 1 220px">{{ it.title }}<div class="muted" style="font-size: 12px">{{ it.kindLabel }} · {{ it.evidence }}</div></span>
+              <span class="chip r-{{ it.result }}">{{ it.resultLabel }}</span>
+              <template data-sc="if" data-value="it.canMark"><button class="btn s" type="button" onClick="{{ it.mark }}">Marcar con evidencia</button></template>
+              <a class="btn s" href="{{ it.link }}">{{ it.linkLabel }}</a>
+            </div>
+          </template>
+        </section>
+        <section class="card" style="overflow: hidden">
+          <div style="padding: 16px; display: flex; justify-content: space-between"><h2 style="font-size: 16px">Funcionamiento · F1 a F7</h2><span class="muted" style="font-size: 13px">La mayoría con evidencia manual</span></div>
+          <template data-sc="for" data-list="fun" data-as="it">
+            <div class="row">
+              <span class="code">{{ it.code }}</span>
+              <span style="flex: 1 1 220px">{{ it.title }}<div class="muted" style="font-size: 12px">{{ it.kindLabel }} · {{ it.evidence }}</div></span>
+              <span class="chip r-{{ it.result }}">{{ it.resultLabel }}</span>
+              <template data-sc="if" data-value="it.canMark"><button class="btn s" type="button" onClick="{{ it.mark }}">Marcar con evidencia</button></template>
+              <a class="btn s" href="{{ it.link }}">{{ it.linkLabel }}</a>
+            </div>
+          </template>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</template>
+<script type="text/x-dc" data-props='{"$preview":{"width":1440,"height":1380}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { marked: {}, showForce: false }; }
+  renderVals() {
+    const R = { pass: 'Cumple', fail: 'Falla', pending: 'Pendiente', na: 'No aplica' };
+    const K = { auto: 'Automático', manual: 'Manual', mixed: 'Mixto' };
+    const base = [
+      ['S1','Sin claves, .env, .git ni copias accesibles desde la web','auto','pass','Gitleaks y ZAP activo de hoy'],
+      ['S2','HTTPS con redirección y cabeceras de seguridad','auto','pass','ZAP de ayer'],
+      ['S3','Cookies con Secure, HttpOnly y SameSite','auto','pass','ZAP de ayer'],
+      ['S4','Consultas parametrizadas, sin inyección SQL','auto','fail','1 hallazgo crítico abierto'],
+      ['S5','Salida escapada, sin XSS','auto','pass','Semgrep y ZAP activo'],
+      ['S6','Token CSRF en formularios','auto','fail','ZAP 10202 en /login'],
+      ['S7','Cada registro se valida contra su dueño (sin IDOR)','manual','pending','Sin evidencia'],
+      ['S8','Límite de intentos en login y recuperación de clave','manual','pass','Prueba adjunta por QA · 22/10'],
+      ['S9','Contraseñas con bcrypt o argon2; sin claves por defecto','mixed','pass','Semgrep sin CWE-916 + revisión'],
+      ['S10','Subida de archivos validada, fuera de la carpeta pública','manual','na','El sistema no recibe archivos'],
+      ['S11','Errores sin rutas, consultas ni versiones','auto','pass','ZAP de ayer'],
+      ['S12','Dependencias sin vulnerabilidades críticas o altas','auto','fail','lodash con CVE en catálogo KEV'],
+      ['S13','CORS restringido y sin listado de directorios','auto','pass','ZAP activo'],
+      ['S14','En SaaS, los datos de una empresa nunca se ven desde otra','manual','pass','Prueba con dos empresas · 21/10'],
+      ['F1','Pruebas de los flujos críticos pasando','auto','pass','CI en verde · main'],
+      ['F2','Prueba básica de carga con el uso esperado','manual','pending','Sin evidencia'],
+      ['F3','Copia de seguridad y restauración probada','manual','pending','Sin evidencia'],
+      ['F4','Registro de errores y aviso de caída','manual','pass','Captura del monitoreo'],
+      ['F5','Validación de formularios en el servidor','manual','pass','Revisión de código PCL-80'],
+      ['F6','Funciona en celular y navegadores principales','manual','pass','Pruebas de QA'],
+      ['F7','Manual de usuario y de despliegue entregados','manual','pass','Documentación del proyecto']
+    ];
+    const marked = this.state.marked;
+    const items = base.map(([code, title, kind, res, ev]) => {
+      const result = marked[code] ? 'pass' : res;
+      const isFail = result === 'fail';
+      return {
+        code, title, kindLabel: K[kind], evidence: marked[code] ? 'Evidencia adjunta ahora' : ev,
+        result, resultLabel: R[result],
+        canMark: kind !== 'auto' && result === 'pending',
+        mark: () => this.setState({ marked: { ...this.state.marked, [code]: true } }),
+        link: isFail ? 'Seguridad-Hallazgos.html' : 'Centro-Ayuda.html',
+        linkLabel: isFail ? 'Ver hallazgos' : 'Cómo cumplir'
+      };
+    });
+    const pass = items.filter((i) => i.result === 'pass' || i.result === 'na').length;
+    const blockers = items.filter((i) => i.result === 'fail' || i.result === 'pending').map((i) => i.code);
+    const hasFail = items.some((i) => i.result === 'fail');
+    return {
+      sec: items.slice(0, 14), fun: items.slice(14),
+      passCount: pass,
+      blockers: blockers.length ? blockers.join(', ') : 'ninguno',
+      lightColor: hasFail ? '#E5484D' : (blockers.length ? '#F4B400' : '#22A55A'),
+      lightLabel: hasFail ? 'Rojo · no puede liberarse' : (blockers.length ? 'Ámbar · faltan evidencias' : 'Verde · puede liberarse'),
+      showForce: this.state.showForce,
+      toggleForce: () => this.setState({ showForce: !this.state.showForce })
+    };
+  }
+}
+</script>
+<script src="assets/dc-lite.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>
