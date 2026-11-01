@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\OrgSetting;
 use App\Support\Audit\AuditLogger;
 use App\Support\Mail\OrgMailer;
+use App\Support\Network\PublicAddress;
 use App\Support\Organizations\Appearance;
 use App\Support\Organizations\BrandColor;
 use App\Support\Organizations\OrgSettings;
@@ -213,7 +214,7 @@ class OrgSettingsController extends Controller
 
         // Un cliente SaaS no puede apuntar el SMTP a la red interna del servidor (evita usarlo para sondear la red).
         $kind = Organization::find($this->context->orgId())?->kind;
-        if ($data['mode'] === 'smtp' && $kind === 'saas' && ! app()->environment('local', 'testing') && ! $this->isPublicHost($data['host'])) {
+        if ($data['mode'] === 'smtp' && $kind === 'saas' && ! app()->environment('local', 'testing') && ! PublicAddress::isPublicHost($data['host'])) {
             abort(response()->json(['message' => 'El servidor de correo debe ser una dirección pública de internet.', 'errors' => ['host' => ['El servidor de correo debe ser una dirección pública de internet.']]], 422));
         }
 
@@ -223,13 +224,6 @@ class OrgSettingsController extends Controller
         unset($data['password']);
 
         return $data;
-    }
-
-    private function isPublicHost(string $host): bool
-    {
-        $ips = gethostbynamel($host) ?: [];
-
-        return $ips !== [] && collect($ips)->every(fn (string $ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false);
     }
 
     private function putAppearance(array $value, string $summary): void

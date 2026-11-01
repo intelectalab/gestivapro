@@ -3,16 +3,22 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\GitHubWebhookController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\OrgSettingsController;
 use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PlatformController;
+use App\Http\Controllers\Api\Projects\CodeController;
+use App\Http\Controllers\Api\Projects\DeploymentController;
+use App\Http\Controllers\Api\Projects\IntegrationController;
 use App\Http\Controllers\Api\Projects\IssueController;
+use App\Http\Controllers\Api\Projects\LifecycleController;
 use App\Http\Controllers\Api\Projects\MyWorkController;
 use App\Http\Controllers\Api\Projects\ProjectConfigController;
 use App\Http\Controllers\Api\Projects\ProjectController;
 use App\Http\Controllers\Api\Projects\ProjectMemberController;
 use App\Http\Controllers\Api\Projects\SprintController;
+use App\Http\Controllers\Api\Projects\VersionController;
 use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\SystemController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +41,8 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/auth/restablecer', [AuthController::class, 'reset'])->name('api.auth.reset');
     Route::get('/invitaciones/{token}', [InvitationController::class, 'show'])->name('api.invitations.show');
     Route::post('/invitaciones/{token}', [InvitationController::class, 'accept'])->name('api.invitations.accept');
+    // Aviso entrante de GitHub: sin sesión, pero firmado con el secreto del repositorio (S3).
+    Route::post('/github/webhook/{token}', GitHubWebhookController::class)->name('api.github.webhook');
 });
 
 /*
@@ -94,6 +102,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/org/tipos', [MyWorkController::class, 'types'])->name('api.org.types');
             Route::patch('/org/tipos/{type}', [MyWorkController::class, 'updateType'])->middleware('org:settings_manage')->name('api.org.types.update');
 
+            Route::get('/ciclo-de-vida', [LifecycleController::class, 'portfolio'])->name('api.lifecycle');
             Route::get('/proyectos', [ProjectController::class, 'index'])->name('api.projects');
             Route::post('/proyectos', [ProjectController::class, 'store'])->name('api.projects.store');
             Route::get('/plantillas', [ProjectController::class, 'templates'])->name('api.templates');
@@ -123,6 +132,47 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/sprints', [SprintController::class, 'store'])->name('api.projects.sprints.store');
                 Route::patch('/sprints/{sprint}', [SprintController::class, 'update'])->whereNumber('sprint')->name('api.projects.sprints.update');
                 Route::delete('/sprints/{sprint}', [SprintController::class, 'destroy'])->whereNumber('sprint')->name('api.projects.sprints.destroy');
+
+                // S3 · Código (GitHub)
+                Route::get('/codigo', [CodeController::class, 'overview'])->name('api.code');
+                Route::get('/codigo/commits', [CodeController::class, 'commits'])->name('api.code.commits');
+                Route::get('/codigo/pr', [CodeController::class, 'pullRequests'])->name('api.code.prs');
+                Route::get('/codigo/ci', [CodeController::class, 'ci'])->name('api.code.ci');
+                Route::get('/codigo/releases', [CodeController::class, 'releases'])->name('api.code.releases');
+                Route::patch('/codigo/releases/{release}', [CodeController::class, 'updateRelease'])->whereNumber('release')->name('api.code.releases.update');
+                Route::get('/codigo/contribuidores', [CodeController::class, 'contributors'])->name('api.code.people');
+                Route::get('/codigo/conexion', [CodeController::class, 'connection'])->name('api.code.connection');
+                Route::put('/codigo/conexion', [CodeController::class, 'connect'])->middleware('throttle:10,1')->name('api.code.connect');
+                Route::delete('/codigo/conexion', [CodeController::class, 'disconnect'])->name('api.code.disconnect');
+                Route::post('/codigo/sincronizar', [CodeController::class, 'sync'])->middleware('throttle:6,1')->name('api.code.sync');
+                Route::post('/codigo/webhook-secreto', [CodeController::class, 'hookSecret'])->middleware('throttle:10,1')->name('api.code.hook_secret');
+
+                // S3 · Versiones, entornos y despliegues
+                Route::get('/versiones', [VersionController::class, 'index'])->name('api.versions');
+                Route::post('/versiones', [VersionController::class, 'store'])->name('api.versions.store');
+                Route::patch('/versiones/{version}', [VersionController::class, 'update'])->whereNumber('version')->name('api.versions.update');
+                Route::delete('/versiones/{version}', [VersionController::class, 'destroy'])->whereNumber('version')->name('api.versions.destroy');
+                Route::get('/entornos', [DeploymentController::class, 'index'])->name('api.environments');
+                Route::post('/entornos', [DeploymentController::class, 'storeEnvironment'])->name('api.environments.store');
+                Route::delete('/entornos/{environment}', [DeploymentController::class, 'destroyEnvironment'])->whereNumber('environment')->name('api.environments.destroy');
+                Route::post('/despliegues', [DeploymentController::class, 'store'])->middleware('throttle:10,1')->name('api.deployments.store');
+                Route::patch('/despliegues/{deployment}', [DeploymentController::class, 'update'])->whereNumber('deployment')->name('api.deployments.update');
+
+                // S3 · Ciclo de vida
+                Route::get('/ciclo', [LifecycleController::class, 'show'])->name('api.projects.lifecycle');
+                Route::put('/ciclo', [LifecycleController::class, 'configure'])->name('api.projects.lifecycle.configure');
+                Route::post('/ciclo/avanzar', [LifecycleController::class, 'advance'])->name('api.projects.lifecycle.advance');
+                Route::post('/ciclo/puertas/{gate}', [LifecycleController::class, 'approveGate'])->whereNumber('gate')->name('api.projects.lifecycle.gate');
+                Route::delete('/ciclo/puertas/{gate}', [LifecycleController::class, 'revokeGate'])->whereNumber('gate')->name('api.projects.lifecycle.gate.revoke');
+                Route::get('/ciclo/bitacora', [LifecycleController::class, 'log'])->name('api.projects.lifecycle.log');
+                Route::get('/ciclo/trazabilidad', [LifecycleController::class, 'traceability'])->name('api.projects.lifecycle.trace');
+
+                // S3 · Integraciones (webhooks de salida)
+                Route::get('/integraciones', [IntegrationController::class, 'index'])->name('api.integrations');
+                Route::post('/integraciones/webhooks', [IntegrationController::class, 'store'])->name('api.webhooks.store');
+                Route::patch('/integraciones/webhooks/{webhook}', [IntegrationController::class, 'update'])->whereNumber('webhook')->name('api.webhooks.update');
+                Route::delete('/integraciones/webhooks/{webhook}', [IntegrationController::class, 'destroy'])->whereNumber('webhook')->name('api.webhooks.destroy');
+                Route::post('/integraciones/webhooks/{webhook}/probar', [IntegrationController::class, 'test'])->whereNumber('webhook')->middleware('throttle:10,1')->name('api.webhooks.test');
 
                 Route::get('/actividad', [IssueController::class, 'activity'])->name('api.projects.activity');
                 Route::get('/incidencias', [IssueController::class, 'index'])->name('api.issues');

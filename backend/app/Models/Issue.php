@@ -16,7 +16,7 @@ class Issue extends Model
 
     public const PRIORITIES = ['critica', 'alta', 'media', 'baja'];
 
-    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank'];
+    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id'];
 
     protected function casts(): array
     {
@@ -83,6 +83,28 @@ class Issue extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(IssueComment::class)->orderBy('id');
+    }
+
+    public function version(): BelongsTo
+    {
+        return $this->belongsTo(Version::class);
+    }
+
+    /** Requisitos (incidencias de tipo Requisito) que esta incidencia cubre. */
+    public function requirements(): BelongsToMany
+    {
+        return $this->belongsToMany(Issue::class, 'issue_requirements', 'issue_id', 'requirement_id')->withPivot('org_id');
+    }
+
+    /** Incidencias que cubren este requisito. */
+    public function coveredBy(): BelongsToMany
+    {
+        return $this->belongsToMany(Issue::class, 'issue_requirements', 'requirement_id', 'issue_id')->withPivot('org_id');
+    }
+
+    public function codeLinks(): HasMany
+    {
+        return $this->hasMany(IssueCodeLink::class);
     }
 
     public function key(): string

@@ -28,6 +28,15 @@ abstract class ProjectBaseController extends Controller
         }
     }
 
+    /** Para cambios que no se permiten en un proyecto archivado (aunque se tenga «Administrar»). */
+    protected function authorizeChange(Project $project, string $permission): void
+    {
+        $this->authorizeProject($project, $permission);
+        if ($project->isArchived()) {
+            abort(response()->json(['message' => 'El proyecto está archivado: es de solo lectura.'], 403));
+        }
+    }
+
     /** Puede editar la incidencia: con «Editar todas», o con «Crear» si es suya (responsable o autor). */
     protected function authorizeIssueEdit(Project $project, Issue $issue): void
     {

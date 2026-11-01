@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { NavLink, useNavigate, useParams } from 'react-router'
+import { Link, NavLink, useNavigate, useParams } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, EmptyState, NewBadge } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, NewBadge, Table, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
-import { useProject, type Field, type State } from '../../lib/projects'
+import { dateTime, useProject, type Field, type State } from '../../lib/projects'
+import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { ProjectShell } from './ProjectRoute'
 import { useMembers } from './projectHooks'
@@ -15,7 +16,7 @@ const TABS = [
   { slug: 'etiquetas', label: 'Etiquetas y componentes' },
   { slug: 'campos', label: 'Campos' },
   { slug: 'automatizacion', label: 'Automatización', sprint: 'S7b' },
-  { slug: 'integraciones', label: 'Integraciones', sprint: 'S3' },
+  { slug: 'integraciones', label: 'Integraciones' },
 ]
 
 const ROLE_OPTIONS = [
@@ -58,6 +59,7 @@ export function ProjectConfigRoute() {
     case 'flujo': return <WorkflowConfig />
     case 'etiquetas': return <LabelsConfig />
     case 'campos': return <FieldsConfig />
+    case 'integraciones': return <IntegrationsConfig />
     default: {
       const t = TABS.find((x) => x.slug === tab)
       return <ConfigShell title={t?.label ?? 'Configuración'} intro=""><EmptyState title="Esta sección todavía no existe"><p className="muted">Llega en el sprint {t?.sprint ?? '—'}.</p></EmptyState></ConfigShell>
@@ -324,5 +326,111 @@ function FieldsConfig() {
       </Modal>
       <Toast message={toast} onDone={() => setToast(null)} />
     </ConfigShell>
+  )
+}
+
+type Hook = { id: number; name: string; url: string; format: 'generico' | 'slack'; events: string[]; active: boolean; last_status: number | null; last_error: string | null; last_sent_at: string | null }
+type Integrations = { github: null | { full_name: string; has_token: boolean; last_synced_at: string | null; last_sync_error: string | null }; webhooks: Hook[]; events: Record<string, string> }
+
+/** Integraciones: GitHub, webhooks de salida (genérico firmado o Slack) y el runner de escaneo (S4). */
+function IntegrationsConfig() {
+  const { project } = useProject()
+  const { data, reload } = useApi<Integrations>(`/proyectos/${project.key}/integraciones`)
+  const [open, setOpen] = useState(false)
+  const [secret, setSecret] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const archived = project.status === 'archivado'
+
+  const act = async (fn: () => Promise<{ data: { message: string } }>) => {
+    try {
+      setToast((await fn()).data.message)
+    } catch (e) {
+      setToast(readError(e).message)
+    }
+    await reload()
+  }
+
+  type Row = { key: string; name: ReactNode; status: ReactNode; action: ReactNode }
+  const rows: Row[] = [
+    {
+      key: 'github',
+      name: `GitHub · ${data?.github?.full_name ?? 'sin conectar'}`,
+      status: data?.github ? (data.github.last_sync_error ? <Chip tone="crit">Con error</Chip> : <Chip tone="ok">Conectado</Chip>) : <Chip tone="gris">Sin conectar</Chip>,
+      action: <Link to={`/proyectos/${project.key}/codigo/conexion`}>Configurar</Link>,
+    },
+    ...(data?.webhooks ?? []).map((h) => ({
+      key: `h${h.id}`,
+      name: (
+        <>
+          Webhook de salida · {h.name} {h.format === 'slack' && <span className="muted">(Slack)</span>}
+          <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{h.url}</div>
+          <div className="muted" style={{ fontSize: 12 }}>{h.events.map((e) => data?.events[e] ?? e).join(' · ')}</div>
+          {h.last_sent_at && <div className="muted" style={{ fontSize: 12 }}>Último envío {dateTime(h.last_sent_at)}: {h.last_error ?? `respondió ${h.last_status}`}</div>}
+        </>
+      ),
+      status: h.active ? <Chip tone="ok">Activo</Chip> : <Chip tone="gris">Pausado</Chip>,
+      action: !archived && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/integraciones/webhooks/${h.id}/probar`))}>Probar</Button>
+          <Button small onClick={() => void act(() => api.patch(`/proyectos/${project.key}/integraciones/webhooks/${h.id}`, { active: !h.active }))}>{h.active ? 'Pausar' : 'Activar'}</Button>
+          <Button small onClick={() => window.confirm(`¿Eliminar el webhook «${h.name}»?`) && void act(() => api.delete(`/proyectos/${project.key}/integraciones/webhooks/${h.id}`))}>Eliminar</Button>
+        </div>
+      ),
+    })),
+    { key: 'runner', name: <>Runner de escaneo <NewBadge /></>, status: <Chip tone="gris">Llega en S4</Chip>, action: null },
+  ]
+  const cols: Column<Row>[] = [
+    { key: 'n', title: 'Integración', render: (r) => r.name },
+    { key: 's', title: 'Estado', render: (r) => r.status },
+    { key: 'a', title: '', render: (r) => r.action },
+  ]
+
+  return (
+    <ConfigShell title="Integraciones" intro="Webhooks de salida, GitHub y CI. Los avisos solo van a direcciones https públicas.">
+      <Card title="Integraciones">
+        <Table columns={cols} rows={rows} rowKey={(r) => r.key} />
+        {!archived && <Button onClick={() => setOpen(true)}>+ Webhook de salida</Button>}
+      </Card>
+      {secret && (
+        <Notice tone="info">
+          Secreto del webhook (cópialo ahora, no se vuelve a mostrar): <code style={{ overflowWrap: 'anywhere' }}>{secret}</code>. Cada aviso llega con la cabecera <code>X-TaskFlow-Signature: sha256=…</code> (HMAC del cuerpo con este secreto).
+        </Notice>
+      )}
+      {open && data && <WebhookModal events={data.events} onClose={() => setOpen(false)} onDone={(m, sec) => { setOpen(false); setToast(m); setSecret(sec); void reload() }} />}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </ConfigShell>
+  )
+}
+
+function WebhookModal({ events, onClose, onDone }: { events: Record<string, string>; onClose: () => void; onDone: (message: string, secret: string | null) => void }) {
+  const { project } = useProject()
+  const [v, setV] = useState({ name: '', url: 'https://', format: 'generico', events: Object.keys(events) })
+  const form = useSubmit()
+  return (
+    <Modal
+      title="Webhook de salida"
+      open
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" disabled={form.busy || !v.name || v.events.length === 0} onClick={() => form.run(async () => { const { data } = await api.post<{ message: string; data: { secret: string | null } }>(`/proyectos/${project.key}/integraciones/webhooks`, v); onDone(data.message, data.data.secret) })}>Crear</Button>
+        </>
+      }
+    >
+      <TextField label="Nombre" placeholder="por ejemplo Slack del equipo" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} error={form.field('name')} />
+      <SelectField label="Formato" value={v.format} onChange={(e) => setV({ ...v, format: e.target.value })}>
+        <option value="generico">Genérico (JSON firmado)</option>
+        <option value="slack">Slack (Incoming Webhook)</option>
+      </SelectField>
+      <TextField label="Dirección" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} error={form.field('url')} hint="Debe empezar con https:// y ser pública." />
+      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <legend className="fl" style={{ marginBottom: 4 }}>Avisar cuando</legend>
+        {Object.entries(events).map(([k, label]) => (
+          <label key={k} className="check"><input type="checkbox" checked={v.events.includes(k)} onChange={(e) => setV({ ...v, events: e.target.checked ? [...v.events, k] : v.events.filter((x) => x !== k) })} /> {label}</label>
+        ))}
+      </fieldset>
+      <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
+    </Modal>
   )
 }

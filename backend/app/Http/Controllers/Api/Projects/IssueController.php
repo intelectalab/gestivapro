@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\Projects;
 
 use App\Models\Activity;
 use App\Models\Issue;
+use App\Models\IssueCodeLink;
 use App\Models\IssueComment;
 use App\Models\Project;
+use App\Models\Version;
 use App\Support\Projects\Activities;
 use App\Support\Projects\IssueService;
 use Illuminate\Http\JsonResponse;
@@ -36,6 +38,7 @@ class IssueController extends ProjectBaseController
         return response()->json(['data' => [
             'issues' => $issues->map(fn (Issue $i) => $this->row($project, $i))->values(),
             'sprints' => $sprints,
+            'versions' => Version::where('project_id', $project->id)->whereIn('status', ['planificada', 'en_curso'])->orderBy('id')->get(['id', 'name', 'status']),
         ]]);
     }
 
@@ -51,9 +54,11 @@ class IssueController extends ProjectBaseController
     public function show(Request $request, Project $project, int $number): JsonResponse
     {
         $this->authorizeProject($project);
-        $issue = $this->findIssue($project, $number)->load(['assignee:id,name', 'reporter:id,name', 'labels:id,name,color', 'type:id,key,name,color', 'sprint:id,name', 'component:id,name', 'parent:id,number,title', 'subtasks.status:id,name,category', 'subtasks.assignee:id,name', 'comments.user:id,name']);
+        $issue = $this->findIssue($project, $number)->load(['assignee:id,name', 'reporter:id,name', 'labels:id,name,color', 'type:id,key,name,color', 'sprint:id,name', 'component:id,name', 'parent:id,number,title', 'subtasks.status:id,name,category', 'subtasks.assignee:id,name', 'comments.user:id,name', 'version:id,name', 'requirements:id,number,title', 'coveredBy:id,number,title']);
         $user = $request->user();
         $own = in_array($user->id, [$issue->assignee_id, $issue->reporter_id], true);
+        $seesCode = $this->projects->can($user, $project, 'code_view');
+        $links = $seesCode ? IssueCodeLink::with(['commit:id,sha,message,url', 'pullRequest:id,number,title,state,url'])->where('issue_id', $issue->id)->get() : collect();
 
         return response()->json(['data' => $this->row($project, $issue) + [
             'description' => $issue->description,
@@ -70,6 +75,15 @@ class IssueController extends ProjectBaseController
             'comments' => $issue->comments->map(fn (IssueComment $c) => ['id' => $c->id, 'user' => $c->user?->name, 'mine' => $c->user_id === $user->id, 'body' => $c->body, 'at' => $c->created_at?->toIso8601String(), 'edited' => $c->updated_at?->gt($c->created_at)])->values(),
             'activity' => Activity::with('user:id,name')->where('issue_id', $issue->id)->orderByDesc('id')->limit(50)->get()->map(fn (Activity $a) => ['at' => $a->created_at?->toIso8601String(), 'user' => $a->user?->name ?? 'Sistema', 'summary' => $a->summary])->values(),
             'can_edit' => $this->projects->can($user, $project, 'edit_all') || ($own && $this->projects->can($user, $project, 'create')),
+            'version' => $issue->version?->only(['id', 'name']),
+            'requirements' => $issue->requirements->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'number' => $r->number, 'title' => $r->title])->values(),
+            'covered_by' => $issue->coveredBy->map(fn (Issue $r) => ['key' => $project->key.'-'.$r->number, 'number' => $r->number, 'title' => $r->title])->values(),
+            'requirement_options' => Issue::where('project_id', $project->id)->whereKeyNot($issue->id)->whereHas('type', fn ($q) => $q->where('key', 'requisito'))->orderBy('number')->get(['id', 'number', 'title'])->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'title' => $r->title])->values(),
+            'version_options' => Version::where('project_id', $project->id)->where('status', '!=', 'cancelada')->orderBy('id')->get(['id', 'name', 'status']),
+            'code' => $seesCode ? [
+                'pull_requests' => $links->pluck('pullRequest')->filter()->sortByDesc('number')->map(fn ($p) => ['number' => $p->number, 'title' => $p->title, 'state' => $p->state, 'url' => $p->url])->values(),
+                'commits' => $links->pluck('commit')->filter()->map(fn ($c) => ['short' => substr($c->sha, 0, 7), 'message' => $c->message, 'url' => $c->url])->values(),
+            ] : null,
         ]]);
     }
 
@@ -189,6 +203,7 @@ class IssueController extends ProjectBaseController
             'subtasks_count' => $i->subtasks_count ?? null,
             'criteria_total' => count($i->acceptance_criteria ?? []),
             'criteria_done' => collect($i->acceptance_criteria ?? [])->where('done', true)->count(),
+            'version_id' => $i->version_id,
         ];
     }
 
@@ -216,6 +231,9 @@ class IssueController extends ProjectBaseController
             'label_ids' => ['nullable', 'array', 'max:20'],
             'label_ids.*' => ['integer'],
             'rank' => ['sometimes', 'numeric'],
+            'version_id' => ['nullable', 'integer'],
+            'requirement_ids' => ['nullable', 'array', 'max:20'],
+            'requirement_ids.*' => ['integer'],
         ];
     }
 }

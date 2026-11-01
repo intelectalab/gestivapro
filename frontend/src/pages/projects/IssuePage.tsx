@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Notice, Toast } from '../../components/feedback'
 import { Markdown } from '../../components/Markdown'
-import { Button, Card, Chip, EmptyState, NewBadge, Tabs } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, Tabs } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { CATEGORY_TONE, dateTime, PRIORITIES, useProject, type IssueDetail, type SprintInfo } from '../../lib/projects'
 import { NewIssueModal } from './NewIssueModal'
@@ -216,7 +216,34 @@ export function IssuePage() {
                   <td>{edit && !issue.parent ? <select className="in" aria-label="Sprint" value={issue.sprint_id ?? ''} onChange={(e) => void save({ sprint_id: e.target.value ? Number(e.target.value) : null })}><option value="">Backlog</option>{sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select> : (issue.sprint ?? 'Backlog')}</td>
                 </tr>
               )}
-              <tr><td>Versión</td><td className="muted">Llega en S3</td></tr>
+              <tr>
+                <td>Versión</td>
+                <td>{edit ? <select className="in" aria-label="Versión" value={issue.version?.id ?? ''} onChange={(e) => void save({ version_id: e.target.value ? Number(e.target.value) : null })}><option value="">Sin versión</option>{issue.version_options.map((v) => <option key={v.id} value={v.id}>{v.name}{v.status === 'liberada' ? ' (liberada)' : ''}</option>)}</select> : (issue.version?.name ?? '—')}</td>
+              </tr>
+              {issue.type?.key === 'requisito' ? (
+                <tr>
+                  <td>Lo cubren</td>
+                  <td>{issue.covered_by.length ? issue.covered_by.map((r, n) => <span key={r.key}>{n > 0 && ', '}<Link to={`/proyectos/${project.key}/incidencias/${r.number}`}>{r.key}</Link></span>) : <span className="muted">Ninguna incidencia todavía</span>}</td>
+                </tr>
+              ) : (
+                <tr>
+                  <td>Cubre el requisito</td>
+                  <td>
+                    {edit && issue.requirement_options.length > 0 ? (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {issue.requirement_options.map((r) => {
+                          const on = issue.requirements.some((x) => x.id === r.id)
+                          return (
+                            <button key={r.id} type="button" className={`chip ${on ? 'c-baja' : 'c-gris'}`} style={{ border: 0, cursor: 'pointer', opacity: on ? 1 : 0.7 }} aria-pressed={on} title={r.title} onClick={() => void save({ requirement_ids: on ? issue.requirements.filter((x) => x.id !== r.id).map((x) => x.id) : [...issue.requirements.map((x) => x.id), r.id] })}>
+                              {r.key}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : issue.requirements.length ? issue.requirements.map((r, n) => <span key={r.key}>{n > 0 && ', '}<Link to={`/proyectos/${project.key}/incidencias/${r.number}`} title={r.title}>{r.key}</Link></span>) : <span className="muted">—</span>}
+                  </td>
+                </tr>
+              )}
               <tr>
                 <td>Puntos</td>
                 <td>{edit ? <input className="in" type="number" min={0} max={100} aria-label="Puntos" defaultValue={issue.points ?? ''} key={`p${issue.points}`} onBlur={(e) => String(issue.points ?? '') !== e.target.value && void save({ points: e.target.value === '' ? null : Number(e.target.value) })} /> : (issue.points ?? '—')}</td>
@@ -254,7 +281,16 @@ export function IssuePage() {
                   <td><CustomFieldInput field={{ ...f, name: f.name }} value={issue.custom_values[String(f.id)]} disabled={!edit} onChange={(x) => void save({ custom_values: { ...issue.custom_values, [String(f.id)]: x } })} /></td>
                 </tr>
               ))}
-              <tr><td>Rama y PR</td><td className="muted">Llega en S3 <NewBadge /></td></tr>
+              {issue.code && (
+                <tr>
+                  <td>Rama y PR</td>
+                  <td>
+                    {issue.code.pull_requests.map((p) => <div key={p.number}>{p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">#{p.number}</a> : `#${p.number}`} {p.title} <Chip tone={p.state === 'fusionado' ? 'lila' : p.state === 'abierto' ? 'baja' : 'gris'}>{p.state}</Chip></div>)}
+                    {issue.code.commits.length > 0 && <div className="muted" style={{ fontSize: 12.5 }}>{issue.code.commits.length} commit{issue.code.commits.length === 1 ? '' : 's'}: {issue.code.commits.slice(0, 3).map((c) => c.short).join(', ')}</div>}
+                    {issue.code.pull_requests.length === 0 && issue.code.commits.length === 0 && <span className="muted" style={{ fontSize: 12.5 }}>Sin commits ni PR. Usa «{issue.key}» en la rama, el commit o el título del PR.</span>}
+                  </td>
+                </tr>
+              )}
               <tr><td>Creada</td><td>{dateTime(issue.created_at)} por {issue.reporter ?? '—'}</td></tr>
             </tbody>
           </table>

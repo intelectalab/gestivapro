@@ -4,6 +4,7 @@ namespace App\Support\Projects;
 
 use App\Models\Component;
 use App\Models\CustomField;
+use App\Models\Environment;
 use App\Models\IssueType;
 use App\Models\Label;
 use App\Models\Project;
@@ -14,16 +15,18 @@ use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkflowState;
 use App\Models\WorkflowTransition;
+use App\Support\Lifecycle\Lifecycle;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Crea proyectos desde una plantilla (del sistema o propia) y guarda un proyecto como plantilla.
  * Una plantilla lleva: metodología, duración del sprint, estados, transiciones (por nombre de
  * estado), etiquetas, componentes, campos y, opcionalmente, incidencias.
+ * Todo proyecto nace con sus entornos (Desarrollo, Staging, Producción) y las fases de su ciclo de vida.
  */
 class ProjectFactory
 {
-    public function __construct(private readonly IssueService $issues) {}
+    public function __construct(private readonly IssueService $issues, private readonly Lifecycle $lifecycle) {}
 
     /**
      * @param  array<string, mixed>  $data  datos del proyecto (key, name, lifecycle, visibility…)
@@ -85,10 +88,26 @@ class ProjectFactory
                 ], $creator, false);
             }
 
+            $this->setUpDelivery($project);
             Activities::log($project, null, 'project.create', 'Creó el proyecto');
 
             return $project;
         });
+    }
+
+    /** Entornos de fábrica y fases del ciclo de vida, si el proyecto todavía no los tiene. */
+    public function setUpDelivery(Project $project): void
+    {
+        if (! Environment::where('project_id', $project->id)->exists()) {
+            foreach (config('lifecycle.environments') as $i => $env) {
+                $model = new Environment(['project_id' => $project->id, 'name' => $env['name'], 'kind' => $env['kind'], 'position' => $i]);
+                $model->org_id = $project->org_id;
+                $model->save();
+            }
+        }
+        if (! $project->phases()->exists()) {
+            $this->lifecycle->initialize($project);
+        }
     }
 
     /** Configuración del proyecto con la forma de una plantilla. */

@@ -11,14 +11,14 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Qué puede hacer una persona dentro de un proyecto:
  *  - el Administrador de la organización: todo;
- *  - quien ve todos los proyectos (Área de revisión): ver, comentar y exportar;
+ *  - quien ve todos los proyectos (Área de revisión): ver, comentar, exportar, ver el código y aprobar puertas del ciclo;
  *  - un integrante: los permisos de su rol de proyecto;
  *  - cualquiera de la organización, si el proyecto es visible para la organización: solo ver.
  * Un proyecto archivado es de solo lectura (salvo para quien lo administra, que puede reactivarlo).
  */
 class ProjectAccess
 {
-    private const READ_ONLY = ['view', 'export', 'manage'];
+    private const READ_ONLY = ['view', 'export', 'manage', 'code_view'];
 
     /** @var array<string, list<string>> */
     private array $cache = [];
@@ -43,7 +43,7 @@ class ProjectAccess
         };
 
         if (in_array('projects_all', $orgPerms, true)) {
-            $perms = array_merge($perms, ['view', 'comment', 'export']);
+            $perms = array_merge($perms, ['view', 'comment', 'export', 'code_view']);
         }
         if ($project->visibility === 'organizacion' && $this->access->membership($user) !== null) {
             $perms[] = 'view';
@@ -63,6 +63,16 @@ class ProjectAccess
     public function can(User $user, Project $project, string $permission): bool
     {
         return in_array($permission, $this->permissions($user, $project), true);
+    }
+
+    /** Aprobar puertas y avanzar fases del ciclo de vida: quien tiene «Aprobar» y el Área de revisión. */
+    public function canApproveGates(User $user, Project $project): bool
+    {
+        if ($project->isArchived()) {
+            return false;
+        }
+
+        return $this->can($user, $project, 'approve') || in_array('projects_all', $this->access->orgPermissions($user), true);
     }
 
     public function member(User $user, Project $project): ?ProjectMember

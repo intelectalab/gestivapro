@@ -2,19 +2,33 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Activity;
+use App\Models\CiRun;
+use App\Models\Environment;
 use App\Models\Issue;
+use App\Models\IssueCodeLink;
 use App\Models\IssueType;
+use App\Models\LifecyclePhase;
 use App\Models\Organization;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\RepoCommit;
+use App\Models\RepoPullRequest;
+use App\Models\RepoRelease;
+use App\Models\Repository;
 use App\Models\Role;
 use App\Models\Sprint;
 use App\Models\User;
+use App\Models\Version;
+use App\Models\Webhook;
 use App\Models\WorkflowState;
+use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Projects\IssueService;
 use App\Support\Projects\ProjectFactory;
 use App\Support\Tenancy\OrgContext;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Proyectos de demostración con los mismos nombres e incidencias del prototipo (solo local).
@@ -22,14 +36,26 @@ use Illuminate\Support\Facades\DB;
  */
 class DemoProjects
 {
-    /** clave => [nombre, plantilla, cliente] */
+    /** clave => [nombre, plantilla, cliente, ciclo de vida, fases ya aprobadas] (como «Ciclo de vida» del prototipo) */
     private const PROJECTS = [
-        'PCL' => ['Portal de Pagos PCL', 'scrum', 'PCL'],
-        'CIT' => ['Citas - Saas', 'scrum', null],
-        'CRM' => ['CRM - Saas', 'kanban', null],
-        'ERP' => ['ERP SAAS - gestión de control', 'scrum', null],
-        'NE' => ['Gestión y Seguimiento de Capacitación - NATIONAL EDUCA', 'scrum', 'NATIONAL EDUCA'],
-        'TEC' => ['Plataforma de Gestión de Capacitaciones de TECSUR', 'cascada', 'TECSUR'],
+        'PCL' => ['Portal de Pagos PCL', 'scrum', 'PCL', 'agil', 3],
+        'CIT' => ['Citas - Saas', 'scrum', null, 'agil', 2],
+        'CRM' => ['CRM - Saas', 'kanban', null, 'agil', 0],
+        'ERP' => ['ERP SAAS - gestión de control', 'scrum', null, 'hibrido', 1],
+        'NE' => ['Gestión y Seguimiento de Capacitación - NATIONAL EDUCA', 'scrum', 'NATIONAL EDUCA', 'agil', 0],
+        'TEC' => ['Plataforma de Gestión de Capacitaciones de TECSUR', 'cascada', 'TECSUR', 'cascada', 1],
+    ];
+
+    /** Commits de la rama principal de PCL: [sha corto, mensaje, autor, login, hace días, hora] */
+    private const COMMITS = [
+        ['a1f9c2e', 'PCL-87 usa consulta preparada', 'Luis P.', 'luis-p', 0, '10:02'],
+        ['77be031', 'PCL-85 límite de intentos de login', 'Marco R.', 'marco-r', 1, '17:20'],
+        ['4d2e8b1', 'PCL-85 mensaje claro al bloquear la cuenta', 'Marco R.', 'marco-r', 2, '11:45'],
+        ['9c41f07', 'PCL-80 validación de formularios en servidor', 'Luis P.', 'luis-p', 4, '16:10'],
+        ['5c0d9aa', 'Actualiza dependencias', 'Ana G.', 'ana-g', 7, '09:30'],
+        ['e83b2c4', 'Refactor de pagos', 'Juan S.', 'juan-s', 6, '18:05'],
+        ['b7a0d93', 'Prepara la versión 2.3.1', 'Luis P.', 'luis-p', 7, '08:15'],
+        ['3f6c1ae', 'Prepara la versión 2.3.0', 'Luis P.', 'luis-p', 21, '10:00'],
     ];
 
     /** Incidencias de PCL, como en el prototipo: [número, tipo, título, prioridad, puntos, estado, responsable, en sprint, etiqueta] */
@@ -55,17 +81,19 @@ class DemoProjects
             $roles = Role::where('scope', 'project')->pluck('id', 'key');
             $created = 0;
 
-            foreach (self::PROJECTS as $key => [$name, $template, $client]) {
+            foreach (self::PROJECTS as $key => [$name, $template, $client, $lifecycle, $approved]) {
                 if (Project::withTrashed()->where('key', $key)->exists()) {
                     continue;
                 }
                 $created++;
-                $project = $this->factory->create(['key' => $key, 'name' => $name, 'lifecycle' => $template === 'cascada' ? 'cascada' : 'agil', 'visibility' => 'privado', 'category' => $client ? 'cliente' : 'sin_cliente', 'client_name' => $client], config("projects.templates.$template"), $carla);
+                $project = $this->factory->create(['key' => $key, 'name' => $name, 'lifecycle' => $lifecycle, 'visibility' => 'privado', 'category' => $client ? 'cliente' : 'sin_cliente', 'client_name' => $client], config("projects.templates.$template"), $carla);
                 ProjectMember::create(['project_id' => $project->id, 'user_id' => $people['luis']->id, 'role_id' => $roles['dev'], 'added_by' => $carla->id]);
                 ProjectMember::create(['project_id' => $project->id, 'user_id' => $people['rocio']->id, 'role_id' => $roles['qa'], 'added_by' => $carla->id]);
 
+                $this->approvePhases($project, $approved, $carla, $people['rocio']);
                 if ($key === 'PCL') {
                     $this->fillPcl($project, $carla, $people);
+                    $this->fillPclDelivery($project, $carla, $people);
                 } else {
                     foreach (['Configurar el ambiente de pruebas', 'Revisar requisitos con el cliente', 'Primera versión del módulo principal'] as $i => $title) {
                         $this->issues->create($project, ['type_id' => IssueType::where('key', $i === 2 ? 'historia' : 'tarea')->value('id'), 'title' => $title, 'priority' => 'media', 'points' => [2, 3, 8][$i]], $carla, false);
@@ -102,5 +130,104 @@ class DemoProjects
             ], $carla, false);
             Issue::whereKey($issue->id)->update(['status_id' => $states[$state], 'resolved_at' => $state === 'Hecho' ? now() : null]);
         }
+    }
+
+    /** Aprueba las primeras fases del ciclo de vida (con sus puertas manuales) y deja en curso la siguiente. */
+    private function approvePhases(Project $project, int $approved, User $carla, User $rocio): void
+    {
+        $phases = LifecyclePhase::with('gates')->where('project_id', $project->id)->orderBy('position')->get();
+        foreach ($phases as $i => $phase) {
+            if ($i < $approved) {
+                $by = str_contains($phase->name, 'Pruebas') ? $rocio : $carla;
+                $at = now()->subDays(10 * ($approved - $i))->setTime(16, 0);
+                $phase->forceFill(['status' => 'aprobada', 'started_at' => $at->copy()->subDays(10), 'approved_by' => $by->id, 'approved_at' => $at])->save();
+                $phase->gates->where('kind', 'manual')->each(fn ($g) => $g->forceFill(['approved_by' => $by->id, 'approved_at' => $at])->save());
+                $this->activity($project, $by, 'lifecycle.advance', "Fase «{$phase->name}» aprobada; empieza «".($phases[$i + 1]->name ?? '').'»', $at);
+            } else {
+                $phase->forceFill(['status' => $i === $approved ? 'en_curso' : 'pendiente', 'started_at' => $i === $approved ? now()->subDays(5) : null])->save();
+            }
+        }
+    }
+
+    /** PCL: versiones, requisitos, repositorio (datos del prototipo, sin GitHub real), CI, releases y despliegues. */
+    private function fillPclDelivery(Project $project, User $carla, $people): void
+    {
+        $types = IssueType::pluck('id', 'key');
+        $versions = [];
+        foreach ([['2.2', -50, 'liberada'], ['2.3', -20, 'liberada'], ['2.4', 4, 'en_curso']] as [$name, $days, $status]) {
+            $versions[$name] = Version::create(['project_id' => $project->id, 'name' => $name, 'release_on' => today()->addDays($days), 'status' => $status, 'released_at' => $status === 'liberada' ? now()->addDays($days) : null, 'released_by' => $status === 'liberada' ? $carla->id : null]);
+        }
+        Issue::where('project_id', $project->id)->whereIn('number', [80, 84, 85, 87, 88, 91, 92])->update(['version_id' => $versions['2.4']->id]);
+        Issue::where('project_id', $project->id)->where('number', 85)->update(['acceptance_criteria' => json_encode([['text' => 'Bloquea 15 minutos tras 5 intentos', 'done' => true], ['text' => 'Avisa por correo al dueño de la cuenta', 'done' => true]])]);
+        Issue::where('project_id', $project->id)->where('number', 84)->update(['acceptance_criteria' => json_encode([['text' => 'Muestra los pagos de los últimos 12 meses', 'done' => true], ['text' => 'Permite filtrar por estado', 'done' => true]])]);
+
+        // Requisitos (RQ-04 y RQ-05 del prototipo) y las incidencias que los cubren.
+        foreach ([['Requisito: Consulta de pagos', [84, 87]], ['Requisito: Ingreso seguro', [85, 92]]] as [$title, $covered]) {
+            $req = $this->issues->create($project, ['type_id' => $types['requisito'], 'title' => $title, 'priority' => 'alta'], $carla, false);
+            foreach (Issue::where('project_id', $project->id)->whereIn('number', $covered)->pluck('id') as $id) {
+                DB::table('issue_requirements')->insert(['org_id' => $project->org_id, 'issue_id' => $id, 'requirement_id' => $req->id]);
+            }
+        }
+
+        $states = WorkflowState::where('project_id', $project->id)->pluck('id', 'name');
+        $repo = Repository::create(['project_id' => $project->id, 'owner' => 'pcl', 'name' => 'portal-pagos', 'default_branch' => 'main', 'hook_token' => Str::random(48), 'sync_enabled' => false, 'last_synced_at' => now(), 'connected_by' => $carla->id,
+            'options' => ['branch_state_id' => null, 'pr_open_state_id' => $states['Revisión de código'] ?? null, 'pr_merged_state_id' => null]]);
+
+        $commits = [];
+        foreach (self::COMMITS as [$short, $message, $author, $login, $days, $time]) {
+            $commits[$short] = RepoCommit::create(['repository_id' => $repo->id, 'sha' => $short.substr(sha1($short), 0, 33), 'message' => $message, 'author_name' => $author, 'author_login' => $login, 'committed_at' => $this->at($days, $time)]);
+        }
+        $prs = [];
+        foreach ([[212, 'PCL-87 consulta preparada', 'luis-p', 'abierto', 'pcl-87-consulta-preparada', 36, 12, 'pendiente', 0, []],
+            [209, 'PCL-85 límite de intentos', 'marco-r', 'abierto', 'pcl-85-limite-intentos', 96, 24, 'aprobada', 2, [['login' => 'luis-p', 'state' => 'APPROVED', 'at' => $this->at(1, '18:00')->toIso8601String()]]],
+            [207, 'Refactor de pagos', 'juan-s', 'fusionado', 'refactor-pagos', 450, 162, 'sin_revision', 6, []]] as [$n, $title, $login, $state, $branch, $add, $del, $review, $days, $reviews]) {
+            $prs[$n] = RepoPullRequest::create(['repository_id' => $repo->id, 'number' => $n, 'title' => $title, 'author_login' => $login, 'author_name' => ['luis-p' => 'Luis P.', 'marco-r' => 'Marco R.', 'juan-s' => 'Juan S.'][$login], 'state' => $state, 'head_branch' => $branch, 'head_sha' => sha1("pr{$n}"), 'additions' => $add, 'deletions' => $del, 'review_state' => $review, 'reviews' => $reviews, 'opened_at' => $this->at($days + 1, '09:00'), 'merged_at' => $state === 'fusionado' ? $this->at($days, '18:10') : null]);
+        }
+        foreach ([[481, 'main', 'falla', 'Falla en «Seguridad»', null, 6, 0], [480, 'pcl-87-consulta-preparada', 'correcto', null, 212, 5, 0], [479, 'pcl-85-limite-intentos', 'correcto', null, 209, 5, 1], [478, 'refactor-pagos', 'correcto', null, 207, 7, 6]] as [$n, $branch, $result, $summary, $pr, $min, $days]) {
+            CiRun::create(['repository_id' => $repo->id, 'external_id' => 9000 + $n, 'number' => $n, 'name' => 'CI', 'branch' => $branch, 'head_sha' => $pr ? $prs[$pr]->head_sha : $commits['a1f9c2e']->sha, 'result' => $result, 'summary' => $summary, 'steps' => ['Pruebas', 'Seguridad'], 'duration_seconds' => $min * 60, 'started_at' => $this->at($days, '10:05')]);
+        }
+        $issueIds = Issue::where('project_id', $project->id)->pluck('id', 'number');
+        foreach (['a1f9c2e' => 87, '77be031' => 85, '4d2e8b1' => 85, '9c41f07' => 80] as $short => $number) {
+            IssueCodeLink::create(['issue_id' => $issueIds[$number], 'commit_id' => $commits[$short]->id]);
+        }
+        foreach ([212 => 87, 209 => 85] as $n => $number) {
+            IssueCodeLink::create(['issue_id' => $issueIds[$number], 'pull_request_id' => $prs[$n]->id]);
+        }
+        RepoRelease::create(['repository_id' => $repo->id, 'tag' => 'v2.3.0', 'name' => 'v2.3.0', 'published_at' => $this->at(20, '12:00'), 'version_id' => $versions['2.3']->id]);
+        RepoRelease::create(['repository_id' => $repo->id, 'tag' => 'v2.2.0', 'name' => 'v2.2.0', 'published_at' => $this->at(50, '12:00'), 'version_id' => $versions['2.2']->id]);
+
+        $env = Environment::where('project_id', $project->id)->get()->keyBy('kind');
+        $registry = app(DeploymentRegistry::class);
+        $deploys = [
+            ['produccion', '2.2.0', '2.2', null, 50, '13:00', $carla, 'correcto'],
+            ['produccion', '2.3.0', '2.3', '3f6c1ae', 20, '13:00', $carla, 'correcto'],
+            ['produccion', '2.3.1', '2.3', 'b7a0d93', 6, '19:00', $carla, 'revertido'],
+            ['staging', '2.4-rc1', '2.4', 'a1f9c2e', 8, '15:30', $carla, 'correcto'],
+            ['desarrollo', '2.4-dev', '2.4', 'a1f9c2e', 0, '10:30', null, 'correcto'],
+        ];
+        foreach ($deploys as [$kind, $label, $version, $short, $days, $time, $who, $status]) {
+            $d = $registry->record($project, $env[$kind], ['version_label' => $label, 'version_id' => $versions[$version]->id, 'commit_sha' => $short ? $commits[$short]->sha : null, 'source' => $who ? 'manual' : 'ci', 'deployed_by_name' => $who ? null : 'CI', 'deployed_at' => $this->at($days, $time)], $who, $kind === 'produccion');
+            if ($status !== 'correcto') {
+                $d->forceFill(['status' => $status, 'status_changed_by' => $carla->id, 'status_changed_at' => $this->at($days, '21:00')])->save();
+            }
+        }
+        $this->activity($project, $carla, 'deploy.status', 'Marcó el despliegue de 2.3.1 en Producción como revertido', $this->at(6, '21:00'));
+
+        Webhook::create(['project_id' => $project->id, 'name' => 'Slack del equipo', 'url' => 'https://hooks.slack.com/services/T000/B000/demo', 'format' => 'slack', 'secret_encrypted' => Str::random(40), 'events' => ['deployment.created', 'lifecycle.phase', 'release.published'], 'active' => false, 'created_by' => $carla->id]);
+    }
+
+    private function at(int $daysAgo, string $time): Carbon
+    {
+        [$h, $m] = explode(':', $time);
+
+        $at = now()->subDays($daysAgo)->setTime((int) $h, (int) $m);
+
+        return $at->isFuture() ? now()->subMinutes(5) : $at;
+    }
+
+    private function activity(Project $project, User $user, string $action, string $summary, Carbon $at): void
+    {
+        $a = Activity::create(['project_id' => $project->id, 'user_id' => $user->id, 'action' => $action, 'summary' => $summary]);
+        $a->forceFill(['created_at' => $at])->save();
     }
 }

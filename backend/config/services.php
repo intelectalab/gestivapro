@@ -28,6 +28,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // API de GitHub para leer los repositorios de los proyectos (S3). Se cambia solo para GitHub Enterprise.
+    'github' => [
+        'api' => env('GITHUB_API_URL', 'https://api.github.com'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

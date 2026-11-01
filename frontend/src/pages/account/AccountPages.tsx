@@ -220,7 +220,7 @@ export function MfaPage() {
       </Card>
       <Card title="Firma de entregas" isNew>
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-          Con el segundo factor activo, al registrar un despliegue se guardarán la huella del paquete y tu firma. Llega en S3.
+          Para registrar un despliegue a Producción se pide el código de tu segundo factor. El registro guarda la huella del paquete (si la indicas) y queda firmado: no se puede borrar ni cambiar.
         </p>
       </Card>
     </AppShell>

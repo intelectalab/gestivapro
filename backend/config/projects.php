@@ -29,6 +29,7 @@ return [
         'subtarea' => ['Subtarea', '#4A5568'],
         'incidencia' => ['Incidencia', '#9A4A00'],
         'solicitud' => ['Solicitud', '#11509A'],
+        'requisito' => ['Requisito', '#0E7490'],
     ],
 
     'templates' => [

@@ -2,6 +2,7 @@
 
 namespace App\Support\Projects;
 
+use App\Jobs\CreateIssueBranch;
 use App\Models\Component;
 use App\Models\CustomField;
 use App\Models\Issue;
@@ -12,8 +13,10 @@ use App\Models\ProjectMember;
 use App\Models\Role;
 use App\Models\Sprint;
 use App\Models\User;
+use App\Models\Version;
 use App\Models\WorkflowState;
 use App\Models\WorkflowTransition;
+use App\Support\Integrations\Webhooks;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  */
 class IssueService
 {
-    private const LABELS = ['title' => 'el título', 'priority' => 'la prioridad', 'assignee_id' => 'el responsable', 'sprint_id' => 'el sprint', 'points' => 'los puntos', 'due_on' => 'el vencimiento', 'type_id' => 'el tipo', 'component_id' => 'el componente', 'description' => 'la descripción', 'acceptance_criteria' => 'los criterios'];
+    private const LABELS = ['title' => 'el título', 'priority' => 'la prioridad', 'assignee_id' => 'el responsable', 'sprint_id' => 'el sprint', 'points' => 'los puntos', 'due_on' => 'el vencimiento', 'type_id' => 'el tipo', 'component_id' => 'el componente', 'description' => 'la descripción', 'acceptance_criteria' => 'los criterios', 'version_id' => 'la versión'];
 
     public function __construct(private readonly ProjectAccess $access) {}
 
@@ -42,7 +45,7 @@ class IssueService
             $number = (int) DB::selectOne('UPDATE projects SET issue_seq = issue_seq + 1 WHERE id = ? RETURNING issue_seq', [$project->id])->issue_seq;
             $rank = (float) (Issue::where('project_id', $project->id)->max('rank') ?? 0) + 1000;
 
-            $issue = new Issue(Arr::only($data, ['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on']));
+            $issue = new Issue(Arr::only($data, ['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'version_id']));
             $issue->forceFill([
                 'project_id' => $project->id,
                 'number' => $number,
@@ -55,9 +58,13 @@ class IssueService
             if (array_key_exists('label_ids', $data)) {
                 $this->syncLabels($issue, $data['label_ids']);
             }
+            if (array_key_exists('requirement_ids', $data)) {
+                $this->syncRequirements($issue, $data['requirement_ids'] ?? []);
+            }
             $issue->setRelation('project', $project);
             if ($log) {
                 Activities::log($project, $issue, 'issue.create', "Creó {$issue->key()} · {$issue->title}");
+                Webhooks::dispatch($project, 'issue.created', "Nueva incidencia {$issue->key()} · {$issue->title}", ['issue' => $issue->key(), 'title' => $issue->title]);
             }
 
             return $issue;
@@ -75,7 +82,7 @@ class IssueService
             $data = $this->checkRelations($project, $data, $issue);
             $changes = [];
 
-            foreach (['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'rank'] as $field) {
+            foreach (['type_id', 'title', 'description', 'acceptance_criteria', 'priority', 'assignee_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'rank', 'version_id'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $issue->{$field} = $data[$field];
                 }
@@ -99,6 +106,10 @@ class IssueService
             if (array_key_exists('label_ids', $data)) {
                 $this->syncLabels($issue, $data['label_ids']);
                 $changes[] = 'las etiquetas';
+            }
+            if (array_key_exists('requirement_ids', $data)) {
+                $this->syncRequirements($issue, $data['requirement_ids'] ?? []);
+                $changes[] = 'los requisitos que cubre';
             }
 
             if ($changes) {
@@ -130,12 +141,7 @@ class IssueService
             }
         }
 
-        $rules = WorkflowTransition::where('to_state_id', $to->id)
-            ->where(fn ($q) => $q->whereNull('from_state_id')->orWhere('from_state_id', $issue->status_id))
-            ->pluck('rule')->all();
-        if ($to->category === 'terminado' && $project->require_acceptance) {
-            $rules[] = 'criteria';
-        }
+        $rules = $this->rulesFor($issue, $to);
 
         if (in_array('criteria', $rules, true) && ! $issue->criteriaMet()) {
             $this->fail('status_id', 'Marca todos los criterios de aceptación antes de pasarla a «'.$to->name.'».');
@@ -147,10 +153,71 @@ class IssueService
             $issue->forceFill(['approved_by' => $actor->id, 'approved_at' => now()]);
         }
 
+        $this->applyMove($issue, $to, "Movió {$issue->key()}");
+    }
+
+    /**
+     * Movimiento automático (desde GitHub): respeta las reglas del flujo y no las salta.
+     * Solo avanza (nunca devuelve una incidencia a un estado anterior). Devuelve null si la movió
+     * o el motivo por el que no lo hizo.
+     */
+    public function autoTransition(Issue $issue, WorkflowState $to, string $origin): ?string
+    {
+        $issue->loadMissing('status', 'project');
+        if ($issue->status_id === $to->id || ($issue->status && $issue->status->position >= $to->position)) {
+            return 'ya estaba en ese estado o más adelante';
+        }
+        if ($issue->project->isArchived()) {
+            return 'el proyecto está archivado';
+        }
+
+        $reason = null;
+        $rules = $this->rulesFor($issue, $to);
+        if (in_array('approval', $rules, true)) {
+            $reason = "pasar a «{$to->name}» requiere aprobación de una persona";
+        } elseif (in_array('criteria', $rules, true) && ! $issue->criteriaMet()) {
+            $reason = 'faltan criterios de aceptación';
+        } elseif ($to->wip_limit && Issue::where('status_id', $to->id)->where('id', '!=', $issue->id)->count() >= $to->wip_limit) {
+            $reason = "«{$to->name}» llegó a su límite de {$to->wip_limit}";
+        }
+
+        if ($reason !== null) {
+            Activities::log($issue->project, $issue, 'issue.auto_skip', "Automático ({$origin}): no movió {$issue->key()} a «{$to->name}» porque {$reason}");
+
+            return $reason;
+        }
+
+        DB::transaction(function () use ($issue, $to, $origin): void {
+            $this->applyMove($issue, $to, "Automático ({$origin}): movió {$issue->key()}");
+            $issue->save();
+        });
+
+        return null;
+    }
+
+    /** @return list<string> reglas que aplican al pasar la incidencia al estado indicado */
+    private function rulesFor(Issue $issue, WorkflowState $to): array
+    {
+        $rules = WorkflowTransition::where('to_state_id', $to->id)
+            ->where(fn ($q) => $q->whereNull('from_state_id')->orWhere('from_state_id', $issue->status_id))
+            ->pluck('rule')->all();
+        if ($to->category === 'terminado' && $issue->project->require_acceptance) {
+            $rules[] = 'criteria';
+        }
+
+        return $rules;
+    }
+
+    private function applyMove(Issue $issue, WorkflowState $to, string $summary): void
+    {
+        $project = $issue->project;
         $from = $issue->status?->name;
         $issue->status_id = $to->id;
         $issue->resolved_at = $to->category === 'terminado' ? now() : null;
-        Activities::log($project, $issue, 'issue.move', "Movió {$issue->key()} de «{$from}» a «{$to->name}»", ['from' => $from, 'to' => $to->name]);
+        $issue->setRelation('status', $to);
+        Activities::log($project, $issue, 'issue.move', "{$summary} de «{$from}» a «{$to->name}»", ['from' => $from, 'to' => $to->name]);
+        Webhooks::dispatch($project, 'issue.moved', "{$issue->key()} pasó de «{$from}» a «{$to->name}»", ['issue' => $issue->key(), 'title' => $issue->title, 'from' => $from, 'to' => $to->name]);
+        CreateIssueBranch::dispatchIfEnabled($issue, $to);
     }
 
     /**
@@ -191,6 +258,20 @@ class IssueService
             if (count($valid) !== count(array_unique($data['label_ids']))) {
                 $this->fail('label_ids', 'Alguna etiqueta no es de este proyecto.');
             }
+        }
+        if (! empty($data['version_id']) && ! Version::where('project_id', $project->id)->where('status', '!=', 'cancelada')->whereKey($data['version_id'])->exists()) {
+            $this->fail('version_id', 'Esa versión no es de este proyecto o está cancelada.');
+        }
+        if (! empty($data['requirement_ids'])) {
+            $ids = array_values(array_unique(array_map('intval', $data['requirement_ids'])));
+            if ($issue && in_array($issue->id, $ids, true)) {
+                $this->fail('requirement_ids', 'Una incidencia no puede cubrirse a sí misma.');
+            }
+            $valid = Issue::where('project_id', $project->id)->whereIn('id', $ids)->whereHas('type', fn ($q) => $q->where('key', 'requisito'))->count();
+            if ($valid !== count($ids)) {
+                $this->fail('requirement_ids', 'Solo se pueden elegir requisitos de este proyecto.');
+            }
+            $data['requirement_ids'] = $ids;
         }
         if (array_key_exists('acceptance_criteria', $data)) {
             $data['acceptance_criteria'] = array_values(array_map(fn (array $c) => ['text' => trim((string) $c['text']), 'done' => (bool) ($c['done'] ?? false)], array_filter($data['acceptance_criteria'] ?? [], fn ($c) => trim((string) ($c['text'] ?? '')) !== '')));
@@ -246,6 +327,15 @@ class IssueService
         DB::table('issue_labels')->where('issue_id', $issue->id)->delete();
         foreach (array_unique($labelIds) as $labelId) {
             DB::table('issue_labels')->insert(['org_id' => $issue->org_id, 'issue_id' => $issue->id, 'label_id' => $labelId]);
+        }
+    }
+
+    /** @param  list<int>  $requirementIds */
+    private function syncRequirements(Issue $issue, array $requirementIds): void
+    {
+        DB::table('issue_requirements')->where('issue_id', $issue->id)->delete();
+        foreach (array_unique($requirementIds) as $requirementId) {
+            DB::table('issue_requirements')->insert(['org_id' => $issue->org_id, 'issue_id' => $issue->id, 'requirement_id' => $requirementId]);
         }
     }
 

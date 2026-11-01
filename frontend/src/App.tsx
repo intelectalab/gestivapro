@@ -18,6 +18,8 @@ import { PendingPage } from './pages/PendingPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
 import { BacklogPage } from './pages/projects/BacklogPage'
 import { BoardPage } from './pages/projects/BoardPage'
+import { CodeRoute } from './pages/projects/CodePages'
+import { CycleRoute, LifecyclePortfolioPage } from './pages/projects/LifecyclePages'
 import { IssuePage } from './pages/projects/IssuePage'
 import { ListPage, TablePage } from './pages/projects/ListPages'
 import { MyWorkPage, TypesPage } from './pages/projects/MyWorkPage'
@@ -25,6 +27,7 @@ import { ProjectConfigRoute } from './pages/projects/ProjectConfigPages'
 import { ProjectRoute, ProjectShell } from './pages/projects/ProjectRoute'
 import { ProjectsPage, SummaryPage, TemplatesPage } from './pages/projects/ProjectsPages'
 import { ActivityPage, TeamPage } from './pages/projects/TeamPages'
+import { VersionsPage } from './pages/projects/VersionsPage'
 import { EmptyState } from './components/ui'
 import { findNav } from './layout/navigation'
 
@@ -132,6 +135,7 @@ export default function App() {
             <Route path="/mi-trabajo" element={<Protected><MyWorkPage /></Protected>} />
             <Route path="/proyectos" element={<Protected><ProjectsPage /></Protected>} />
             <Route path="/proyectos/plantillas" element={<Protected><TemplatesPage /></Protected>} />
+            <Route path="/ciclo-de-vida" element={<Protected><LifecyclePortfolioPage /></Protected>} />
             <Route path="/proyectos/:key" element={<Protected><ProjectRoute /></Protected>}>
               <Route index element={<Navigate to="resumen" replace />} />
               <Route path="resumen" element={<SummaryPage />} />
@@ -142,6 +146,11 @@ export default function App() {
               <Route path="incidencias/:number" element={<IssuePage />} />
               <Route path="equipo" element={<TeamPage />} />
               <Route path="actividad" element={<ActivityPage />} />
+              <Route path="versiones" element={<VersionsPage />} />
+              <Route path="codigo" element={<CodeRoute />} />
+              <Route path="codigo/:tab" element={<CodeRoute />} />
+              <Route path="ciclo" element={<CycleRoute />} />
+              <Route path="ciclo/:tab" element={<CycleRoute />} />
               <Route path="configuracion" element={<Navigate to="general" replace />} />
               <Route path="configuracion/:tab" element={<ProjectConfigRoute />} />
               <Route path="*" element={<ProjectPending />} />

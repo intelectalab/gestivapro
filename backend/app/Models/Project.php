@@ -6,6 +6,7 @@ use App\Support\Tenancy\BelongsToOrg;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -26,11 +27,11 @@ class Project extends Model
 
     public const CATEGORIES = ['cliente', 'generico', 'sin_cliente'];
 
-    protected $fillable = ['key', 'name', 'description', 'methodology', 'lifecycle', 'sprint_days', 'visibility', 'status', 'category', 'client_name', 'require_acceptance', 'apply_delivery_standard', 'lead_id', 'created_by'];
+    protected $fillable = ['key', 'name', 'description', 'methodology', 'lifecycle', 'sprint_days', 'visibility', 'status', 'category', 'client_name', 'require_acceptance', 'apply_delivery_standard', 'lead_id', 'created_by', 'lifecycle_block'];
 
     protected function casts(): array
     {
-        return ['require_acceptance' => 'boolean', 'apply_delivery_standard' => 'boolean'];
+        return ['require_acceptance' => 'boolean', 'apply_delivery_standard' => 'boolean', 'lifecycle_block' => 'boolean'];
     }
 
     public function getRouteKeyName(): string
@@ -91,5 +92,25 @@ class Project extends Model
     public function issues(): HasMany
     {
         return $this->hasMany(Issue::class);
+    }
+
+    public function repository(): HasOne
+    {
+        return $this->hasOne(Repository::class);
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(Version::class);
+    }
+
+    public function environments(): HasMany
+    {
+        return $this->hasMany(Environment::class)->orderBy('position');
+    }
+
+    public function phases(): HasMany
+    {
+        return $this->hasMany(LifecyclePhase::class)->orderBy('position');
     }
 }

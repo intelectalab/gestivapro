@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S2 · Proyectos e incidencias'
+export const VERSION = 'S3 · Código y ciclo de vida'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -44,6 +44,18 @@ export const SCREENS = {
   miTrabajo: { path: '/mi-trabajo', title: 'Mi trabajo', as: 'dev', wait: 'PCL-87' },
   listaQa: { path: '/proyectos/PCL/lista', title: 'Lista para QA', as: 'qa', wait: 'PCL-85' },
   tipos: { path: '/configuracion/tipos', title: 'Tipos de incidencia', as: 'superadmin', wait: 'Tipos disponibles' },
+  versiones: { path: '/proyectos/PCL/versiones', title: 'Versiones', as: 'lider', wait: 'Liberada' },
+  codigo: { path: '/proyectos/PCL/codigo', title: 'Código (GitHub) · Evaluación', as: 'lider', wait: '#212' },
+  codigoPr: { path: '/proyectos/PCL/codigo/pr', title: 'Pull requests', as: 'dev', wait: '#212' },
+  codigoCi: { path: '/proyectos/PCL/codigo/ci', title: 'CI / Builds', as: 'dev', wait: '#481' },
+  conexion: { path: '/proyectos/PCL/codigo/conexion', title: 'Conexión con GitHub', as: 'lider', wait: 'Automatismos' },
+  ciclo: { path: '/proyectos/PCL/ciclo', title: 'Ciclo de vida del proyecto', as: 'lider', wait: 'Liberación y despliegue' },
+  cicloQa: { path: '/proyectos/PCL/ciclo', title: 'Puertas del ciclo de vida', as: 'qa', wait: 'Liberación y despliegue' },
+  entornos: { path: '/proyectos/PCL/ciclo/entornos', title: 'Entornos y despliegues', as: 'lider', wait: 'Historial de despliegues' },
+  trazabilidad: { path: '/proyectos/PCL/ciclo/trazabilidad', title: 'Trazabilidad', as: 'lider', wait: 'Consulta de pagos' },
+  orquestacion: { path: '/proyectos/PCL/ciclo/orquestacion', title: 'Orquestación', as: 'lider', wait: 'Fases y puertas' },
+  integraciones: { path: '/proyectos/PCL/configuracion/integraciones', title: 'Integraciones', as: 'lider', wait: 'Runner de escaneo' },
+  cicloGeneral: { path: '/ciclo-de-vida', title: 'Ciclo de vida de todos los proyectos', as: 'revision', wait: 'Portal de Pagos PCL' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -127,6 +139,49 @@ const LEAD = [
   P('Plantillas propias', ['Guarda un proyecto como plantilla (con o sin sus incidencias) y úsala para crear otros iguales.'], 'plantillas'),
 ]
 
+/** S3: lo que ve quien trabaja el código (desarrollo y QA). */
+const CODE_WORK = [
+  P('Código (GitHub)', [
+    'En Código ves los pull requests, los commits de la rama principal, las ejecuciones del CI y los releases del repositorio del proyecto. Del código solo se guardan datos (título, autor, fecha, tamaño, resultado), nunca los archivos.',
+    'Para que un commit o un PR aparezca en una incidencia, escribe su clave (por ejemplo PCL-87) en el nombre de la rama, en el mensaje del commit o en el título del PR. En la ficha de la incidencia aparece en «Rama y PR».',
+    'Los datos se leen de GitHub cada 5 minutos; con «Sincronizar ahora» se leen al momento.',
+  ], 'codigoPr'),
+  P('CI / Builds', ['Cada ejecución de GitHub Actions con su rama, sus pasos, el resultado y cuánto duró. El paso de seguridad llega en S4.'], 'codigoCi'),
+  P('Versión y requisito de una incidencia', [
+    'En los detalles de la incidencia eliges a qué versión pertenece y qué requisito cubre. Los requisitos son incidencias de tipo «Requisito».',
+  ], 'incidencia'),
+]
+
+/** S3: lo que maneja el líder. */
+const CODE_LEAD = [
+  P('Conectar el repositorio', [
+    'En Código · Conexión escribe el repositorio (dueño/nombre) y pega un token de GitHub «fine-grained» que solo vea ese repositorio. Antes de guardar, el sistema prueba el token. Se guarda cifrado: después solo se muestran sus últimos 4 caracteres.',
+    'Automatismos (apagados de fábrica): crear la rama al mover una incidencia a «En progreso», moverla al abrir un PR y moverla al fusionarlo. Respetan las reglas del flujo: si un paso requiere aprobación o criterios, no se salta y queda anotado en la actividad.',
+    'El aviso instantáneo de GitHub (webhook) necesita una dirección pública; se activa cuando haya dominio. Mientras tanto basta la lectura cada 5 minutos.',
+  ], 'conexion'),
+  P('Evaluación (métricas DORA)', [
+    'Frecuencia de despliegue, tiempo de cambio (del commit a Producción), fallos de cambio (despliegues marcados como fallidos o revertidos) y PR grandes fusionados sin revisión. Se calculan con los últimos 30 días; si no hay datos, lo dice.',
+  ], 'codigo'),
+  P('Versiones', [
+    'Crea versiones con su fecha de entrega y cámbiales el estado: Planificada, En curso, Liberada o Cancelada. Un release de GitHub (v2.3.0) se enlaza solo con la versión 2.3.',
+    'En S5, para liberar se exigirá el Estándar mínimo completo.',
+  ], 'versiones'),
+  P('Entornos y despliegues', [
+    'TaskFlow anota qué versión está en cada entorno; no instala nada. Con «Registrar despliegue» eliges entorno y versión, y puedes indicar el commit y la huella SHA-256 del paquete.',
+    'Producción pide el permiso «Desplegar a Producción» y el código de tu segundo factor. Cada registro queda firmado: no se puede borrar ni cambiar; solo su estado (fallido o revertido).',
+  ], 'entornos'),
+  P('Fases y puertas', [
+    'Cada proyecto tiene las fases de su modelo (Ágil, Cascada, DevOps o Híbrido). Una fase avanza cuando sus puertas cumplen: las manuales las aprueba alguien con «Aprobar»; las automáticas las revisa el sistema (CI en verde, despliegue en Staging, incidencias de la versión terminadas).',
+    'Las puertas de seguridad se muestran desde ya, pero bloquean recién en S5.',
+  ], 'ciclo'),
+  P('Trazabilidad', ['Cada requisito con las incidencias que lo cubren, sus PR, cuántos criterios de aceptación están cumplidos y el entorno más avanzado donde está desplegado.'], 'trazabilidad'),
+  P('Orquestación', ['Cambia el modelo (reinicia las fases), renombra, ordena, agrega o quita fases y puertas, y decide si una puerta que falla bloquea el avance.'], 'orquestacion'),
+  P('Integraciones', [
+    'En Configuración · Integraciones agregas webhooks de salida para avisar a otro sistema (formato genérico firmado o Slack) cuando se crea o mueve una incidencia, hay un despliegue, cambia una fase o se publica un release.',
+    'Solo se aceptan direcciones https públicas, y con «Probar» envías un aviso de prueba.',
+  ], 'integraciones'),
+]
+
 const ADMIN = [
   P('Usuarios e invitaciones', [
     'En Configuración · Usuarios ves a las personas de tu organización, su rol, si usan segundo factor, si están bloqueadas y su último ingreso.',
@@ -184,15 +239,15 @@ export const ROLES = [
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [...LEAD, ...WORK],
-    coming: [['Conectar GitHub y ver despliegues por ambiente', 'S3'], ['Entrega con el Estándar mínimo y semáforo', 'S5'], ['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
+    sections: [...LEAD, ...CODE_LEAD, ...WORK, ...CODE_WORK],
+    coming: [['Seguridad: activos y escaneos', 'S4'], ['Entrega con el Estándar mínimo y semáforo', 'S5'], ['Gantt, calendario, hoja de ruta y registro de horas', 'S6']],
   },
   {
     file: 'Manual-Desarrollador',
     name: 'Desarrollador',
     intro: 'Trabaja sus incidencias y corrige los hallazgos de seguridad que le asignan.',
-    sections: WORK,
-    coming: [['Commits, PR y CI del proyecto', 'S3'], ['Atender hallazgos con plazo', 'S5'], ['Registrar horas con el temporizador', 'S6']],
+    sections: [...WORK, ...CODE_WORK, P('Registrar despliegues', ['Puedes registrar despliegues en Desarrollo y Staging. Producción la registra el líder con su segundo factor.'], 'entornos')],
+    coming: [['Escaneos de seguridad desde el CI', 'S4'], ['Atender hallazgos con plazo', 'S5'], ['Registrar horas con el temporizador', 'S6']],
   },
   {
     file: 'Manual-QA-y-Revision',
@@ -201,6 +256,9 @@ export const ROLES = [
     sections: [
       P('Verificar en el flujo', ['QA puede mover incidencias a «Hecho» y marcar los criterios de aceptación aunque no pueda editar su contenido. Si una transición requiere aprobación, queda registrado quién aprobó.'], 'listaQa'),
       ...WORK,
+      ...CODE_WORK,
+      P('Aprobar puertas del ciclo de vida', ['QA y el Área de revisión aprueban las puertas manuales (por ejemplo «Pruebas de QA aprobadas») y avanzan la fase cuando todo cumple.'], 'cicloQa'),
+      P('Ciclo de vida de todos los proyectos', ['En el menú Ciclo de vida ves la fase de cada proyecto, cuántas puertas cumplen y qué lo está frenando.'], 'cicloGeneral'),
       P('Bitácora', ['El Área de revisión ve todos los proyectos (aunque sean privados) y puede consultar la bitácora de la organización en Configuración · Auditoría. Puede comentar, pero no editar.'], 'bitacora'),
     ],
     coming: [['Lanzar escaneos y revisar resultados', 'S4'], ['Verificar la entrega punto por punto y semáforo de entregas', 'S5']],
@@ -216,7 +274,10 @@ export const ROLES = [
     file: 'Manual-Cliente',
     name: 'Cliente y Cliente auditado',
     intro: 'Sigue el avance de su proyecto y, si contrató auditoría, ve sus informes en el portal.',
-    sections: [P('Seguir el proyecto', ['Con el rol «Cliente / Observador» ves el proyecto y sus incidencias y puedes comentar, pero no crear ni cambiar incidencias.'], 'resumen')],
+    sections: [
+      P('Seguir el proyecto', ['Con el rol «Cliente / Observador» ves el proyecto y sus incidencias y puedes comentar, pero no crear ni cambiar incidencias.'], 'resumen'),
+      P('Versiones y entornos', ['Ves las versiones con su fecha y en Ciclo de vida · Entornos y despliegues qué versión está instalada en cada entorno. El código del proyecto no se muestra a los clientes.'], 'versiones'),
+    ],
     coming: [['Portal del cliente con informes y hallazgos abiertos', 'S11']],
   },
 ]

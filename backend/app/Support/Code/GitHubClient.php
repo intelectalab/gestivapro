@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Support\Code;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Lectura del repositorio en la API de GitHub con el token del proyecto. Solo se piden datos
+ * (commits, PR, ejecuciones, releases, despliegues), nunca el contenido de los archivos.
+ * La única escritura es crear una rama, y solo si el proyecto lo activó.
+ */
+class GitHubClient
+{
+    private const PER_PAGE = 100;
+
+    public function __construct(private readonly string $token, private readonly string $owner, private readonly string $repo) {}
+
+    /** @return array<string, mixed> */
+    public function repository(): array
+    {
+        return $this->get('');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function commits(string $branch, string $sinceIso, int $max): array
+    {
+        return $this->pages('/commits', ['sha' => $branch, 'since' => $sinceIso], $max);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function pullRequests(int $max): array
+    {
+        return $this->pages('/pulls', ['state' => 'all', 'sort' => 'updated', 'direction' => 'desc'], $max);
+    }
+
+    /** @return array<string, mixed> */
+    public function pullRequest(int $number): array
+    {
+        return $this->get("/pulls/{$number}");
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function reviews(int $number): array
+    {
+        return $this->pages("/pulls/{$number}/reviews", [], 100);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function workflowRuns(int $max): array
+    {
+        return array_slice($this->get('/actions/runs', ['per_page' => min($max, self::PER_PAGE)])['workflow_runs'] ?? [], 0, $max);
+    }
+
+    /** @return list<string> nombres de los trabajos de una ejecución */
+    public function runJobs(int $runId): array
+    {
+        return array_values(array_map(fn (array $job) => (string) $job['name'], $this->get("/actions/runs/{$runId}/jobs")['jobs'] ?? []));
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function releases(int $max): array
+    {
+        return $this->pages('/releases', [], $max);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function deployments(int $max): array
+    {
+        return $this->pages('/deployments', [], $max);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function deploymentStatuses(int $deploymentId): array
+    {
+        return $this->pages("/deployments/{$deploymentId}/statuses", [], 10);
+    }
+
+    /** Crea la rama desde la principal. Devuelve false si ya existía. */
+    public function createBranch(string $branch, string $from): bool
+    {
+        $base = $this->get('/git/ref/heads/'.rawurlencode($from));
+        $response = $this->send(fn (PendingRequest $http) => $http->post($this->url('/git/refs'), ['ref' => "refs/heads/{$branch}", 'sha' => $base['object']['sha'] ?? '']));
+        if ($response->status() === 422) {
+            return false;
+        }
+        $this->ensureOk($response);
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     * @return array<string, mixed>
+     */
+    private function get(string $path, array $query = []): array
+    {
+        $response = $this->send(fn (PendingRequest $http) => $http->get($this->url($path), $query));
+        $this->ensureOk($response);
+
+        return (array) $response->json();
+    }
+
+    /**
+     * Recorre páginas hasta juntar $max elementos.
+     *
+     * @param  array<string, mixed>  $query
+     * @return list<array<string, mixed>>
+     */
+    private function pages(string $path, array $query, int $max): array
+    {
+        $items = [];
+        for ($page = 1; count($items) < $max && $page <= 10; $page++) {
+            $batch = $this->get($path, $query + ['per_page' => self::PER_PAGE, 'page' => $page]);
+            $items = array_merge($items, array_values($batch));
+            if (count($batch) < self::PER_PAGE) {
+                break;
+            }
+        }
+
+        return array_slice($items, 0, $max);
+    }
+
+    private function url(string $path): string
+    {
+        return rtrim((string) config('services.github.api'), '/').'/repos/'.rawurlencode($this->owner).'/'.rawurlencode($this->repo).$path;
+    }
+
+    /** @param  callable(PendingRequest): Response  $call */
+    private function send(callable $call): Response
+    {
+        $http = Http::withToken($this->token)
+            ->withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => 'TaskFlow-Audit'])
+            ->withOptions(['allow_redirects' => false])
+            ->timeout(15)
+            ->connectTimeout(5);
+
+        try {
+            return $call($http);
+        } catch (ConnectionException) {
+            throw new GitHubException('No hay conexión con GitHub. Se volverá a intentar en la próxima sincronización.');
+        }
+    }
+
+    private function ensureOk(Response $response): void
+    {
+        if ($response->successful()) {
+            return;
+        }
+
+        throw new GitHubException(match (true) {
+            $response->status() === 401 => 'GitHub no aceptó el token: puede que haya vencido o que lo hayan revocado.',
+            $response->status() === 403 && $response->header('X-RateLimit-Remaining') === '0' => 'GitHub pidió esperar (límite de consultas). Se volverá a intentar más tarde.',
+            $response->status() === 403 => 'El token no tiene permiso para leer esto en el repositorio.',
+            $response->status() === 404 => 'No encontramos el repositorio o el token no tiene acceso a él.',
+            default => "GitHub respondió con un error ({$response->status()}).",
+        }, $response->status());
+    }
+}

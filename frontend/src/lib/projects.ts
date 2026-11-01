@@ -74,6 +74,12 @@ export type IssueDetail = IssueRow & {
   comments: { id: number; user: string | null; mine: boolean; body: string; at: string; edited: boolean }[]
   activity: { at: string; user: string; summary: string }[]
   can_edit: boolean
+  version: { id: number; name: string } | null
+  version_options: { id: number; name: string; status: string }[]
+  requirements: { id: number; key: string; number: number; title: string }[]
+  covered_by: { key: string; number: number; title: string }[]
+  requirement_options: { id: number; key: string; title: string }[]
+  code: null | { pull_requests: { number: number; title: string; state: string; url: string | null }[]; commits: { short: string; message: string; url: string | null }[] }
 }
 
 export type Priority = 'critica' | 'alta' | 'media' | 'baja'
@@ -92,6 +98,17 @@ export const METHODOLOGY: Record<string, string> = { scrum: 'Scrum', kanban: 'Ka
 export const CATEGORY_TONE: Record<State['category'], ChipTone> = { pendiente: 'gris', en_curso: 'baja', terminado: 'ok' }
 
 export const shortDate = (iso: string | null) => (iso ? new Date(iso + (iso.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }) : '—')
+
+/** «Hoy 10:02», «Ayer 17:20» o la fecha corta. */
+export function when(iso: string | null): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  const time = d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const days = Math.round((new Date(new Date().toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000)
+  if (days === 0) return `Hoy ${time}`
+  if (days === 1) return `Ayer ${time}`
+  return shortDate(iso)
+}
 
 export const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 
