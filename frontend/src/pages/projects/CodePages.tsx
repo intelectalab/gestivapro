@@ -15,7 +15,7 @@ const TABS = [
   { slug: '', label: 'Evaluación', title: 'Código (GitHub)', intro: 'Repositorio conectado, PR, CI y métricas DORA.' },
   { slug: 'pr', label: 'Pull requests', title: 'Pull requests', intro: 'PR abiertos y cerrados, vinculados a incidencias por la clave en el título o la rama.' },
   { slug: 'commits', label: 'Commits', title: 'Commits', intro: 'Commits recientes de la rama principal.' },
-  { slug: 'ci', label: 'CI / Builds', title: 'CI / Builds', intro: 'Ejecuciones de integración continua (GitHub Actions). El paso de seguridad llega en S4.' },
+  { slug: 'ci', label: 'CI / Builds', title: 'CI / Builds', intro: 'Ejecuciones de integración continua (GitHub Actions). Para que el CI envíe sus escaneos, ve a Seguridad › Conectar CI.' },
   { slug: 'releases', label: 'Releases', title: 'Releases', intro: 'Releases publicados en GitHub y su versión en el proyecto.' },
   { slug: 'contribuidores', label: 'Contribuidores', title: 'Contribuidores', intro: 'Quién aporta código y cuánto revisa (últimos 30 días).' },
   { slug: 'conexion', label: 'Conexión', title: 'Conexión', intro: 'Repositorio de GitHub conectado y opciones de vinculación.' },
@@ -154,7 +154,7 @@ function OverviewTab() {
       {d && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Últimos 30 días: {d.prod_deployments} despliegues a Producción y {d.large_prs} PR fusionados de más de {d.large_pr_lines} líneas.</p>}
       <Card title="Pull requests recientes">
         <Table columns={prColumns(false)} rows={data?.pull_requests ?? []} rowKey={(p) => p.number} empty={data ? 'Todavía no hay pull requests.' : 'Cargando…'} />
-        <span className="muted" style={{ fontSize: 13 }}>Ver riesgo del código hecho con IA: llega en S12.</span>
+        <Link to={`/proyectos/${project.key}/seguridad/riesgo-ia`} style={{ fontSize: 13 }}>Ver el riesgo del código hecho con IA</Link>
       </Card>
     </CodeShell>
   )
@@ -245,7 +245,7 @@ function ReleasesTab() {
           </select>
         ) : (r.version?.name ?? '—'),
     },
-    { key: 'e', title: 'Estándar mínimo', render: () => <span className="muted">Llega en S5</span> },
+    { key: 'e', title: 'Estándar mínimo', render: (r) => (r.version ? <Link to={`/proyectos/${project.key}/entrega`}>Ver semáforo</Link> : <span className="muted">—</span>) },
   ]
   return (
     <CodeShell slug="releases">

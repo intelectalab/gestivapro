@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Toast } from '../../components/feedback'
-import { Card, Chip, Kpi, KpiGrid, NewBadge } from '../../components/ui'
+import { Card, Chip, Kpi, KpiGrid } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
 import { shortDate, type Priority } from '../../lib/projects'
@@ -9,7 +9,7 @@ import { ConfigLayout } from '../config/ConfigLayout'
 import { PriorityChip } from './shared'
 
 type Row = { project_key: string; project: string; number: number; key: string; title: string; priority: Priority; status: string; status_category: string; due_on: string | null; type: string }
-type Data = { issues: Row[]; counts: { assigned: number; due_today: number; this_week: number; overdue: number } }
+type Data = { issues: Row[]; counts: { assigned: number; due_today: number; this_week: number; overdue: number; findings: number } }
 
 /** Mi trabajo: mis incidencias abiertas en todos mis proyectos. */
 export function MyWorkPage() {
@@ -34,7 +34,7 @@ export function MyWorkPage() {
         <Kpi value={data?.counts.assigned ?? '—'} label="Asignadas" color="var(--info)" />
         <Kpi value={data?.counts.due_today ?? '—'} label="Vencen hoy" color="var(--danger)" />
         <Kpi value={data?.counts.this_week ?? '—'} label="Esta semana" color="var(--accent)" />
-        <Kpi value="—" label="Hallazgos de seguridad asignados (S5)" color="var(--warning)" />
+        <Kpi value={data?.counts.findings ?? '—'} label="Hallazgos de seguridad asignados" color="var(--warning)" />
       </KpiGrid>
       <Card title="Incidencias">
         <input className="in" placeholder="Filtrar por texto…" aria-label="Filtrar" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -100,7 +100,6 @@ export function TypesPage() {
             </tbody>
           </table>
         </div>
-        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Los tipos de hallazgo de seguridad se agregan en S5 <NewBadge /></p>
       </Card>
       <Toast message={toast} onDone={() => setToast(null)} />
     </ConfigLayout>

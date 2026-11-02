@@ -44,7 +44,7 @@ export function LifecyclePortfolioPage() {
   ]
   return (
     <AppShell crumb="Proyectos" title="Ciclo de vida">
-      <p className="muted" style={{ margin: '0 0 4px', fontSize: 14 }}>Fase de cada proyecto y sus puertas de calidad. Las puertas de seguridad llegan en S5 y se muestran desde ya.</p>
+      <p className="muted" style={{ margin: '0 0 4px', fontSize: 14 }}>Fase de cada proyecto y sus puertas de calidad.</p>
       <Card title="Proyectos por fase">
         <Table columns={cols} rows={data ?? []} rowKey={(r) => r.key} empty={data ? 'No ves el ciclo de vida de ningún proyecto.' : 'Cargando…'} />
       </Card>
@@ -157,7 +157,7 @@ function SummaryTab() {
         )
       })}
       {!data && <p className="muted">Cargando…</p>}
-      <span className="muted" style={{ fontSize: 13 }}>Ir al Estándar mínimo: llega en S5.</span>
+      <Link to={`/proyectos/${project.key}/entrega`} style={{ fontSize: 13 }}>Ir al Estándar mínimo</Link>
       <Toast message={toast} onDone={() => setToast(null)} />
     </CycleShell>
   )
@@ -452,7 +452,7 @@ function AddGate({ catalog, onAdd, onCancel }: { catalog: Cycle['catalog']; onAd
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', paddingLeft: 6 }}>
       <select className="in" style={{ padding: '5px 8px' }} aria-label="Tipo de puerta" value={kind} onChange={(e) => setKind(e.target.value as EditGate['kind'])}>
-        <option value="manual">Manual (la aprueba una persona)</option><option value="auto">Automática</option><option value="security">Seguridad (S5)</option>
+        <option value="manual">Manual (la aprueba una persona)</option><option value="auto">Automática</option><option value="security">Seguridad</option>
       </select>
       {kind === 'manual' && <input className="in" style={{ padding: '5px 8px' }} aria-label="Nombre de la puerta nueva" placeholder="por ejemplo Diseño revisado" value={name} onChange={(e) => setName(e.target.value)} />}
       {kind === 'auto' && <select className="in" style={{ padding: '5px 8px' }} aria-label="Comprobación" value={check} onChange={(e) => setCheck(e.target.value)}>{Object.entries(catalog.checks).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}

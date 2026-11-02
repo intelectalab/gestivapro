@@ -39,7 +39,7 @@ export function MyAccountPage() {
   return (
     <AppShell crumb="Proyectos" title="Mi cuenta" tabs={<AccountTabs current="perfil" />}>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-        Tus datos y tu contraseña. Los tokens de API para conectar el CI llegan en S4.
+        Tus datos y tu contraseña. Los tokens para conectar el CI se crean en cada proyecto, en Seguridad › Conectar CI.
       </p>
       <Card title="Perfil">
         <div className="grid-form">

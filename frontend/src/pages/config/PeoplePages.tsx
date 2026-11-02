@@ -98,7 +98,7 @@ export function UsersPage() {
   return (
     <ConfigLayout
       title="Usuarios y roles"
-      intro="Usuarios, invitaciones y su rol en la organización. El rol dentro de cada proyecto se asigna en el proyecto (S2)."
+      intro="Usuarios, invitaciones y su rol en la organización. El rol dentro de cada proyecto se asigna en el proyecto."
       actions={
         <Button variant="accent" onClick={() => { setInviteOpen(true); setRoleId('') }}>
           + Invitar usuario

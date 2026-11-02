@@ -131,7 +131,7 @@ function GeneralConfig() {
       <Card title="Acciones">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button onClick={() => setTplOpen(true)}>Guardar como plantilla</Button>
-          <Button onClick={async () => { if (!window.confirm(`¿Enviar el proyecto ${project.name} a la papelera? Nadie lo verá hasta que se restaure (S7b).`)) return; try { await api.delete(`/proyectos/${project.key}`); navigate('/proyectos') } catch (e) { setToast(readError(e).message) } }}>Enviar a la papelera</Button>
+          <Button onClick={async () => { if (!window.confirm(`¿Enviar el proyecto ${project.name} a la papelera? Nadie lo verá hasta que se restaure.`)) return; try { await api.delete(`/proyectos/${project.key}`); navigate('/proyectos') } catch (e) { setToast(readError(e).message) } }}>Enviar a la papelera</Button>
         </div>
       </Card>
       <Modal title="Guardar como plantilla" open={tplOpen} onClose={() => setTplOpen(false)} footer={<><Button onClick={() => setTplOpen(false)}>Cancelar</Button><Button variant="primary" onClick={async () => { try { setToast((await api.post<{ message: string }>(`/proyectos/${project.key}/plantilla`, tpl)).data.message); setTplOpen(false) } catch (e) { setToast(readError(e).message) } }}>Guardar</Button></>}>
@@ -218,7 +218,7 @@ function WorkflowConfig() {
               <tr>
                 <td>Hallazgo «en corrección» <NewBadge /></td>
                 <td>{names[names.length - 1]}</td>
-                <td className="muted">Re-escaneo sin el hallazgo (llega en S5)</td>
+                <td className="muted">Un escaneo que ya no lo encuentra</td>
                 <td />
               </tr>
             </tbody>
@@ -392,7 +392,7 @@ function IntegrationsConfig() {
         </div>
       ),
     })),
-    { key: 'runner', name: <>Runner de escaneo <NewBadge /></>, status: <Chip tone="gris">Llega en S4</Chip>, action: null },
+    { key: 'runner', name: <>Runner de escaneo</>, status: <Chip tone="ok">Disponible</Chip>, action: <Link className="btn s" to={`/proyectos/${project.key}/seguridad/escaneos`}>Ver escaneos</Link> },
   ]
   const cols: Column<Row>[] = [
     { key: 'n', title: 'Integración', render: (r) => r.name },

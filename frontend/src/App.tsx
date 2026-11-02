@@ -18,7 +18,7 @@ import { NoticesPage } from './pages/delivery/NoticesPages'
 import { FiltersPage, SearchPage, TrashPage } from './pages/search/SearchPages'
 import { ObjectivesPage, PortfoliosPage, RoadmapPage, TimePage, WorkloadPage } from './pages/planning/OrgPlanningPages'
 import { DeliverySettingsPage, HomeDashboard, SemaphorePage } from './pages/delivery/OrgDeliveryPages'
-import { PendingPage } from './pages/PendingPage'
+import { NoAccessPage, PendingPage } from './pages/PendingPage'
 import { GlobalAuditPage, IncidentsPage, ActivityPage as PlatformActivityPage } from './pages/platform/WatchPages'
 import { DashboardsPage, ReportDetailPage, ReportsPage } from './pages/reports/ReportsPages'
 import { ProjectReportsPage } from './pages/projects/ReportsPage'
@@ -111,14 +111,14 @@ function ConfigRoute() {
     'asistente-ia': <AssistantConfigPage />,
   }
   const meta = CONFIG_TABS.find((t) => t.slug === tab)
-  if (meta?.perm && !can(meta.perm)) return <PendingPage />
+  if (meta?.perm && !can(meta.perm)) return <NoAccessPage />
   return <>{pages[tab] ?? <PendingConfigTab slug={tab} />}</>
 }
 
 function PlatformRoute() {
   const { tab = 'organizaciones' } = useParams()
   const { me } = useSession()
-  if (!me?.user.is_platform_admin) return <PendingPage />
+  if (!me?.user.is_platform_admin) return <NoAccessPage />
   if (tab === 'organizaciones') return <OrganizationsPage />
   if (tab === 'usuarios') return <PlatformUsersPage />
   if (tab === 'runners') return <RunnersPage />

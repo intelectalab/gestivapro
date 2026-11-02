@@ -118,7 +118,7 @@ export function BacklogPage() {
   return (
     <ProjectShell title="Backlog y sprints">
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-        Historias priorizadas{scrum ? ' y sprints' : ''}. Arrastra con ⠿ para cambiar el orden. Las incidencias creadas desde hallazgos llevarán la etiqueta «seguridad» (S5).
+        Historias priorizadas{scrum ? ' y sprints' : ''}. Arrastra con ⠿ para cambiar el orden. Las incidencias creadas desde hallazgos llevan la etiqueta «seguridad».
       </p>
       {!issues ? (
         <p className="muted">Cargando…</p>

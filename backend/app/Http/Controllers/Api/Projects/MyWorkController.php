@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Projects;
 
+use App\Models\Finding;
 use App\Models\Issue;
 use App\Models\IssueType;
 use App\Support\Audit\AuditLogger;
@@ -23,6 +24,10 @@ class MyWorkController extends ProjectBaseController
             ->orderByRaw('due_on is null, due_on')->orderByRaw("case priority when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")
             ->limit(200)->get();
 
+        // Hallazgos abiertos asignados a la persona, solo en proyectos donde puede ver la seguridad.
+        $secProjects = $this->projects->visibleQuery($user)->get()->filter(fn ($p) => $this->projects->can($user, $p, 'sec_view'))->pluck('id');
+        $findings = Finding::whereIn('project_id', $secProjects)->where('assignee_id', $user->id)->whereIn('status', Finding::OPEN)->count();
+
         $today = today();
 
         return response()->json(['data' => [
@@ -43,6 +48,7 @@ class MyWorkController extends ProjectBaseController
                 'due_today' => $issues->filter(fn ($i) => $i->due_on?->isSameDay($today))->count(),
                 'this_week' => $issues->filter(fn ($i) => $i->due_on && $i->due_on->between($today, $today->copy()->endOfWeek()))->count(),
                 'overdue' => $issues->filter(fn ($i) => $i->due_on && $i->due_on->lt($today))->count(),
+                'findings' => $findings,
             ],
         ]]);
     }

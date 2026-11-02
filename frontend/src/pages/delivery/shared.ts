@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import type { ChipTone } from '../../components/ui'
 
@@ -45,3 +46,24 @@ export function ago(iso: string): string {
 
 /** Aviso a la API de que se leyó, sin esperar ni mostrar errores (la campana se refresca sola). */
 export const markRead = (id: number) => api.post(`/avisos/${id}/leido`).catch(() => undefined)
+
+/** Semáforo de entrega de un proyecto, como lo devuelve /entregas. */
+export type DeliveryLight = { key: string; light: Light; version: string | null; date: string | null; findings: number; pass_count: number }
+
+/**
+ * Semáforo de entrega de los proyectos que la persona puede ver con seguridad (los demás no aparecen).
+ * Si no tiene permiso o falla, queda vacío: la pantalla muestra «—».
+ */
+export function useDeliveryLights(): Record<string, DeliveryLight> {
+  const [lights, setLights] = useState<Record<string, DeliveryLight>>({})
+  useEffect(() => {
+    let alive = true
+    api.get<{ data: { rows: DeliveryLight[] } }>('/entregas')
+      .then(({ data }) => alive && setLights(Object.fromEntries(data.data.rows.map((r) => [r.key, r]))))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+  return lights
+}

@@ -8,6 +8,8 @@ import { api, readError } from '../../lib/api'
 import { METHODOLOGY, useProject } from '../../lib/projects'
 import { useSession } from '../../lib/session'
 import { useSubmit } from '../../lib/useSubmit'
+import { dmy, LIGHT_SHORT, useDeliveryLights } from '../delivery/shared'
+import '../delivery/delivery.css'
 import { NewProjectModal } from './NewProjectModal'
 import { ProjectShell } from './ProjectRoute'
 
@@ -28,6 +30,7 @@ const STATUS_TONE: Record<string, 'ok' | 'media' | 'gris'> = { activo: 'ok', pau
 export function ProjectsPage() {
   const [rows, setRows] = useState<ProjectRow[] | null>(null)
   const [q, setQ] = useState('')
+  const lights = useDeliveryLights()
 
   useEffect(() => {
     let alive = true
@@ -42,7 +45,14 @@ export function ProjectsPage() {
     { key: 'name', title: 'Proyecto', render: (r) => (<><Link to={`/proyectos/${r.key}/resumen`}><b>{r.name}</b></Link><div className="muted" style={{ fontSize: 12 }}>{r.key} · {METHODOLOGY[r.methodology]}{r.visibility === 'organizacion' ? ' · visible para la organización' : ''}</div></>) },
     { key: 'progress', title: 'Avance', render: (r) => <div style={{ minWidth: 120 }}><ProgressBar value={r.progress} /></div> },
     { key: 'pct', title: '%', render: (r) => `${r.progress}%` },
-    { key: 'delivery', title: 'Entrega (S5)', render: () => <span className="muted" title="El semáforo de entrega llega en S5">—</span> },
+    {
+      key: 'delivery', title: 'Entrega', render: (r) => {
+        const l = lights[r.key]
+        return l
+          ? <Link to={`/proyectos/${r.key}/entrega`} title={`Versión ${l.version ?? '—'} · ${l.pass_count} de 21 puntos`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}><span className={`dl-dot ${l.light}`} /> {LIGHT_SHORT[l.light]}</Link>
+          : <span className="muted" title="Sin Estándar mínimo o sin permiso para ver la seguridad del proyecto">—</span>
+      },
+    },
     { key: 'status', title: 'Estado', render: (r) => <Chip tone={STATUS_TONE[r.status] ?? 'gris'}>{r.status}</Chip> },
     { key: 'lead', title: 'Líder', render: (r) => r.lead ?? '—' },
     { key: 'board', title: '', render: (r) => <Link className="btn s" to={`/proyectos/${r.key}/tablero`}>Tablero</Link> },
@@ -51,7 +61,7 @@ export function ProjectsPage() {
   return (
     <AppShell crumb="Proyectos" title="Proyectos" tabs={<ProjectsTabs />}>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-        Todos los proyectos que puedes ver, con su avance. El semáforo de la próxima entrega llega en S5.
+        Todos los proyectos que puedes ver, con su avance y el semáforo de su próxima entrega.
       </p>
       <Card title={rows ? `${rows.length} proyectos` : 'Proyectos'}>
         <input className="in" placeholder="Filtrar por nombre o clave…" aria-label="Filtrar proyectos" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -142,6 +152,7 @@ export function TemplatesPage() {
 export function SummaryPage() {
   const { project } = useProject()
   const s = project.summary
+  const delivery = useDeliveryLights()[project.key]
 
   return (
     <ProjectShell title="Resumen">
@@ -151,7 +162,7 @@ export function SummaryPage() {
         <Kpi value={s.in_progress} label="En curso" color="var(--info)" />
         <Kpi value={s.open} label="Abiertas" color="var(--accent)" />
         <Kpi value={s.overdue} label="Atrasadas" color="var(--danger)" />
-        <Kpi value="—" label="Hallazgos críticos y altos (S4)" color="var(--warning)" />
+        <Kpi value={delivery ? delivery.findings : '—'} label="Hallazgos que bloquean la entrega" color="var(--warning)" />
       </KpiGrid>
       <div className="grid-form" style={{ alignItems: 'start' }}>
         {s.sprint ? (
@@ -172,10 +183,15 @@ export function SummaryPage() {
             <Link to={`/proyectos/${project.key}/${project.methodology === 'scrum' ? 'backlog' : 'tablero'}`}>{project.methodology === 'scrum' ? 'Ir al backlog' : 'Ver tablero'}</Link>
           </Card>
         )}
-        <Card title="Próxima entrega" isNew>
+        <Card title="Próxima entrega">
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-            {project.apply_delivery_standard ? 'El semáforo de entrega con el Estándar mínimo (21 puntos) llega en S5.' : 'Este proyecto no aplica el Estándar mínimo de entrega.'}
+            {!project.apply_delivery_standard
+              ? 'Este proyecto no aplica el Estándar mínimo de entrega.'
+              : delivery
+                ? <><span className={`dl-dot ${delivery.light}`} /> <b>{LIGHT_SHORT[delivery.light]}</b> · versión {delivery.version ?? '—'}{delivery.date ? ` · ${dmy(delivery.date)}` : ''} · {delivery.pass_count} de 21 puntos</>
+                : 'El semáforo lo ven quienes tienen acceso a la seguridad del proyecto.'}
           </p>
+          {project.apply_delivery_standard && delivery && <Link to={`/proyectos/${project.key}/entrega`}>Ver el Estándar mínimo</Link>}
         </Card>
       </div>
       {s.total === 0 && (

@@ -253,7 +253,7 @@ class ProjectsTest extends TestCase
         $this->issue('PCL', 'Para el dev', $this->leader, ['assignee_id' => $dev->id]);
         $this->issue('PCL', 'Para nadie', $this->leader);
 
-        $this->actingInOrg($dev, $this->org)->getJson('/api/mi-trabajo')->assertOk()->assertJsonCount(1, 'data.issues')->assertJsonPath('data.issues.0.key', 'PCL-1');
+        $this->actingInOrg($dev, $this->org)->getJson('/api/mi-trabajo')->assertOk()->assertJsonCount(1, 'data.issues')->assertJsonPath('data.issues.0.key', 'PCL-1')->assertJsonPath('data.counts.findings', 0);
     }
 
     // ---------- Ayudas ----------
