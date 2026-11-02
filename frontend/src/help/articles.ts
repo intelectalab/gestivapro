@@ -815,7 +815,7 @@ export const ARTICLES: HelpArticle[] = [
     match: [/^\/configuracion/],
     show: canSettings,
     intro: 'Nombre del sistema, zona horaria, logo, colores, módulos y nombres del menú de tu organización.',
-    steps: ['General: nombre visible y zona horaria.', 'Organización y apariencia: logo, colores y modo oscuro.', 'Tipos de incidencia y etiquetas de fábrica.'],
+    steps: ['General: nombre visible y zona horaria.', 'Organización y apariencia: logo, colores y modo oscuro.', 'Al subir el logo, elige una de las combinaciones de colores sugeridas, pulsa «Usar estos colores» y luego «Guardar».', 'Tipos de incidencia y etiquetas de fábrica.'],
     fail: 'si un color no se lee bien, el sistema te avisa del contraste antes de guardar.',
   },
 

@@ -23,8 +23,8 @@ export type Appearance = {
 export const DEFAULT_APPEARANCE: Appearance = {
   product_name: 'TaskFlow Audit',
   display_name: 'Proyectos',
-  primary: '#0A3A73',
-  accent: '#F4B400',
+  primary: '#1D4F91',
+  accent: '#D97706',
   theme: 'claro',
   logo_url: null,
   login_title: 'Proyectos',
@@ -46,6 +46,27 @@ export function darken(hex: string, amount: number): string {
   return '#' + [16, 8, 0].map((s) => channel(s).toString(16).padStart(2, '0')).join('')
 }
 
+/** Luminancia relativa (WCAG 2.1) de un color #RRGGBB. */
+export function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16)
+  const lin = (c: number) => {
+    const v = c / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+}
+
+/** Contraste entre dos colores (1 a 21). Para texto normal hace falta al menos 4,5. */
+export function contrast(a: string, b: string): number {
+  const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (l1 + 0.05) / (l2 + 0.05)
+}
+
+/** Texto que se lee mejor sobre ese color: blanco o casi negro. */
+export function textOn(hex: string): string {
+  return contrast(hex, '#ffffff') >= contrast(hex, '#0f172a') ? '#ffffff' : '#0f172a'
+}
+
 /** Escribe los colores de la organización en :root. Un valor inválido se ignora. */
 export function applyAppearance(a: Appearance, root: HTMLElement = document.documentElement): void {
   if (HEX.test(a.primary)) {
@@ -54,6 +75,7 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   }
   if (HEX.test(a.accent)) {
     root.style.setProperty('--accent', a.accent)
+    root.style.setProperty('--on-accent', textOn(a.accent))
   }
   document.title = a.display_name && a.display_name !== a.product_name ? `${a.display_name} · ${a.product_name}` : a.product_name
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')

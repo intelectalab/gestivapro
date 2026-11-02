@@ -67,7 +67,7 @@ class Exporter
             'rows' => array_slice($report['rows'], 0, $maxRows),
             'cut' => max(0, count($report['rows']) - $maxRows),
             'brand' => $look['display_name'] ?? 'TaskFlow Audit',
-            'color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $look['primary'] ?? '') ? $look['primary'] : '#0A3A73',
+            'color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $look['primary'] ?? '') ? $look['primary'] : '#1D4F91',
             'generated' => now()->format('d/m/Y H:i'),
         ])->render();
         $options = new Options;

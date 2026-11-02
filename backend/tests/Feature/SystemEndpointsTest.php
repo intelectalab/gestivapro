@@ -24,8 +24,8 @@ class SystemEndpointsTest extends TestCase
         $this->getJson('/api/apariencia')
             ->assertOk()
             ->assertJsonPath('data.product_name', 'TaskFlow Audit')
-            ->assertJsonPath('data.primary', '#0A3A73')
-            ->assertJsonPath('data.accent', '#F4B400');
+            ->assertJsonPath('data.primary', '#1D4F91')
+            ->assertJsonPath('data.accent', '#D97706');
     }
 
     public function test_validation_and_limit_messages_are_in_spanish(): void

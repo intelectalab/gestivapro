@@ -1,0 +1,30 @@
+/* Colores sugeridos a partir del logo y su vista previa (R-3). */
+.lc { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.lc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.lc-head h3 { font-size: 15px; }
+.lc-note { margin: 0; font-size: 13px; }
+.lc-body { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.lc-list { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.lc-list > .btn { align-self: flex-start; }
+.lc-card { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.lc-card:hover { border-color: var(--border-strong); }
+.lc-card.on { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.lc-sw { display: flex; flex: none; }
+.lc-sw i { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.lc-sw i + i { margin-left: -8px; }
+.lc-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lc-txt b { font-size: 14px; }
+.lc-txt small { font-size: 12px; overflow-wrap: anywhere; }
+.lc-adj { color: var(--chip-media); }
+
+/* Vista previa: usa solo las variables puestas en este contenedor. */
+.lc-preview { flex: 1 1 260px; min-width: 0; max-width: 420px; display: flex; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); min-height: 170px; }
+.lc-side { flex: 1 1 50%; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-right: 1px solid var(--border); background: var(--surface); }
+.lc-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; font-size: 12.5px; color: var(--side-text); }
+.lc-item.on { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); color: var(--brand); font-weight: 600; }
+.lc-item em { font-style: normal; font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+.lc-btn { margin-top: auto; align-self: flex-start; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--brand); color: #fff; }
+.lc-login { flex: 1 1 50%; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px; color: #fff; background: linear-gradient(150deg, color-mix(in srgb, var(--brand) 88%, white), var(--brand) 45%, var(--brand-dark)); }
+.lc-login b { font-size: 15px; }
+.lc-login span { font-size: 12px; opacity: 0.85; }
+[data-theme='dark'] .lc-item.on { background: color-mix(in srgb, var(--brand) 26%, var(--surface)); color: color-mix(in srgb, var(--brand) 55%, white); }

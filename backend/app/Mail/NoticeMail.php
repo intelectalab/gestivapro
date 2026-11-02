@@ -26,7 +26,7 @@ class NoticeMail extends Mailable
         public ?string $actionText = null,
         public ?string $actionUrl = null,
         public string $brandName = 'TaskFlow Audit',
-        public string $brandColor = '#0A3A73',
+        public string $brandColor = '#1D4F91',
         public ?string $code = null,
         /** @var array{name: string, data: string, mime: string}|null adjunto opcional (reportes programados, S8-5) */
         public ?array $file = null,

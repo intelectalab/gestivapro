@@ -1,0 +1,5 @@
+# TaskFlow Audit (S15): el programador de Laravel cada minuto, con el usuario «taskflow».
+# Atiende todas las tareas (sincronizar GitHub, escaneos programados, copias, avisos, cola de correos,
+# cobros, vigilancia OSV…; ver backend/routes/console.php). Copiar a /etc/cron.d/taskflow-audit.
+SHELL=/bin/bash
+* * * * * taskflow cd /var/www/taskflow-audit/backend && /usr/bin/php8.4 artisan schedule:run >> /dev/null 2>&1

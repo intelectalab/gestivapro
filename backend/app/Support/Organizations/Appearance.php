@@ -16,8 +16,8 @@ class Appearance
     public const DEFAULTS = [
         'product_name' => 'TaskFlow Audit',
         'display_name' => 'Proyectos',
-        'primary' => '#0A3A73',
-        'accent' => '#F4B400',
+        'primary' => '#1D4F91',
+        'accent' => '#D97706',
         'theme' => 'claro',
         'logo_url' => null,
         'favicon_url' => null,

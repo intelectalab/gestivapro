@@ -8,6 +8,8 @@ use App\Support\Delivery\Findings;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -30,6 +32,16 @@ class AppServiceProvider extends ServiceProvider
         // La sesión va por cookie. Los tokens «Bearer» que existen (CI y runners) los revisa su propio
         // controlador; Sanctum no debe tratarlos como tokens de API suyos.
         Sanctum::getAccessTokenFromRequestUsing(fn () => null);
+
+        // S15: en producción no se envía correo a dominios reservados que no existen (las cuentas de la
+        // demostración usan @gsc.test): rebotarían y dañarían la reputación del remitente.
+        if ($this->app->environment('production')) {
+            Event::listen(MessageSending::class, function (MessageSending $event): ?bool {
+                $real = array_filter($event->message->getTo(), fn ($a) => ! preg_match('/\.(test|invalid|example|localhost|local)$/i', $a->getAddress()));
+
+                return $real === [] ? false : null;
+            });
+        }
 
         // S7a-3: límites propios de los formularios por IP. Con «throttle:5,1» el contador de un visitante sin
         // sesión se compartía con todas las demás rutas limitadas desde la misma IP.

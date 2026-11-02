@@ -114,7 +114,7 @@ class ReportBuilder
             'url' => $url,
             'qr' => 'data:image/svg+xml;base64,'.base64_encode($qr),
             'brand' => $snapshot['issuer'],
-            'color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $look['primary'] ?? '') ? $look['primary'] : '#0A3A73',
+            'color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $look['primary'] ?? '') ? $look['primary'] : '#1D4F91',
             'verdicts' => Audit::VERDICTS,
             'dimensions' => AuditStandard::DIMENSIONS,
             'levels' => Finding::LEVELS_NAMES,

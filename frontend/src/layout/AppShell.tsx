@@ -9,6 +9,8 @@ import { PlanBanner } from '../pages/billing/PlanBanner'
 import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
 import { useAuditAccess } from '../lib/audits'
+import { ArrowLeft, Menu } from 'lucide-react'
+import { NAV_ICONS } from './navIcons'
 import { visibleNav, type NavItem } from './navigation'
 
 const BRAND_ICON = (
@@ -41,10 +43,14 @@ function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; c
       ))}
       {visibleNav(me, appearance, items).map((item, i) => {
         if (item.kind === 'section') return <div key={i} className="tf-sec">{item.label}</div>
-        if (item.kind === 'back') return <NavLink key={i} className="nv" to={item.to} end>{item.label}</NavLink>
+        if (item.kind === 'back') return <NavLink key={i} className="nv" to={item.to} end><ArrowLeft aria-hidden="true" /><span>{item.label.replace(/^← /, '')}</span></NavLink>
         if (item.kind === 'divider') return <div key={i} className="tf-div" />
         return (
           <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => `nv${isActive ? ' on' : ''}`}>
+            {(() => {
+              const Icon = NAV_ICONS[item.labelKey]
+              return Icon ? <Icon aria-hidden="true" /> : null
+            })()}
             <span>{label(item.labelKey, item.label)}</span>
             {item.isNew && <NewBadge />}
           </NavLink>
@@ -139,7 +145,7 @@ export function AppShell({ crumb, title, actions, search, tabs, nav, navContext,
       <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header className="tf-top">
           <button type="button" className="btn tf-iconbtn tf-menu-toggle" aria-controls="tf-menu" aria-expanded={menuOpen} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenuOpen((v) => !v)}>
-            ☰
+            <Menu size={18} aria-hidden="true" />
           </button>
           <div style={{ flex: '1 1 200px', minWidth: 0 }}>
             <div className="crumb">{trail}</div>

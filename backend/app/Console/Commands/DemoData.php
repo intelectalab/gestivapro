@@ -20,7 +20,7 @@ use Illuminate\Console\Command;
  */
 class DemoData extends Command
 {
-    protected $signature = 'tfa:demo';
+    protected $signature = 'tfa:demo {--produccion : En producción (S15-6): exige clave de 20+ caracteres y nadie de la demo es superadministrador}';
 
     protected $description = 'Crea organizaciones y personas de demostración (solo en local)';
 
@@ -40,21 +40,23 @@ class DemoData extends Command
 
     public function handle(ProvisionOrganization $provision, OrgContext $context): int
     {
-        if (! app()->environment('local', 'testing')) {
-            $this->error('Solo se puede usar en el entorno local.');
+        // S15-6: en producción solo con --produccion; la clave y el secreto llegan por el entorno del comando (no van en .env).
+        $production = (bool) $this->option('produccion');
+        if (! $production && ! app()->environment('local', 'testing')) {
+            $this->error('Solo se puede usar en el entorno local (en producción: --produccion, con clave y secreto propios).');
 
             return self::FAILURE;
         }
 
         $password = (string) env('DEMO_PASSWORD');
         $secret = strtoupper((string) env('DEMO_TOTP_SECRET'));
-        if (strlen($password) < 12 || preg_match('/^[A-Z2-7]{32}$/', $secret) !== 1) {
-            $this->error('Falta DEMO_PASSWORD (12+ caracteres) o DEMO_TOTP_SECRET (32 caracteres base32) en backend/.env.');
+        if (strlen($password) < ($production ? 20 : 12) || preg_match('/^[A-Z2-7]{32}$/', $secret) !== 1) {
+            $this->error('Falta DEMO_PASSWORD ('.($production ? 20 : 12).'+ caracteres) o DEMO_TOTP_SECRET (32 caracteres base32).');
 
             return self::FAILURE;
         }
 
-        $context->runAsSystem(function () use ($provision, $password, $secret): void {
+        $context->runAsSystem(function () use ($provision, $password, $secret, $production): void {
             foreach (['gsc' => ['GRUPO DE SOLUCIONES CREATIVAS', 'interna'], 'comercial-andina' => ['Comercial Andina SAC', 'saas']] as $slug => [$name, $kind]) {
                 if (! Organization::where('slug', $slug)->exists()) {
                     $provision->handle(['slug' => $slug, 'name' => $name, 'kind' => $kind]);
@@ -66,6 +68,8 @@ class DemoData extends Command
 
             foreach (self::PEOPLE as $email => [$name, $slug, $roleKey, $root]) {
                 $user = User::firstOrNew(['email' => $email]);
+                // En producción nadie de la demo es superadministrador: el real se crea con tfa:superadmin.
+                $root = $root && ! $production;
                 $user->forceFill(['name' => $name, 'password' => $password, 'password_changed_at' => now(), 'is_platform_admin' => $root, 'mfa_required' => $root, 'status' => 'activo', 'failed_logins' => 0, 'locked_until' => null])->save();
                 UserMfa::updateOrCreate(['user_id' => $user->id], ['secret_encrypted' => $secret, 'enabled_at' => now(), 'recovery_codes' => [], 'last_used_step' => null]);
 

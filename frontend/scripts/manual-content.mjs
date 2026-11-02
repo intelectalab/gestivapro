@@ -351,6 +351,7 @@ const ADMIN = [
   P('Datos de la organización', ['En Configuración · General están el nombre, el RUC, la URL pública y la zona horaria.'], 'general'),
   P('Apariencia, etiquetas y módulos', [
     'Elige el nombre visible, los colores, el tema, el texto de la pantalla de ingreso, el pie de página, el logo y el favicon. Si el color principal no deja leer bien el texto blanco, el sistema lo oscurece un poco.',
+    'Al subir el logo aparece «Colores sugeridos a partir del logo»: 3 o 4 combinaciones de color principal y acento tomadas del logo, con una vista previa del menú y de la pantalla de ingreso. Elige una, pulsa «Usar estos colores» y luego «Guardar». El logo no sale de tu navegador para calcularlas. Si el logo es gris o negro, elige los colores a mano.',
     'En Etiquetas puedes cambiar cómo se llaman los menús (por ejemplo, «Expedientes» en lugar de «Proyectos»). En Módulos apagas lo que tu organización no usa; los datos se conservan.',
   ], 'apariencia'),
   P('Seguridad de acceso', [

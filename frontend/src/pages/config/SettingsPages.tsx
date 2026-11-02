@@ -8,6 +8,7 @@ import { applyAppearance } from '../../lib/appearance'
 import { notifyAppearanceChanged, useAppearance } from '../../lib/useAppearance'
 import { useSubmit } from '../../lib/useSubmit'
 import { ConfigLayout } from './ConfigLayout'
+import { LogoColors } from './LogoColors'
 
 type Settings = {
   organization: { name: string; ruc: string | null; kind: string; slug: string }
@@ -106,6 +107,8 @@ function AppearanceForm({ data, reload }: FormProps) {
   const image = useSubmit()
   const lab = useSubmit()
   const mods = useSubmit()
+  // Logo recién elegido: de él salen los colores sugeridos (R-3).
+  const [logoFile, setLogoFile] = useState<File | null>(null)
 
   const preview = (patch: Partial<typeof v>) => {
     const next = { ...v, ...patch }
@@ -119,6 +122,7 @@ function AppearanceForm({ data, reload }: FormProps) {
       const body = new FormData()
       body.append('file', file)
       const { data } = await api.post<{ message: string }>(`/org/imagen/${kind}`, body)
+      if (kind === 'logo') setLogoFile(file)
       notifyAppearanceChanged()
       await reload()
       return data.message
@@ -140,6 +144,7 @@ function AppearanceForm({ data, reload }: FormProps) {
           <TextField label="Texto de la pantalla de ingreso" value={v.login_text} onChange={(e) => setV({ ...v, login_text: e.target.value })} error={look.field('login_text')} />
           <TextField label="Pie de página" value={v.footer} onChange={(e) => setV({ ...v, footer: e.target.value })} placeholder="Dirección, RUC, teléfono…" error={look.field('footer')} />
         </div>
+        <LogoColors logoUrl={data.appearance.logo_url} file={logoFile} primary={v.primary} accent={v.accent} onUse={(primary, accent) => preview({ primary, accent })} />
         <SaveRow form={look} onSave={() => look.run(async () => { const { data } = await api.put<{ message: string }>('/org/apariencia', v); notifyAppearanceChanged(); return data.message })} />
       </Card>
 

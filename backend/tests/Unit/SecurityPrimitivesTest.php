@@ -38,6 +38,6 @@ class SecurityPrimitivesTest extends TestCase
     {
         $this->assertSame('#0A3A73', BrandColor::readable('#0A3A73'));
         $this->assertGreaterThanOrEqual(4.5, BrandColor::contrastWithWhite(BrandColor::readable('#FFE066')));
-        $this->assertSame('#0A3A73', BrandColor::readable('nada'));
+        $this->assertSame('#1D4F91', BrandColor::readable('nada'));
     }
 }

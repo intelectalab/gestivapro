@@ -37,8 +37,8 @@
 
 .vd-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .vd-card { text-align: left; border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface, #fff); color: var(--text); cursor: pointer; display: grid; gap: 10px; font: inherit; min-width: 0; }
-.vd-card:hover, .vd-card:focus-visible { border-color: var(--brand, #0a3a73); }
-.vd-card.on { border-color: var(--brand, #0a3a73); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand, #0a3a73) 25%, transparent); }
+.vd-card:hover, .vd-card:focus-visible { border-color: var(--brand); }
+.vd-card.on { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent); }
 .vd-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .vd-head b { overflow-wrap: anywhere; }
 .vd-trend { font-size: 13px; font-weight: 700; white-space: nowrap; }

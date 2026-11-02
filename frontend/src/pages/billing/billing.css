@@ -1,7 +1,7 @@
 /* S14 · Registro público y «Plan, pagos y cuenta». */
 
 /* Registro: la marca del producto a la izquierda, el formulario a la derecha (como el prototipo). */
-.signup-brand { background: linear-gradient(160deg, #0a3a73, #062549); }
+.signup-brand { background: linear-gradient(150deg, color-mix(in srgb, var(--brand) 88%, white), var(--brand) 45%, var(--brand-dark)); }
 .signup-brand h1 { max-width: 520px; line-height: 1.15; }
 .signup-logo { display: flex; align-items: center; gap: 10px; font-family: var(--font-title); font-weight: 800; font-size: 20px; }
 .signup-logo i { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-style: normal; font-size: 16px; }
