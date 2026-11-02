@@ -34,15 +34,5 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
-        <!-- S14: las pruebas nunca llaman a Mercado Pago ni a Mifact de verdad (se simulan) y usan las series de fábrica. -->
-        <env name="MERCADOPAGO_ACCESS_TOKEN" value="" force="true"/>
-        <env name="MERCADOPAGO_WEBHOOK_SECRET" value="" force="true"/>
-        <env name="MIFACT_TOKEN" value="" force="true"/>
-        <env name="MIFACT_BASE_URL" value="https://mifact.test/api/invoiceService.svc/" force="true"/>
-        <env name="BILLING_SERIES_FACTURA" value="F001" force="true"/>
-        <env name="BILLING_SERIES_BOLETA" value="B001" force="true"/>
-        <env name="BILLING_SERIES_NOTA_FACTURA" value="FC01" force="true"/>
-        <env name="BILLING_SERIES_NOTA_BOLETA" value="BC01" force="true"/>
-        <env name="BILLING_FIRST_NUMBER" value="1" force="true"/>
     </php>
 </phpunit>

@@ -12,6 +12,7 @@ use App\Models\Plan;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\MfaService;
 use App\Support\Billing\Billing;
+use App\Support\Billing\BillingConfig;
 use App\Support\Billing\DataExport;
 use App\Support\Billing\MercadoPago;
 use App\Support\Billing\PlanLimits;
@@ -64,7 +65,9 @@ class BillingController extends Controller
             ]),
             'limit_names' => Plan::LIMITS,
             'gateway' => ['configured' => $mp->configured(), 'sandbox' => $mp->sandbox()],
-            'transfer_instructions' => (string) config('billing.transfer_instructions'),
+            // Apagada: los pagos no generan comprobante («se emitirá cuando se active la facturación electrónica»).
+            'invoicing_on' => BillingConfig::invoicingOn(),
+            'transfer_instructions' => (string) BillingConfig::mercadoPago()['transfer_instructions'],
             'payments' => $payments->map(fn (BillingPayment $p) => $this->paymentRow($p, $invoices->get($p->id))),
             'credit_notes' => BillingInvoice::where('type', 'nota_credito')->orderByDesc('id')->get()->map(fn (BillingInvoice $i) => $this->invoiceRow($i)),
             'consents' => OrgConsent::orderBy('id')->get()->map(fn (OrgConsent $c) => ['kind' => LegalDocument::KINDS[$c->kind] ?? $c->kind, 'version' => $c->version, 'accepted_at' => $c->accepted_at->toIso8601String()]),

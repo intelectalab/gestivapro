@@ -25,6 +25,7 @@ import { ProjectReportsPage } from './pages/projects/ReportsPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
 import { BackupsPage } from './pages/platform/OpsPages'
 import { BusinessPage } from './pages/platform/BusinessPage'
+import { PaymentsPage } from './pages/platform/PaymentsPage'
 import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
 import { HelpPage } from './help/HelpPage'
 import { PlanPage } from './pages/billing/PlanPage'
@@ -125,6 +126,7 @@ function PlatformRoute() {
   if (tab === 'incidentes') return <IncidentsPage />
   if (tab === 'auditoria') return <GlobalAuditPage />
   if (tab === 'negocio') return <BusinessPage />
+  if (tab === 'cobros') return <PaymentsPage />
   return <PendingPlatformTab slug={tab} />
 }
 

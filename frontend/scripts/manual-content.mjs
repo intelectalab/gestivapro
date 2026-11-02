@@ -122,6 +122,7 @@ export const SCREENS = {
   registro: { path: '/registro', title: 'Registro y prueba gratuita' },
   planPagos: { path: '/plan-y-pagos', title: 'Plan, pagos y cuenta', as: 'adminAndina', wait: 'Profesional' },
   negocio: { path: '/plataforma/negocio', title: 'Plataforma · Negocio y planes', as: 'superadmin', wait: 'Moda Lima SAC' },
+  cobros: { path: '/plataforma/cobros', title: 'Plataforma · Cobros y facturación', as: 'superadmin', wait: 'Activar facturación electrónica' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -380,7 +381,7 @@ const PLAN_Y_PAGOS = [
     'En «Plan y pagos» ves tu plan, hasta cuándo está pagado y cuánto usas de cada límite (usuarios, proyectos, activos, minutos de escaneo y almacenamiento). Al 80 % te llega un aviso; al 100 % solo se bloquea crear lo nuevo, lo que ya existe sigue funcionando.',
     'Para pagar elige el plan, mensual o anual, y la forma: cobro automático (Mercado Pago cobra cada periodo con tarjeta, saldo o Yape), pago del periodo en Mercado Pago, o transferencia (la confirma el equipo de TaskFlow). TaskFlow nunca ve los datos de la tarjeta. Si al volver de Mercado Pago el plan no se activó, pulsa «Ya pagué, revisar».',
     'Subir de plan entra al momento; bajar entra en el próximo cobro. Si un cobro falla, Mercado Pago lo reintenta; a los 15 días sin pago la cuenta pasa a solo lectura (todo se ve, nada se crea) hasta que pagues.',
-    'Cada pago trae su comprobante electrónico SUNAT: factura si guardaste el RUC, boleta si no. Lo recibes por correo y lo descargas en PDF y XML.',
+    'Cuando la plataforma activa la facturación electrónica, cada pago trae su comprobante SUNAT: factura si guardaste el RUC, boleta si no; lo recibes por correo y lo descargas en PDF y XML. Mientras no esté activa, el pago dice «Se emitirá cuando se active la facturación electrónica».',
     '«Exportar todo» descarga un ZIP con tus datos (JSON, Excel y adjuntos) y «Cerrar la cuenta» la deja en solo lectura 30 días y luego la borra; ambos piden el código del segundo factor. Puedes reactivarla antes de esa fecha.',
   ], 'planPagos'),
 ]
@@ -413,8 +414,13 @@ export const ROLES = [
       P('Negocio y planes', [
         'Muestra cuántas organizaciones pagan, cuántas están en prueba, qué parte de las pruebas termina pagando, quién tiene el pago atrasado y el ingreso del mes, además del estado de Mercado Pago y de la facturación electrónica (Mifact).',
         'En «Planes y límites» cambias precios (con IGV), límites y módulos de cada plan; los precios son de prueba hasta que la empresa defina los reales. «Requieren atención» lista pagos atrasados, pruebas por vencer y cuentas en solo lectura; a una prueba le puedes dar días extra.',
-        'Las transferencias informadas se confirman cuando llega el dinero: se activa el plan y sale el comprobante. «Devolver…» devuelve un pago y emite la nota de crédito. Aquí también abres o cierras el registro público y publicas versiones nuevas de los textos legales.',
+        'Las transferencias informadas se confirman cuando llega el dinero: se activa el plan (y sale el comprobante si la facturación electrónica está activa). «Devolver…» devuelve un pago y, con la facturación activa, emite la nota de crédito. Aquí también abres o cierras el registro público y publicas versiones nuevas de los textos legales.',
       ], 'negocio'),
+      P('Cobros y facturación', [
+        'Aquí conectas la cuenta de Mercado Pago donde llegan los pagos de los planes. En Mercado Pago › Tus integraciones crea una aplicación «TaskFlow Audit» y copia su Access Token (TEST- para probar, APP_USR- para cobrar de verdad), la clave pública y la clave secreta de los avisos. Al guardar se pide tu código del segundo factor y Mercado Pago confirma de quién es la cuenta. Las claves se guardan cifradas y nunca se vuelven a mostrar: solo sus últimos 4 caracteres.',
+        'Copia en Mercado Pago la dirección para los avisos que aparece aquí, con los eventos «Pagos» y «Planes y suscripciones». Escribe también los datos para transferencia (banco, cuenta, CCI): el cliente los ve cuando elige pagar así.',
+        'La facturación electrónica con Mifact viene apagada: mientras lo esté, los pagos no generan comprobante. Se activa al final, antes de cobrar a clientes reales, con el token de Mifact, los datos del emisor (RUC, razón social, dirección, ubigeo) y las series. Al guardar, Mifact comprueba el token y el RUC; desde ese momento cada pago lleva su factura o boleta.',
+      ], 'cobros'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       ...ADMIN,

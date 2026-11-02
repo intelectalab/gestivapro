@@ -20,14 +20,39 @@ use RuntimeException;
  */
 class MercadoPago
 {
+    /** Activa y con clave: se ofrecen los pagos en línea (si no, solo la transferencia). */
     public function configured(): bool
     {
-        return filled(config('billing.mercadopago.access_token'));
+        return BillingConfig::paymentsOn();
     }
 
     public function sandbox(): bool
     {
-        return str_starts_with((string) config('billing.mercadopago.access_token'), 'TEST-');
+        $mp = BillingConfig::mercadoPago();
+
+        return str_starts_with((string) $mp['access_token'], 'TEST-') || (bool) ($mp['account']['test'] ?? false);
+    }
+
+    /**
+     * De quién es la cuenta (antes de guardar la clave, como en el ERP de cursos).
+     *
+     * @return array{id: ?string, name: ?string, country: ?string, test: bool}
+     */
+    public function describeAccount(string $accessToken): array
+    {
+        $response = $this->send(fn () => $this->client($accessToken)->get('/users/me'));
+        if ($response->status() === 401 || $response->status() === 403) {
+            throw new RuntimeException('Mercado Pago no reconoce esa clave. Copia el «Access Token» de tu aplicación (Tus integraciones › Credenciales).');
+        }
+        $this->assertOk($response);
+
+        return [
+            'id' => filled($response->json('id')) ? (string) $response->json('id') : null,
+            'name' => (string) ($response->json('nickname') ?: $response->json('email') ?: ''),
+            'country' => $response->json('site_id'),
+            // Las claves de prueba empiezan con TEST-; las de un usuario de prueba, con APP_USR- como las reales.
+            'test' => str_starts_with($accessToken, 'TEST-') || str_starts_with((string) $response->json('nickname'), 'TESTUSER') || in_array('test_user', (array) $response->json('tags'), true),
+        ];
     }
 
     /**
@@ -148,7 +173,7 @@ class MercadoPago
      */
     public function validSignature(Request $request, string $id): bool
     {
-        $secret = (string) config('billing.mercadopago.webhook_secret');
+        $secret = (string) BillingConfig::mercadoPago()['webhook_secret'];
         if ($secret === '') {
             return true;
         }
@@ -174,14 +199,14 @@ class MercadoPago
         };
     }
 
-    private function client(): PendingRequest
+    private function client(?string $accessToken = null): PendingRequest
     {
-        if (! $this->configured()) {
-            throw new RuntimeException('La pasarela de pago todavía no está configurada. Escríbenos y te ayudamos a pagar por transferencia.');
+        if ($accessToken === null && ! $this->configured()) {
+            throw new RuntimeException('Los pagos en línea no están activos. Puedes pagar por transferencia.');
         }
 
         return Http::baseUrl((string) config('billing.mercadopago.base_url'))
-            ->withToken((string) config('billing.mercadopago.access_token'))
+            ->withToken($accessToken ?? (string) BillingConfig::mercadoPago()['access_token'])
             ->acceptJson()
             ->asJson()
             ->withOptions(array_filter(['verify' => config('billing.ca_bundle')]))

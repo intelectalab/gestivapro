@@ -17,9 +17,30 @@ class Mifact
 {
     public const STATES = ['101' => 'enviado', '102' => 'aceptado', '103' => 'observado', '104' => 'rechazado', '105' => 'anulado', '108' => 'anulado'];
 
+    /** Facturación electrónica activa (apagada de fábrica): solo entonces se emiten comprobantes. */
     public function configured(): bool
     {
-        return filled(config('billing.mifact.token'));
+        return BillingConfig::invoicingOn();
+    }
+
+    /**
+     * «Probar conexión» con los datos que se van a guardar: consulta un comprobante que no existe. Con un
+     * token válido Mifact responde «El documento consultado no existe»; con uno falso, un error.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function test(array $settings): string
+    {
+        $r = $this->post('GetEstatusInvoice', [
+            'TOKEN' => (string) $settings['token'], 'NUM_NIF_EMIS' => (string) $settings['issuer_ruc'], 'COD_TIP_CPE' => '01',
+            'NUM_SERIE_CPE' => 'F999', 'NUM_CORRE_CPE' => '00000001', 'FEC_EMIS' => now()->toDateString(),
+        ], $settings);
+        $errors = trim((string) ($r['errors'] ?? ''));
+        if ($errors !== '' && ! str_contains(mb_strtolower($errors), 'no existe')) {
+            throw new RuntimeException('Mifact no aceptó el token o el RUC del emisor: '.mb_substr($errors, 0, 200));
+        }
+
+        return 'Conexión correcta: Mifact reconoce el token y el RUC del emisor.';
     }
 
     /**
@@ -30,15 +51,15 @@ class Mifact
      */
     public function send(BillingInvoice $invoice, ?BillingInvoice $reference = null): array
     {
-        $issuer = config('billing.issuer');
+        $m = BillingConfig::mifact();
         $body = [
-            'TOKEN' => (string) config('billing.mifact.token'),
+            'TOKEN' => (string) $m['token'],
             'COD_TIP_NIF_EMIS' => '6',
-            'NUM_NIF_EMIS' => $issuer['ruc'],
-            'NOM_RZN_SOC_EMIS' => $issuer['name'],
-            'NOM_COMER_EMIS' => $issuer['trade_name'],
-            'COD_UBI_EMIS' => $issuer['ubigeo'],
-            'TXT_DMCL_FISC_EMIS' => $issuer['address'],
+            'NUM_NIF_EMIS' => (string) $m['issuer_ruc'],
+            'NOM_RZN_SOC_EMIS' => (string) $m['issuer_name'],
+            'NOM_COMER_EMIS' => (string) $m['issuer_trade_name'],
+            'COD_UBI_EMIS' => (string) $m['issuer_ubigeo'],
+            'TXT_DMCL_FISC_EMIS' => (string) $m['issuer_address'],
             'COD_TIP_NIF_RECP' => $invoice->customer_doc_type,
             'NUM_NIF_RECP' => $invoice->customer_doc ?: '-',
             'NOM_RZN_SOC_RECP' => $invoice->customer_name,
@@ -122,8 +143,8 @@ class Mifact
     private function key(BillingInvoice $invoice): array
     {
         return [
-            'TOKEN' => (string) config('billing.mifact.token'),
-            'NUM_NIF_EMIS' => config('billing.issuer.ruc'),
+            'TOKEN' => (string) BillingConfig::mifact()['token'],
+            'NUM_NIF_EMIS' => (string) BillingConfig::mifact()['issuer_ruc'],
             'COD_TIP_CPE' => $invoice->sunatType(),
             'NUM_SERIE_CPE' => $invoice->series,
             'NUM_CORRE_CPE' => str_pad((string) $invoice->number, 8, '0', STR_PAD_LEFT),
@@ -132,15 +153,17 @@ class Mifact
     }
 
     /** @return array<string, mixed> */
-    private function post(string $method, array $body): array
+    /** @param  array<string, mixed>|null  $settings  otros datos que los guardados («Probar conexión») */
+    private function post(string $method, array $body, ?array $settings = null): array
     {
-        if (! $this->configured()) {
-            throw new RuntimeException('La facturación electrónica todavía no está configurada (falta el token de Mifact).');
+        $settings ??= BillingConfig::mifact();
+        if (blank($settings['token'])) {
+            throw new RuntimeException('Falta el token de Mifact en Plataforma › Negocio y planes › Cobros y facturación.');
         }
         try {
             $response = Http::timeout((int) config('billing.mifact.timeout'))->acceptJson()->asJson()
                 ->withOptions(array_filter(['verify' => config('billing.ca_bundle')]))
-                ->post(rtrim((string) config('billing.mifact.base_url'), '/').'/'.$method, $body);
+                ->post(rtrim((string) $settings['base_url'], '/').'/'.$method, $body);
         } catch (ConnectionException) {
             throw new RuntimeException('No pudimos conectar con Mifact. Se reintentará solo.');
         }

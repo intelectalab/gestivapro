@@ -11,6 +11,11 @@ test('negocio: métricas, situaciones que requieren atención, transferencia por
   await expect(page.getByText('Organizaciones pagando')).toBeVisible({ timeout: 20000 })
   await expect(page.getByText('Con pago atrasado')).toBeVisible()
   await expect(page.getByText('Ingreso del mes')).toBeVisible()
+  // La facturación electrónica viene apagada: aviso arriba y estado «Apagada».
+  await expect(page.getByText('Facturación electrónica apagada: hay que activarla antes de cobrar a clientes reales.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ir a Cobros y facturación' })).toHaveAttribute('href', '/plataforma/cobros')
+  const service = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Estado del servicio' }) })
+  await expect(service.getByRole('listitem').filter({ hasText: 'Facturación electrónica (Mifact)' }).getByText('Apagada')).toBeVisible()
 
   // Una organización por situación (datos de tfa:demo).
   const attention = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Requieren atención' }) })

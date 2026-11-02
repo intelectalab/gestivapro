@@ -13,6 +13,7 @@ use App\Models\Signup;
 use App\Models\User;
 use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
+use App\Support\Billing\BillingConfig;
 use App\Support\Billing\Signups;
 use App\Support\Organizations\ProvisionOrganization;
 use App\Support\Tenancy\OrgContext;
@@ -46,10 +47,9 @@ class BillingTest extends TestCase
         parent::setUp();
         Mail::fake();
         Storage::fake('local');
-        config([
-            'billing.mercadopago.access_token' => 'TEST-123', 'billing.mercadopago.webhook_secret' => self::SECRET,
-            'billing.mifact.token' => 'token-mifact-prueba', 'billing.mifact.base_url' => self::MIFACT,
-        ]);
+        // Las cuentas se conectan como lo haría el superadministrador (cifradas en la base).
+        BillingConfig::save(BillingConfig::MP, ['enabled' => true, 'access_token' => 'TEST-123', 'webhook_secret' => self::SECRET], null);
+        BillingConfig::save(BillingConfig::MIFACT, ['enabled' => true, 'token' => 'token-mifact-prueba', 'base_url' => self::MIFACT, 'issuer_ruc' => '20100100101', 'issuer_name' => 'TaskFlow SAC', 'issuer_address' => 'Lima'], null);
     }
 
     // ───────────────────────── Registro y prueba ─────────────────────────
@@ -327,6 +327,80 @@ class BillingTest extends TestCase
         $this->postJson("/api/plataforma/organizaciones/{$org->id}/prueba", ['days' => 7])->assertOk();
         $this->assertSame(now()->addDays(21)->toDateString(), $org->refresh()->trial_ends_on->toDateString());
         $this->getJson('/api/plataforma/organizaciones')->assertOk()->assertJsonFragment(['plan' => 'Prueba gratuita', 'billing_state' => 'prueba']);
+    }
+
+    public function test_with_invoicing_off_payments_work_but_no_invoice_is_created_or_numbered(): void
+    {
+        BillingConfig::save(BillingConfig::MIFACT, ['enabled' => false], null);
+        [$org, $admin] = $this->trialOrg();
+        $this->fakeGateways();
+        $id = $this->actingInOrg($admin, $org)->postJson('/api/plan/pagar', ['plan' => 'profesional', 'cycle' => 'mensual', 'mode' => 'periodo', 'invoice_type' => 'factura'])->assertCreated()->json('data.id');
+        $this->notify('payment', 'MP-OFF', ['MP-OFF' => $this->mpPayment('MP-OFF', "tfa-pay-{$id}", 299)])->assertOk();
+
+        $this->assertSame('activa', $org->refresh()->billing_state);
+        $this->assertSame(0, $this->asSystem(fn () => BillingInvoice::count()));
+        $this->assertSame(0, DB::table('billing_series')->count(), 'no se gasta ningún número');
+        Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'mifact'));
+        $this->getJson('/api/plan')->assertOk()->assertJsonPath('data.invoicing_on', false)->assertJsonPath('data.payments.0.invoice', null);
+
+        // La tarea de reintentos no hace nada y la devolución no emite nota de crédito.
+        $this->artisan('tfa:billing-invoices')->expectsOutputToContain('0')->assertSuccessful();
+        $this->actingAs($this->superadmin())->getJson('/api/plataforma/negocio')->assertOk()->assertJsonPath('data.invoicing_on', false);
+        $this->postJson("/api/plataforma/pagos/{$id}/devolver", ['reason' => 'Devolución pedida por el cliente'])->assertOk();
+        $this->assertSame(0, $this->asSystem(fn () => BillingInvoice::count()));
+    }
+
+    public function test_superadmin_connects_mercadopago_and_mifact_with_mfa_and_keys_never_come_back(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class); // se prueban muchas combinaciones seguidas
+        [$org, $admin] = $this->trialOrg();
+        BillingConfig::forget(BillingConfig::MP);
+        BillingConfig::forget(BillingConfig::MIFACT);
+        Http::fake([
+            self::MP.'/users/me' => fn (HttpRequest $r) => $r->header('Authorization')[0] === 'Bearer TEST-buena'
+                ? Http::response(['id' => 99, 'nickname' => 'TESTUSER_TASKFLOW', 'site_id' => 'MPE', 'tags' => ['test_user']])
+                : Http::response(['message' => 'invalid access token'], 401),
+            self::MIFACT.'GetEstatusInvoice' => fn (HttpRequest $r) => Http::response(['errors' => $r['TOKEN'] === 'token-bueno' ? 'El documento consultado no existe: CPE' : 'Error : Bad Data.']),
+        ]);
+
+        // Un administrador de organización no entra; el superadministrador necesita su segundo factor.
+        $this->actingInOrg($admin, $org)->getJson('/api/plataforma/cobros')->assertForbidden();
+        $super = $this->superadmin();
+        $this->actingAs($super)->getJson('/api/plataforma/cobros')->assertOk()->assertJsonPath('data.payments_on', false)->assertJsonPath('data.invoicing_on', false);
+        $this->putJson('/api/plataforma/cobros/mercadopago', ['enabled' => true, 'access_token' => 'TEST-buena'])->assertStatus(422)->assertJsonValidationErrors('code');
+        $this->putJson('/api/plataforma/cobros/mercadopago', ['enabled' => true, 'access_token' => 'TEST-mala', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('access_token');
+        $this->putJson('/api/plataforma/cobros/mercadopago', ['enabled' => true, 'access_token' => 'TEST-buena', 'webhook_secret' => 'secreto-avisos', 'code' => $this->totp($super)])->assertOk();
+
+        $res = $this->getJson('/api/plataforma/cobros')->assertOk()->assertJsonPath('data.payments_on', true)
+            ->assertJsonPath('data.mercadopago.account.name', 'TESTUSER_TASKFLOW')->assertJsonPath('data.mercadopago.account.test', true)
+            ->assertJsonPath('data.mercadopago.access_token.last4', 'uena');
+        $this->assertStringNotContainsString('TEST-buena', $res->getContent());
+        $this->assertStringNotContainsString('secreto-avisos', $res->getContent());
+        $this->assertStringNotContainsString('TEST-buena', (string) DB::table('platform_settings')->where('key', BillingConfig::MP)->value('value'), 'cifrada en la base');
+        // Guardar sin pegar la clave la conserva.
+        $this->putJson('/api/plataforma/cobros/mercadopago', ['enabled' => true, 'transfer_instructions' => 'BCP 191-1234567-0-12', 'code' => $this->totp($super)])->assertOk();
+        $this->assertSame('TEST-buena', BillingConfig::mercadoPago()['access_token']);
+        $this->postJson('/api/plataforma/cobros/mercadopago/probar')->assertOk();
+        $this->assertTrue($this->asSystem(fn () => DB::table('audit_logs')->where('action', 'platform.payments_mp')->exists()));
+        $this->assertFalse($this->asSystem(fn () => DB::table('audit_logs')->whereRaw('CAST("after" AS text) LIKE ?', ['%TEST-buena%'])->exists()), 'la bitácora no guarda la clave');
+
+        // Mifact: no se activa sin emisor completo ni con un token que Mifact no reconoce.
+        $mifact = ['enabled' => true, 'base_url' => self::MIFACT, 'series_factura' => 'F001', 'series_boleta' => 'B001', 'series_nota_factura' => 'FC01', 'series_nota_boleta' => 'BC01', 'first_number' => 1];
+        $this->putJson('/api/plataforma/cobros/mifact', $mifact + ['token' => 'token-bueno', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('issuer_ruc');
+        $issuer = ['issuer_ruc' => '20100100101', 'issuer_name' => 'TaskFlow SAC', 'issuer_address' => 'Lima', 'issuer_ubigeo' => '150101'];
+        $this->putJson('/api/plataforma/cobros/mifact', $mifact + $issuer + ['token' => 'token-malo', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('token');
+        $this->putJson('/api/plataforma/cobros/mifact', ['series_boleta' => 'F002'] + $mifact + $issuer + ['token' => 'token-bueno', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('series_boleta');
+        $this->assertFalse(BillingConfig::invoicingOn());
+        $this->putJson('/api/plataforma/cobros/mifact', $mifact + $issuer + ['token' => 'token-bueno', 'code' => $this->totp($super)])->assertOk();
+        $this->assertTrue(BillingConfig::invoicingOn());
+        $this->postJson('/api/plataforma/cobros/mifact/probar')->assertOk();
+        $this->assertStringNotContainsString('token-bueno', $this->getJson('/api/plataforma/cobros')->getContent());
+
+        // Desconectar Mercado Pago deja solo la transferencia.
+        $this->deleteJson('/api/plataforma/cobros/mercadopago', ['code' => $this->totp($super)])->assertOk();
+        $this->assertFalse(BillingConfig::paymentsOn());
+        $this->actingInOrg($admin, $org)->getJson('/api/plan')->assertOk()->assertJsonPath('data.gateway.configured', false);
+        $this->postJson('/api/plan/pagar', ['plan' => 'basico', 'cycle' => 'mensual', 'mode' => 'periodo', 'invoice_type' => 'boleta'])->assertStatus(422);
     }
 
     // ───────────────────────── Cerrar, exportar y borrar ─────────────────────────

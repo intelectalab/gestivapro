@@ -10,6 +10,7 @@ use App\Models\Organization;
 use App\Models\Plan;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\Billing;
+use App\Support\Billing\BillingConfig;
 use App\Support\Billing\Invoices;
 use App\Support\Billing\MercadoPago;
 use App\Support\Billing\Mifact;
@@ -78,7 +79,8 @@ class PlatformBillingController extends Controller
                 ['name' => 'Aplicación y API', 'state' => 'ok'],
                 ['name' => 'Base de datos', 'state' => $databaseOk ? 'ok' : 'falla'],
                 ['name' => 'Pasarela de pago (Mercado Pago)', 'state' => $mp->configured() ? ($mp->sandbox() ? 'prueba' : 'ok') : 'sin_configurar'],
-                ['name' => 'Facturación electrónica (Mifact)', 'state' => $mifact->configured() ? (str_contains((string) config('billing.mifact.base_url'), 'demo.') ? 'prueba' : 'ok') : 'sin_configurar'],
+                // Apagada de fábrica (decisión del 01/11/2026): se activa al final, antes de cobrar a clientes reales.
+                ['name' => 'Facturación electrónica (Mifact)', 'state' => $mifact->configured() ? (str_contains((string) BillingConfig::mifact()['base_url'], 'demo.') ? 'prueba' : 'ok') : 'apagada'],
                 ['name' => 'Comprobantes por reenviar', 'state' => BillingInvoice::whereIn('status', ['pendiente', 'enviado'])->count() ? 'pendiente' : 'ok', 'count' => BillingInvoice::whereIn('status', ['pendiente', 'enviado'])->count()],
             ],
             'plans' => Plan::orderBy('sort')->get()->map(fn (Plan $p) => $p->only(['key', 'name', 'price_month', 'price_year', 'limits', 'features', 'public']) + ['orgs' => Organization::where('kind', 'saas')->where('plan_key', $p->key)->count()]),
@@ -95,7 +97,8 @@ class PlatformBillingController extends Controller
             'invoices_pending' => BillingInvoice::whereIn('status', ['pendiente', 'enviado', 'rechazado'])->orderBy('id')->get()->map(fn (BillingInvoice $i) => ['id' => $i->id, 'code' => $i->code(), 'org' => Organization::find($i->org_id)?->name, 'status' => $i->status, 'status_label' => BillingInvoice::STATUSES[$i->status], 'message' => $i->sunat_message, 'attempts' => $i->attempts]),
             'signup' => ['enabled' => Signups::enabled()],
             'legal' => LegalDocument::orderBy('kind')->orderByDesc('id')->get()->groupBy('kind')->map(fn ($docs, $kind) => ['kind' => $kind, 'name' => LegalDocument::KINDS[$kind] ?? $kind, 'version' => $docs->first()->version, 'body' => $docs->first()->body, 'updated_at' => $docs->first()->created_at->toIso8601String()])->values(),
-            'transfer_instructions' => (string) config('billing.transfer_instructions'),
+            'invoicing_on' => BillingConfig::invoicingOn(),
+            'transfer_instructions' => (string) BillingConfig::mercadoPago()['transfer_instructions'],
         ]]);
     }
 

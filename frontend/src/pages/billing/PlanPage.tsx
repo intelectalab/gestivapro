@@ -208,7 +208,7 @@ function Payments({ data, onCancel }: { data: BillingData; onCancel: (p: Payment
               {r.checkout_url && <a className="btn s p" href={r.checkout_url}>Ir a pagar</a>}
               <Button small onClick={() => onCancel(r)}>Cancelar</Button>
             </span>
-          ) : <span className="muted">—</span>,
+          ) : r.status === 'aprobado' && !data.invoicing_on ? <span className="muted billing-small">Se emitirá cuando se active la facturación electrónica</span> : <span className="muted">—</span>,
         },
       ]}
     />

@@ -2,27 +2,22 @@
 
 namespace App\Console\Commands;
 
-use App\Models\BillingInvoice;
 use App\Models\BillingPayment;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\OrgConsent;
 use App\Models\Role;
 use App\Models\User;
-use App\Support\Billing\Invoices;
 use App\Support\Organizations\ProvisionOrganization;
 use App\Support\Tenancy\OrgContext;
-use Dompdf\Dompdf;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
  * S14 · Demostración de la venta del SaaS (solo local, precios de prueba D-05):
- *  - Comercial Andina paga el plan Profesional con cobro automático y tiene dos facturas aceptadas;
+ *  - Comercial Andina paga el plan Profesional con cobro automático (dos pagos);
  *  - cuatro organizaciones más, una por situación, para «Negocio y planes»: pago atrasado, prueba por
  *    vencer (con una transferencia por confirmar), al 100 % de usuarios y una en solo lectura.
- * Los comprobantes de demostración no pasan por Mifact: su PDF dice «DEMOSTRACIÓN».
+ * Sin comprobantes: la facturación electrónica viene apagada (se activa al final, con el token de Mifact).
  */
 class DemoBilling
 {
@@ -72,7 +67,7 @@ class DemoBilling
         });
     }
 
-    /** Pago aprobado con su comprobante «aceptado» (PDF de demostración, sin pasar por Mifact). */
+    /** Pago aprobado. Sin comprobante: la facturación electrónica viene apagada hasta el final del proyecto. */
     private function paid(Organization $org, string $kind, string $planKey, string $planName, string $amount, $paidAt, string $method, int $number): void
     {
         $this->context->runForOrg($org->id, function () use ($org, $kind, $planKey, $planName, $amount, $paidAt, $method, $number): void {
@@ -81,41 +76,8 @@ class DemoBilling
                 'method' => $method, 'gateway_payment_id' => "DEMO-{$org->slug}-{$number}", 'invoice_type' => 'factura',
                 'period_start' => $paidAt->toDateString(), 'period_end' => $paidAt->copy()->addMonth()->subDay()->toDateString(), 'paid_at' => $paidAt,
             ]);
-            [$subtotal, $igv] = Invoices::split((float) $amount);
-            $series = (string) config('billing.series.factura');
-            DB::table('billing_series')->insertOrIgnore(['series' => $series, 'last_number' => 0]);
-            DB::table('billing_series')->where('series', $series)->update(['last_number' => DB::raw('GREATEST(last_number, '.(230 + $number).')')]);
-            $invoice = BillingInvoice::create([
-                'payment_id' => $payment->id, 'type' => 'factura', 'series' => $series, 'number' => 230 + $number,
-                'customer_doc_type' => '6', 'customer_doc' => $org->ruc, 'customer_name' => $org->billing_name ?: $org->name, 'customer_address' => $org->billing_address,
-                'customer_email' => $org->billing_email, 'description' => "TaskFlow Audit · Plan {$planName} (mensual)", 'subtotal' => $subtotal, 'igv' => $igv, 'total' => $amount,
-                'status' => 'aceptado', 'sunat_code' => '102', 'sunat_message' => 'Comprobante de demostración (no enviado a SUNAT)', 'attempts' => 1,
-                'issued_on' => $paidAt->toDateString(), 'emailed_at' => $paidAt,
-            ]);
-            $path = "comprobantes/{$org->id}/{$invoice->code()}-pdf.pdf";
-            Storage::disk('local')->put($path, $this->pdf($invoice));
-            $invoice->forceFill(['pdf_path' => $path])->save();
             $payment->forceFill(['created_at' => $paidAt, 'updated_at' => $paidAt])->save();
         });
-    }
-
-    private function pdf(BillingInvoice $i): string
-    {
-        $issuer = config('billing.issuer');
-        $html = '<html><body style="font-family: DejaVu Sans, sans-serif; font-size: 12px">'
-            .'<p style="color:#B42318;font-weight:bold">DEMOSTRACIÓN · comprobante sin valor tributario</p>'
-            .'<h2>FACTURA ELECTRÓNICA '.e($i->code()).'</h2>'
-            .'<p>'.e($issuer['trade_name']).' · RUC '.e($issuer['ruc']).'</p>'
-            .'<p>Cliente: '.e($i->customer_name).' · RUC '.e((string) $i->customer_doc).'<br>Fecha de emisión: '.$i->issued_on->format('d/m/Y').'</p>'
-            .'<table border="1" cellpadding="6" cellspacing="0" width="100%"><tr><th>Descripción</th><th>Valor</th></tr>'
-            .'<tr><td>'.e($i->description).'</td><td>S/ '.e($i->subtotal).'</td></tr>'
-            .'<tr><td>IGV 18 %</td><td>S/ '.e($i->igv).'</td></tr><tr><td><b>Total</b></td><td><b>S/ '.e($i->total).'</b></td></tr></table>'
-            .'</body></html>';
-        $dompdf = new Dompdf;
-        $dompdf->loadHtml($html);
-        $dompdf->render();
-
-        return (string) $dompdf->output();
     }
 
     /** Personas de la organización (no ingresan en la demostración: clave al azar y sin aviso). */

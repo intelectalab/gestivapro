@@ -24,8 +24,12 @@ class Invoices
     public function __construct(private readonly Mifact $mifact, private readonly OrgContext $context) {}
 
     /** Crea el comprobante de un pago aprobado (una sola vez) y lo intenta enviar. */
-    public function forPayment(BillingPayment $payment): BillingInvoice
+    /** Con la facturación electrónica apagada no se crea ni se numera nada: se facturará desde que se active. */
+    public function forPayment(BillingPayment $payment): ?BillingInvoice
     {
+        if (! BillingConfig::invoicingOn()) {
+            return null;
+        }
         $invoice = $this->context->runForOrg($payment->org_id, function () use ($payment): BillingInvoice {
             $existing = BillingInvoice::where('payment_id', $payment->id)->where('type', '!=', 'nota_credito')->first();
             if ($existing) {
@@ -53,8 +57,11 @@ class Invoices
     }
 
     /** Nota de crédito por la devolución de un pago (S14-5): anula el comprobante original por el total. */
-    public function creditNote(BillingInvoice $original, string $reason): BillingInvoice
+    public function creditNote(BillingInvoice $original, string $reason): ?BillingInvoice
     {
+        if (! BillingConfig::invoicingOn()) {
+            return null; // la devolución queda en la bitácora; la nota se emite a mano al activar la facturación
+        }
         $note = $this->context->runForOrg($original->org_id, fn () => $this->create([
             'payment_id' => $original->payment_id,
             'reference_id' => $original->id,
@@ -111,6 +118,9 @@ class Invoices
     /** Los que toca reintentar ahora (comando programado). */
     public function retryDue(): int
     {
+        if (! BillingConfig::invoicingOn()) {
+            return 0;
+        }
         $due = $this->context->runAsSystem(fn () => BillingInvoice::whereIn('status', ['pendiente', 'enviado'])
             ->where(fn ($q) => $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now()))->orderBy('id')->limit(50)->get());
         foreach ($due as $invoice) {
@@ -133,8 +143,9 @@ class Invoices
     private function create(array $data, ?string $seriesKey = null): BillingInvoice
     {
         return DB::transaction(function () use ($data, $seriesKey): BillingInvoice {
-            $series = (string) config('billing.series.'.($seriesKey ?? $data['type']));
-            DB::table('billing_series')->insertOrIgnore(['series' => $series, 'last_number' => max(0, (int) config('billing.first_number') - 1)]);
+            $m = BillingConfig::mifact();
+            $series = (string) $m['series_'.($seriesKey ?? $data['type'])];
+            DB::table('billing_series')->insertOrIgnore(['series' => $series, 'last_number' => max(0, (int) $m['first_number'] - 1)]);
             $row = DB::table('billing_series')->where('series', $series)->lockForUpdate()->first();
             $number = $row->last_number + 1;
             DB::table('billing_series')->where('series', $series)->update(['last_number' => $number]);

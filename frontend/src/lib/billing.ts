@@ -44,6 +44,8 @@ export type BillingData = {
   plans: PlanOffer[]
   limit_names: Record<string, string>
   gateway: { configured: boolean; sandbox: boolean }
+  /** Facturación electrónica activa: apagada, los pagos no generan comprobante. */
+  invoicing_on: boolean
   transfer_instructions: string
   payments: PaymentRow[]
   credit_notes: InvoiceRow[]

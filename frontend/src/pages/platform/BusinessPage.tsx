@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, Field, Kpi, KpiGrid, Table, type ChipTone, type Column } from '../../components/ui'
@@ -33,6 +34,7 @@ type Business = {
   invoices_pending: PendingInvoice[]
   signup: { enabled: boolean }
   legal: Legal[]
+  invoicing_on: boolean
 }
 
 const LIMITS: LimitKey[] = ['users', 'projects', 'assets', 'scan_minutes', 'storage_gb']
@@ -48,6 +50,7 @@ function serviceChip(state: string, count?: number): { tone: ChipTone; label: st
     case 'ok': return { tone: 'ok', label: 'Operativo' }
     case 'prueba': return { tone: 'media', label: 'Modo de prueba' }
     case 'sin_configurar': return { tone: 'gris', label: 'Sin configurar' }
+    case 'apagada': return { tone: 'media', label: 'Apagada' }
     case 'pendiente': return { tone: 'media', label: `${count ?? ''} por reenviar`.trim() }
     default: return { tone: 'crit', label: 'Falla' }
   }
@@ -229,6 +232,11 @@ export function BusinessPage() {
 
   return (
     <PlatformLayout title="Negocio y planes" intro="Cómo va la venta del sistema: quién paga, quién está en prueba, qué falta cobrar y el estado de la pasarela y la facturación electrónica.">
+      {data && !data.invoicing_on && (
+        <Notice tone="error">
+          Facturación electrónica apagada: hay que activarla antes de cobrar a clientes reales. <Link to="/plataforma/cobros">Ir a Cobros y facturación</Link>
+        </Notice>
+      )}
       <KpiGrid>
         <Kpi value={m ? m.paying : '…'} label="Organizaciones pagando" color="var(--info)" />
         <Kpi value={m ? m.trial : '…'} label="En prueba" />
@@ -250,7 +258,7 @@ export function BusinessPage() {
             )
           })}
         </ul>
-        <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Página pública de estado: se define con el dominio (D-01). Las claves de Mercado Pago y Mifact se configuran en el archivo .env del servidor.</p>
+        <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Página pública de estado: se define con el dominio (D-01). Las cuentas de Mercado Pago y Mifact se conectan en «Cobros y facturación».</p>
       </Card>
 
       <Card title="Planes y límites">

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { login, PEOPLE } from './helpers'
 
-test('la administradora de Andina ve su plan Profesional, el uso y sus facturas con PDF', async ({ page, isMobile }) => {
+test('la administradora de Andina ve su plan Profesional, el uso y sus pagos (sin comprobante mientras la facturación está apagada)', async ({ page, isMobile }) => {
   await login(page, PEOPLE.adminAndina)
   await page.goto('/plan-y-pagos')
   await expect(page.getByRole('heading', { name: 'Profesional', level: 2 })).toBeVisible({ timeout: 20000 })
@@ -11,15 +11,11 @@ test('la administradora de Andina ve su plan Profesional, el uso y sus facturas 
   await expect(page.getByText('Al 100 % solo se bloquea crear lo nuevo; lo existente sigue funcionando.')).toBeVisible()
 
   const payments = page.locator('.billing-payments')
-  await expect(payments).toContainText(/F[0-9]{3}-00000232/)
-  await expect(payments).toContainText(/F[0-9]{3}-00000231/)
-  await expect(payments.getByText('Aceptado').first()).toBeVisible()
-  const pdf = payments.getByRole('link', { name: 'PDF' }).first()
-  await expect(pdf).toHaveAttribute('href', /\/api\/plan\/comprobantes\/\d+\/pdf$/)
-  // Como el clic del navegador: la sesión se reconoce por el origen de la página (Sanctum).
-  const res = await page.request.get((await pdf.getAttribute('href')) ?? '', { headers: { Referer: page.url() } })
-  expect(res.status()).toBe(200)
-  expect(res.headers()['content-type']).toContain('application/pdf')
+  await expect(payments.getByText('Pagado')).toHaveCount(2)
+  await expect(payments).toContainText('Profesional')
+  // La facturación electrónica viene apagada: no hay comprobantes, se avisa que se emitirán al activarla.
+  await expect(payments.getByText('Se emitirá cuando se active la facturación electrónica')).toHaveCount(2)
+  await expect(payments.getByRole('link', { name: 'PDF' })).toHaveCount(0)
 
   // La ventana de pago ofrece las tres formas; sin pasarela configurada, solo la transferencia está disponible.
   if (!isMobile) {

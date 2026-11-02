@@ -97,9 +97,9 @@ const SOURCES: { key: string; name: string; out: string }[] = [
 ]
 const OPTIONAL = [
   { name: 'Asistente con IA (proveedor a elección)', out: 'solo el fragmento del hallazgo, con la clave de la organización', state: 'Apagada', note: 'D-04 · S12' },
-  // S14: la pasarela y la facturación son de la plataforma (cobran el plan); sus claves van en el .env del servidor.
-  { name: 'Pasarela de pago · Mercado Pago', out: 'datos del cobro del plan (nunca la tarjeta)', state: 'De la plataforma', note: 'Claves en el .env del servidor' },
-  { name: 'Facturación electrónica · Mifact (PSE)', out: 'datos del comprobante del plan', state: 'De la plataforma', note: 'Token en el .env del servidor' },
+  // S14: la pasarela y la facturación son de la plataforma (cobran el plan); se conectan en «Cobros y facturación».
+  { name: 'Pasarela de pago · Mercado Pago', out: 'datos del cobro del plan (nunca la tarjeta)', state: 'De la plataforma', note: 'Se conecta en Negocio y planes › Cobros y facturación' },
+  { name: 'Facturación electrónica · Mifact (PSE)', out: 'datos del comprobante del plan', state: 'De la plataforma', note: 'Apagada de fábrica; se activa en Cobros y facturación' },
 ]
 
 /** Configuración › Integraciones externas. */

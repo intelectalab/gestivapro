@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PeopleController;
 use App\Http\Controllers\Api\PlatformBillingController;
 use App\Http\Controllers\Api\PlatformController;
+use App\Http\Controllers\Api\PlatformPaymentsController;
 use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\Projects\AiController;
 use App\Http\Controllers\Api\Projects\AutomationController;
@@ -512,6 +513,13 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/pagos/{payment}/devolver', [PlatformBillingController::class, 'refund'])->whereNumber('payment')->middleware('throttle:10,1')->name('api.platform.payments.refund');
             Route::post('/comprobantes/{invoice}/reintentar', [PlatformBillingController::class, 'retryInvoice'])->whereNumber('invoice')->middleware('throttle:20,1')->name('api.platform.invoices.retry');
             Route::post('/organizaciones/{organization}/prueba', [PlatformBillingController::class, 'extendTrial'])->middleware('throttle:20,1')->name('api.platform.orgs.trial');
+            // Cobros y facturación: cuenta de Mercado Pago y facturación electrónica (apagada de fábrica)
+            Route::get('/cobros', [PlatformPaymentsController::class, 'show'])->name('api.platform.payments');
+            Route::put('/cobros/mercadopago', [PlatformPaymentsController::class, 'updateMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp');
+            Route::post('/cobros/mercadopago/probar', [PlatformPaymentsController::class, 'testMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp.test');
+            Route::delete('/cobros/mercadopago', [PlatformPaymentsController::class, 'destroyMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp.destroy');
+            Route::put('/cobros/mifact', [PlatformPaymentsController::class, 'updateMifact'])->middleware('throttle:10,1')->name('api.platform.payments.mifact');
+            Route::post('/cobros/mifact/probar', [PlatformPaymentsController::class, 'testMifact'])->middleware('throttle:10,1')->name('api.platform.payments.mifact.test');
         });
     });
 });
