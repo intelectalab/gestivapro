@@ -13,7 +13,7 @@ import { PlatformLayout } from './PlatformPages'
  * Guardar y desconectar piden el código del segundo factor.
  */
 
-type Secret = { saved: boolean; last4: string } | null
+export type Secret = { saved: boolean; last4: string } | null
 type MpAccount = { id: string | null; name: string; country: string | null; test: boolean }
 type Mp = { enabled: boolean; access_token: Secret; public_key: string | null; webhook_secret: Secret; account: MpAccount | null; transfer_instructions: string }
 type Mifact = {
@@ -25,7 +25,7 @@ type Payments = { mercadopago: Mp; mifact: Mifact; payments_on: boolean; invoici
 
 const COUNTRIES: Record<string, string> = { MPE: 'Perú', MLA: 'Argentina', MLB: 'Brasil', MLC: 'Chile', MCO: 'Colombia', MLM: 'México', MLU: 'Uruguay' }
 
-const secretHint = (s: Secret) => (s?.saved ? `Hay una clave guardada (…termina en ${s.last4}). Déjela vacía para conservarla.` : 'Se guarda cifrada y nunca se vuelve a mostrar.')
+export const secretHint = (s: Secret) => (s?.saved ? `Hay una clave guardada (…termina en ${s.last4}). Déjela vacía para conservarla.` : 'Se guarda cifrada y nunca se vuelve a mostrar.')
 
 const MIFACT_FIELDS: [keyof Mifact, string, { max?: number; mode?: 'numeric'; upper?: boolean }][] = [
   ['issuer_ruc', 'RUC del emisor', { max: 11, mode: 'numeric' }],
@@ -39,13 +39,13 @@ const SERIES_FIELDS: [keyof Mifact, string][] = [
 ]
 
 /** Pide el código del segundo factor antes de guardar o desconectar. */
-function CodeModal({ title, open, busy, error, onClose, onConfirm }: { title: string; open: boolean; busy: boolean; error: string | null; onClose: () => void; onConfirm: (code: string) => void }) {
+export function CodeModal({ title, open, busy, error, onClose, onConfirm, note = 'Las claves de cobro y facturación solo se cambian con el segundo factor. El cambio queda en la bitácora sin el valor de las claves.' }: { title: string; open: boolean; busy: boolean; error: string | null; onClose: () => void; onConfirm: (code: string) => void; note?: string }) {
   const [code, setCode] = useState('')
   const close = () => { setCode(''); onClose() }
   return (
     <Modal title={title} open={open} onClose={close} footer={<><Button onClick={close}>Cancelar</Button><Button variant="primary" disabled={busy || code.trim().length < 6} onClick={() => onConfirm(code.trim())}>Confirmar</Button></>}>
       <TextField label="Código de tu app autenticadora" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={20} onChange={(e) => setCode(e.target.value)} autoFocus />
-      <p className="muted" style={{ fontSize: 13 }}>Las claves de cobro y facturación solo se cambian con el segundo factor. El cambio queda en la bitácora sin el valor de las claves.</p>
+      <p className="muted" style={{ fontSize: 13 }}>{note}</p>
       <Notice>{error}</Notice>
     </Modal>
   )

@@ -18,6 +18,7 @@ const TABS: { slug: string; label: string; sprint?: string; isNew?: boolean }[] 
   { slug: 'copias', label: 'Copias de seguridad', isNew: true },
   { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', isNew: true },
   { slug: 'cobros', label: 'Cobros y facturación', sprint: 'S14', isNew: true },
+  { slug: 'correo', label: 'Correo', isNew: true },
 ]
 
 const KIND: Record<string, string> = { interna: 'Interna', saas: 'SaaS', dedicada: 'Dedicada' }

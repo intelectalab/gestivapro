@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PeopleController;
 use App\Http\Controllers\Api\PlatformBillingController;
 use App\Http\Controllers\Api\PlatformController;
+use App\Http\Controllers\Api\PlatformMailController;
 use App\Http\Controllers\Api\PlatformPaymentsController;
 use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\Projects\AiController;
@@ -515,6 +516,11 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/organizaciones/{organization}/prueba', [PlatformBillingController::class, 'extendTrial'])->middleware('throttle:20,1')->name('api.platform.orgs.trial');
             // Cobros y facturación: cuenta de Mercado Pago y facturación electrónica (apagada de fábrica)
             Route::get('/cobros', [PlatformPaymentsController::class, 'show'])->name('api.platform.payments');
+            // C-1: correo general de la plataforma (el .env queda de respaldo).
+            Route::get('/correo', [PlatformMailController::class, 'show'])->name('api.platform.mail');
+            Route::put('/correo', [PlatformMailController::class, 'update'])->middleware('throttle:10,1')->name('api.platform.mail.update');
+            Route::post('/correo/probar', [PlatformMailController::class, 'test'])->middleware('throttle:10,1')->name('api.platform.mail.test');
+            Route::delete('/correo', [PlatformMailController::class, 'destroy'])->middleware('throttle:10,1')->name('api.platform.mail.destroy');
             Route::put('/cobros/mercadopago', [PlatformPaymentsController::class, 'updateMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp');
             Route::post('/cobros/mercadopago/probar', [PlatformPaymentsController::class, 'testMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp.test');
             Route::delete('/cobros/mercadopago', [PlatformPaymentsController::class, 'destroyMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp.destroy');

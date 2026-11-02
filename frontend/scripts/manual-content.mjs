@@ -123,6 +123,7 @@ export const SCREENS = {
   planPagos: { path: '/plan-y-pagos', title: 'Plan, pagos y cuenta', as: 'adminAndina', wait: 'Profesional' },
   negocio: { path: '/plataforma/negocio', title: 'Plataforma · Negocio y planes', as: 'superadmin', wait: 'Moda Lima SAC' },
   cobros: { path: '/plataforma/cobros', title: 'Plataforma · Cobros y facturación', as: 'superadmin', wait: 'Activar facturación electrónica' },
+  correoPlataforma: { path: '/plataforma/correo', title: 'Plataforma · Correo', as: 'superadmin', wait: 'Llenar con Elastic Email' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -422,6 +423,11 @@ export const ROLES = [
         'Copia en Mercado Pago la dirección para los avisos que aparece aquí, con los eventos «Pagos» y «Planes y suscripciones». Escribe también los datos para transferencia (banco, cuenta, CCI): el cliente los ve cuando elige pagar así.',
         'La facturación electrónica con Mifact viene apagada: mientras lo esté, los pagos no generan comprobante. Se activa al final, antes de cobrar a clientes reales, con el token de Mifact, los datos del emisor (RUC, razón social, dirección, ubigeo) y las series. Al guardar, Mifact comprueba el token y el RUC; desde ese momento cada pago lleva su factura o boleta.',
       ], 'cobros'),
+      P('Correo de la plataforma', [
+        'Es el correo general: lo usan los avisos del sistema y las organizaciones que no ponen el suyo. Con Elastic Email, crea un usuario SMTP en su panel, verifica el dominio del remitente con los registros SPF y DKIM que te indique, pulsa «Llenar con Elastic Email» y pega el usuario y la clave.',
+        '«Probar y guardar» pide tu código del segundo factor y primero envía un correo de prueba a tu dirección con esos mismos datos: si no sale, no se guarda nada. La clave se guarda cifrada y no se vuelve a mostrar. Arriba ves si se usa este correo o el del archivo del servidor, el último envío correcto y el último error. «Quitar» vuelve al correo del archivo del servidor.',
+        'Cada organización elige en Configuración › Correo: usar este correo (sus correos salen desde la dirección de la plataforma con el nombre de la organización), poner su propio servidor o solo registrar los correos sin enviarlos.',
+      ], 'correoPlataforma'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       ...ADMIN,

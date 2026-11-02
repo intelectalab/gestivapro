@@ -870,6 +870,23 @@ export const ARTICLES: HelpArticle[] = [
     fail: 'si «Probar conexión» falla, revisa que copiaste la clave completa y que la cuenta es de Perú; para Mifact, que el RUC sea el de la empresa que factura.',
   },
   {
+    slug: 'correo-de-la-plataforma',
+    title: 'Correo de la plataforma',
+    cat: 'Plataforma',
+    aud: 'superadministrador',
+    goto: '/plataforma/correo',
+    match: [/^\/plataforma\/correo/],
+    show: isPlatform,
+    intro: 'El servidor de correo general: lo usan los avisos del sistema y las organizaciones que no ponen el suyo. Sin configurarlo aquí se usa el del archivo del servidor.',
+    steps: [
+      'En Elastic Email crea un usuario SMTP y verifica el dominio del remitente con los registros SPF y DKIM que te indique.',
+      'Pulsa «Llenar con Elastic Email», pega el usuario y la clave y escribe la dirección del remitente.',
+      '«Probar y guardar» pide tu código del segundo factor y primero envía un correo de prueba a tu dirección: si no sale, no se guarda nada. La clave se guarda cifrada y no se vuelve a mostrar.',
+      'Cada organización elige en Configuración › Correo si usa este correo (sale con su nombre), el suyo propio o solo registrar.',
+    ],
+    fail: 'si la prueba falla, revisa el servidor, el puerto (Elastic Email usa 2525), el usuario y la clave; si los correos llegan a spam, faltan los registros SPF y DKIM del dominio.',
+  },
+  {
     slug: 'plan-y-pagos',
     title: 'Plan, pagos y cuenta',
     cat: 'Configuración',

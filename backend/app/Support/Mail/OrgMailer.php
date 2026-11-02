@@ -3,16 +3,19 @@
 namespace App\Support\Mail;
 
 use App\Mail\NoticeMail;
+use App\Models\Organization;
 use App\Support\Organizations\Appearance;
 use App\Support\Organizations\OrgSettings;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
- * Envía correos con la marca de la organización. Usa el servidor de la plataforma (.env)
- * o el SMTP propio de la organización si lo configuró; en modo «solo registrar» no envía.
+ * Envía correos con la marca de la organización. Usa el correo general de la plataforma (Plataforma › Correo,
+ * o el .env si no está configurado) o el SMTP propio de la organización si lo configuró; en modo «solo
+ * registrar» no envía.
  */
 class OrgMailer
 {
@@ -30,7 +33,31 @@ class OrgMailer
         $look = $this->appearance->current();
         $mail = new NoticeMail($subject, $title, $lines, $actionText, $actionUrl, $look['display_name'], $look['primary'], $code, $file);
 
-        $this->mailer()->to($to)->send($mail);
+        if (! $this->usesPlatform()) {
+            $this->mailer()->to($to)->send($mail);
+
+            return;
+        }
+        // C-5: con el correo general sale desde la dirección de la plataforma (la única verificada) y con el
+        // nombre de la organización. C-6: si falla, queda como «último error» en Plataforma › Correo.
+        if ($this->context->hasOrg()) {
+            // «Proyectos» (el nombre visible de fábrica) no dice quién escribe: entonces va el nombre de la organización.
+            $name = $look['display_name'] !== Appearance::DEFAULTS['display_name'] ? $look['display_name'] : (Organization::find($this->context->orgId())?->name ?? $look['display_name']);
+            $mail->from((string) config('mail.from.address'), $name);
+        }
+        try {
+            Mail::mailer()->to($to)->send($mail);
+        } catch (Throwable $e) {
+            PlatformMail::recordError($e->getMessage());
+
+            throw $e;
+        }
+    }
+
+    /** La organización (o el sistema, sin organización) usa el correo general de la plataforma. */
+    public function usesPlatform(): bool
+    {
+        return ! $this->context->hasOrg() || ($this->settings->get('mail')['mode'] ?? 'platform') === 'platform';
     }
 
     /** Correo de prueba con la configuración indicada (sin guardarla todavía). */

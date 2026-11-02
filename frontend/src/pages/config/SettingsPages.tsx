@@ -266,6 +266,11 @@ function MailForm({ data }: FormProps) {
         <option value="smtp">Servidor SMTP propio</option>
         <option value="log">Solo registrar (no envía)</option>
       </SelectField>
+      <p className="muted" style={{ margin: '4px 0 8px', fontSize: 13 }}>
+        {v.mode === 'platform' && 'Los correos salen desde la dirección de la plataforma con el nombre de tu organización. No hay que configurar nada.'}
+        {smtp && 'Los correos salen desde tu propio servidor y dominio. Usa «Enviar correo de prueba» antes de guardar.'}
+        {v.mode === 'log' && 'No se envía ningún correo: quedan solo en el registro del servidor. Sirve para pruebas; nadie recibe invitaciones ni avisos.'}
+      </p>
       {smtp && (
         <div className="grid-form">
           <TextField label="Servidor" value={v.host} onChange={(e) => setV({ ...v, host: e.target.value })} placeholder="smtp.tuempresa.com" error={form.field('host') ?? test.field('host')} />

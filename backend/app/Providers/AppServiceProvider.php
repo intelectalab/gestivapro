@@ -5,10 +5,12 @@ namespace App\Providers;
 use App\Models\Issue;
 use App\Models\WorkflowState;
 use App\Support\Delivery\Findings;
+use App\Support\Mail\PlatformMail;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -42,6 +44,18 @@ class AppServiceProvider extends ServiceProvider
                 return $real === [] ? false : null;
             });
         }
+
+        // C-2: el correo de Plataforma › Correo manda sobre el del .env. Se aplica al crear el gestor de correo,
+        // así no se consulta la base en los pedidos que no envían correo. En pruebas lo prueba cada caso.
+        if (! $this->app->environment('testing')) {
+            $this->app->afterResolving('mail.manager', fn () => PlatformMail::apply());
+        }
+        // C-6: «último envío correcto» del correo general (no cuenta el SMTP propio de una organización ni «solo registrar»).
+        Event::listen(MessageSent::class, function (MessageSent $event): void {
+            if (($event->data['mailer'] ?? null) === 'smtp' && config('mail.default') === 'smtp') {
+                PlatformMail::recordSent();
+            }
+        });
 
         // S7a-3: límites propios de los formularios por IP. Con «throttle:5,1» el contador de un visitante sin
         // sesión se compartía con todas las demás rutas limitadas desde la misma IP.
