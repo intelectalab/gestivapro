@@ -27,6 +27,7 @@ import { BackupsPage } from './pages/platform/OpsPages'
 import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
 import { HelpPage } from './help/HelpPage'
 import { SecurityRoute } from './pages/projects/SecurityPages'
+import { ThreatModelPage } from './pages/projects/ThreatModelPage'
 import { DocsPage, FilesPage, FormsPage, ImportPage } from './pages/collab/CollabPages'
 import { PublicFormPage } from './pages/collab/PublicFormPage'
 import { FindingDetailPage } from './pages/projects/FindingsPages'
@@ -219,6 +220,8 @@ export default function App() {
               <Route path="seguridad/:tab" element={<SecurityRoute />} />
               <Route path="entrega" element={<DeliveryPage />} />
               <Route path="riesgo-ia" element={<Navigate to="../seguridad/riesgo-ia" replace />} />
+              <Route path="modelo-amenazas" element={<ThreatModelPage />} />
+              <Route path="amenazas" element={<Navigate to="../modelo-amenazas" replace />} />
               <Route path="seguridad/hallazgos/:id" element={<FindingDetailPage />} />
               <Route path="codigo" element={<CodeRoute />} />
               <Route path="codigo/:tab" element={<CodeRoute />} />

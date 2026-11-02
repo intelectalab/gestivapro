@@ -26,6 +26,9 @@ class Standard
 {
     public const EVIDENCE_DAYS = 30;
 
+    /** Puntos que piden ZAP «completo» (activo o de API) y no solo pasivo (S13-1). */
+    public const FULL_ZAP = ['S1', 'S4', 'S5', 'S13'];
+
     private const CATEGORY = ['secret' => 'secreto', 'sca' => 'sca', 'sast' => 'sast', 'dast' => 'dast'];
 
     private const RANK = ['baja' => 0, 'media' => 1, 'alta' => 2, 'critica' => 3];
@@ -58,11 +61,13 @@ class Standard
         $open = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->get(['id', 'title', 'category', 'engine', 'rule_id', 'cwe', 'severity', 'priority', 'status', 'due_on']);
         $since = now()->subDays(self::EVIDENCE_DAYS);
         $assetIds = SecAsset::where('project_id', $project->id)->where('active', true)->pluck('id');
-        $recentJobs = ScanJob::whereIn('asset_id', $assetIds)->where('status', 'terminado')->where('finished_at', '>=', $since)->get(['id', 'engines', 'summary', 'finished_at']);
+        $recentJobs = ScanJob::whereIn('asset_id', $assetIds)->where('status', 'terminado')->where('finished_at', '>=', $since)->get(['id', 'engines', 'summary', 'finished_at', 'zap_mode']);
         $engines = $recentJobs->flatMap(fn (ScanJob $j) => (array) ($j->summary['motores'] ?? $j->engines ?? []))->unique();
         $lastZap = $recentJobs->filter(fn (ScanJob $j) => in_array('zap', (array) ($j->summary['motores'] ?? $j->engines ?? []), true))->max('finished_at');
+        // S13-1: los puntos que piden ZAP «completo» cuentan solo con un ZAP activo o de API.
+        $fullZap = $recentJobs->filter(fn (ScanJob $j) => ($j->zap_mode === 'activo' && in_array('zap', (array) ($j->summary['motores'] ?? $j->engines ?? []), true)) || in_array('zap_api', (array) ($j->summary['motores'] ?? $j->engines ?? []), true))->max('finished_at');
         $checks = $version ? DeliveryCheck::with('checker:id,name')->where('version_id', $version->id)->get()->keyBy('code') : collect();
-        $ctx = ['open' => $open, 'engines' => $engines, 'zap' => $lastZap, 'project' => $project];
+        $ctx = ['open' => $open, 'engines' => $engines, 'zap' => $lastZap, 'zap_full' => $fullZap, 'project' => $project];
 
         $items = collect(self::items())->map(function (array $item) use ($ctx, $checks): array {
             [$result, $detail, $findings] = $this->auto($item, $ctx);
@@ -168,6 +173,8 @@ class Standard
                         $findings = [...$findings, ...$match->pluck('id')->all()];
                     } elseif (! $ctx['zap']) {
                         $noEvidence[] = 'sin escaneo web (ZAP) en los últimos '.self::EVIDENCE_DAYS.' días';
+                    } elseif (in_array($item['code'], self::FULL_ZAP, true) && ! $ctx['zap_full']) {
+                        $noEvidence[] = 'falta un ZAP activo o de API en los últimos '.self::EVIDENCE_DAYS.' días (el pasivo no alcanza para este punto)';
                     } else {
                         $ok[] = 'ZAP no lo encontró';
                     }

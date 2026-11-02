@@ -168,7 +168,7 @@ function DeliverySettingsForm({ initial }: { initial: DeliverySettings }) {
   const [v, setV] = useState(initial)
   const form = useSubmit()
   const num = (k: keyof DeliverySettings) => (e: ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })
-  const { require_threat_model: _ignored, ...body } = v
+  const body = v
 
   return (
     <>
@@ -199,9 +199,10 @@ function DeliverySettingsForm({ initial }: { initial: DeliverySettings }) {
           <TextField label="Avisar antes de la entrega" type="number" min={1} max={30} value={v.warn_days} onChange={num('warn_days')} hint="días" error={form.field('warn_days')} />
         </div>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
-          <input type="checkbox" checked={false} disabled />
+          <input type="checkbox" checked={!!v.require_threat_model} onChange={(e) => setV({ ...v, require_threat_model: e.target.checked })} />
           <span>
-            Exigir modelo de amenazas aprobado antes de la fase de construcción <span className="muted">(llega en S13)</span>
+            Exigir modelo de amenazas aprobado antes de la fase de construcción
+            <span className="muted" style={{ display: 'block', fontSize: 13 }}>Sin el modelo aprobado por el líder, la puerta «Modelo de amenazas aprobado» queda en rojo y el proyecto no avanza a Construcción.</span>
           </span>
         </label>
       </Card>

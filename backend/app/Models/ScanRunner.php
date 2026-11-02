@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ScanRunner extends Model
 {
-    public const KINDS = ['codigo', 'dast'];
+    public const KINDS = ['codigo', 'dast', 'nube'];
 
     /** Motores que corre cada clase de runner. */
     public const ENGINES = ['codigo' => ['opengrep', 'gitleaks', 'trivy', 'syft'], 'dast' => ['zap']];

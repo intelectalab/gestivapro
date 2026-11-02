@@ -3,6 +3,8 @@
 #   TFA_URL=https://tf.empresa.pe
 #   TFA_RUNNER_TOKEN=tfr_…          (runner de código)
 #   TFA_DAST_TOKEN=tfr_…            (runner DAST)
+#   TFA_NUBE_TOKEN=tfr_…            (runner de nube, S13)
+#   MOBSF_API_KEY=…                 (clave que se define para MobSF, S13)
 # Para más runners de código: docker compose up -d --scale runner-codigo=3
 # Los runners no tienen acceso a la base de datos: solo hablan con la API.
 services:
@@ -13,6 +15,8 @@ services:
     environment:
       TFA_URL: ${TFA_URL}
       TFA_RUNNER_TOKEN: ${TFA_RUNNER_TOKEN}
+      MOBSF_URL: http://mobsf:8000
+      MOBSF_API_KEY: ${MOBSF_API_KEY:-}
     volumes:
       - trivy-cache:/home/runner/.cache/trivy
     read_only: true
@@ -28,6 +32,28 @@ services:
     environment:
       TFA_URL: ${TFA_URL}
       TFA_RUNNER_TOKEN: ${TFA_DAST_TOKEN}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  # S13-2: MobSF (GPL-3.0) corre como programa aparte; el runner le habla por su API y borra cada app al terminar.
+  mobsf:
+    image: opensecurity/mobile-security-framework-mobsf:v4.5.3@sha256:5113fbad0727445dda01afdccafea5e107bfa8632ead8a169492f5caa8aa1b7c
+    restart: unless-stopped
+    profiles: [movil]
+    environment:
+      MOBSF_API_KEY: ${MOBSF_API_KEY:-}
+    security_opt: ["no-new-privileges:true"]
+
+  # S13-3: runner de nube con Prowler.
+  runner-nube:
+    build: { context: ., dockerfile: Dockerfile.cloud }
+    image: taskflow-runner-nube:1.0.0
+    restart: unless-stopped
+    profiles: [nube]
+    environment:
+      TFA_URL: ${TFA_URL}
+      TFA_RUNNER_TOKEN: ${TFA_NUBE_TOKEN}
+    tmpfs: [/tmp:size=1g]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 

@@ -79,7 +79,7 @@ export function projectNav(key: string): NavItem[] {
     p('Código (GitHub)', 'codigo', 'S3'),
     p('Seguridad', 'seguridad', 'S4', true, 'security'),
     p('Entrega', 'entrega', 'S5', true, 'delivery'),
-    p('Modelo de amenazas', 'amenazas', 'S13', true, 'security'),
+    p('Modelo de amenazas', 'modelo-amenazas', 'S13', true, 'security'),
     p('Documentación', 'documentacion', 'S7a'),
     p('Archivos', 'archivos', 'S7a'),
     p('Riesgos', 'riesgos', 'S6'),

@@ -1,0 +1,45 @@
+{
+ "@programName": "ZAP",
+ "@version": "2.17.0",
+ "site": [
+  {
+   "@name": "https://qa.pagos-pcl.pe/api",
+   "alerts": [
+    {
+     "pluginid": "tfa-api-bola",
+     "alert": "Acceso a pagos de otro usuario cambiando el id",
+     "riskcode": "3",
+     "confidence": "2",
+     "cweid": "639",
+     "desc": "<p>GET /pagos/{id} devuelve pagos de otra persona con la sesión del usuario de prueba.</p>",
+     "solution": "<p>Verifica en el servidor que el pago sea de quien lo pide.</p>",
+     "instances": [
+      {
+       "uri": "https://qa.pagos-pcl.pe/api/pagos/1002",
+       "method": "GET",
+       "param": "id",
+       "evidence": "HTTP/1.1 200"
+      }
+     ]
+    },
+    {
+     "pluginid": "10038",
+     "alert": "Falta la cabecera Content Security Policy (CSP)",
+     "riskcode": "2",
+     "confidence": "3",
+     "cweid": "693",
+     "desc": "<p>La respuesta no define CSP.</p>",
+     "solution": "<p>Agrega Content-Security-Policy.</p>",
+     "instances": [
+      {
+       "uri": "https://qa.pagos-pcl.pe/api/pagos",
+       "method": "GET",
+       "param": "",
+       "evidence": ""
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

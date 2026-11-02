@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ScanJob;
 use App\Models\ScanRunner;
+use App\Models\SecAsset;
 use App\Support\Security\IntelSync;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
@@ -38,7 +39,10 @@ class RunnerApiController extends Controller
     {
         $this->runner($request);
 
-        return response(file_get_contents(resource_path('security/taskflow-owasp.yml')), 200, ['Content-Type' => 'text/yaml; charset=UTF-8']);
+        // ?conjunto=datos: reglas de datos personales (S13-4), que se corren aparte.
+        $file = $request->query('conjunto') === 'datos' ? 'taskflow-datos.yml' : 'taskflow-owasp.yml';
+
+        return response(file_get_contents(resource_path('security/'.$file)), 200, ['Content-Type' => 'text/yaml; charset=UTF-8']);
     }
 
     /** Toma el siguiente trabajo (204 si no hay). */
@@ -55,11 +59,12 @@ class RunnerApiController extends Controller
     {
         $model = $this->ownJob($request, $job);
         $asset = $this->context->runForOrg($model->org_id, fn () => $model->asset()->first());
-        if (! $asset || $asset->kind !== 'zip' || ! $asset->file_path) {
+        if (! $asset || ! in_array($asset->kind, SecAsset::WITH_FILE, true) || ! $asset->file_path) {
             return response()->json(['message' => 'Este trabajo no tiene archivo.'], 404);
         }
+        $ext = pathinfo((string) $asset->file_path, PATHINFO_EXTENSION) ?: 'bin';
 
-        return Storage::disk('local')->download($asset->file_path, "activo-{$asset->id}.zip", ['Content-Type' => 'application/zip']);
+        return Storage::disk('local')->download($asset->file_path, "activo-{$asset->id}.{$ext}", ['Content-Type' => 'application/octet-stream']);
     }
 
     public function log(Request $request, int $job): JsonResponse

@@ -33,7 +33,8 @@ test('en Mi dashboard agrega el semáforo de entregas, lo ve y lo quita', async 
   await page.getByRole('button', { name: '+ Agregar widget' }).click()
   const dialog = page.getByRole('dialog', { name: 'Agregar widget' })
   await dialog.getByLabel('Widget').selectOption({ label: 'Semáforo de entregas' })
-  await expect(dialog.getByRole('option', { name: /Riesgo del código hecho con IA · llega en S12/ })).toHaveAttribute('disabled', '')
+  // S12: el widget de riesgo IA ya está disponible.
+  await expect(dialog.getByRole('option', { name: 'Riesgo del código hecho con IA' })).not.toHaveAttribute('disabled', '')
   await dialog.getByRole('button', { name: 'Agregar' }).click()
   const widget = page.locator('.rp-widget', { has: page.getByRole('heading', { name: 'Semáforo de entregas' }) }).last()
   await expect(widget.getByText('en rojo')).toBeVisible({ timeout: 15_000 })

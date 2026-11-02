@@ -13,7 +13,13 @@ class SecAsset extends Model
 {
     use BelongsToOrg;
 
-    public const KINDS = ['repo', 'url', 'image', 'zip'];
+    public const KINDS = ['repo', 'url', 'image', 'zip', 'api', 'movil', 'nube'];
+
+    /** Los que se prueban en vivo contra un servidor: necesitan la carta de autorización (S4-3, S13-1). */
+    public const NEEDS_LETTER = ['url', 'api'];
+
+    /** Los que llevan un archivo subido: ZIP del código, definición OpenAPI o APK/IPA. */
+    public const WITH_FILE = ['zip', 'api', 'movil'];
 
     public const CRITICALITIES = ['critica', 'alta', 'media', 'baja'];
 
@@ -22,13 +28,13 @@ class SecAsset extends Model
     /** Un activo nuevo está activo (igual que en la base), también antes de volver a leerlo. */
     protected $attributes = ['active' => true];
 
-    protected $fillable = ['project_id', 'kind', 'name', 'ref', 'branch', 'criticality', 'environment', 'auth_path', 'auth_sha256', 'auth_expires_on', 'auth_uploaded_by', 'auth_uploaded_at', 'file_path', 'file_sha256', 'file_bytes', 'active', 'created_by'];
+    protected $fillable = ['project_id', 'kind', 'name', 'ref', 'branch', 'criticality', 'environment', 'auth_path', 'auth_sha256', 'auth_expires_on', 'auth_uploaded_by', 'auth_uploaded_at', 'file_path', 'file_sha256', 'file_bytes', 'active', 'created_by', 'meta'];
 
-    protected $hidden = ['auth_path', 'file_path'];
+    protected $hidden = ['auth_path', 'file_path', 'secret_encrypted'];
 
     protected function casts(): array
     {
-        return ['auth_expires_on' => 'date', 'auth_uploaded_at' => 'datetime', 'active' => 'boolean'];
+        return ['auth_expires_on' => 'date', 'auth_uploaded_at' => 'datetime', 'active' => 'boolean', 'meta' => 'array'];
     }
 
     public function project(): BelongsTo
@@ -49,7 +55,7 @@ class SecAsset extends Model
     /** Una dirección web solo se escanea con ZAP si tiene carta de autorización vigente. */
     public function authorizationValid(): bool
     {
-        return $this->kind === 'url' && $this->auth_path !== null && $this->auth_expires_on !== null && ! $this->auth_expires_on->isPast();
+        return in_array($this->kind, self::NEEDS_LETTER, true) && $this->auth_path !== null && $this->auth_expires_on !== null && ! $this->auth_expires_on->isPast();
     }
 
     public function profile(): HasOne

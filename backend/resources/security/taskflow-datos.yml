@@ -1,0 +1,44 @@
+# Reglas propias de TaskFlow Audit para datos personales (S13-4, Ley 29733). Se corren aparte, también
+# sobre carpetas de pruebas y registros, que las reglas de código ignoran.
+rules:
+  # ---------- S13-4 · Datos personales (Ley 29733) ----------
+  # Buscan en cualquier archivo (código, datos de prueba, registros). TaskFlow enmascara el valor
+  # al recibir el resultado y descarta los números de tarjeta que no pasan la verificación Luhn.
+  - id: tfa.pii.tarjeta
+    languages: [generic]
+    severity: ERROR
+    message: Número de tarjeta guardado sin protección.
+    metadata: {cwe: ["CWE-359: Exposure of Private Personal Information"], owasp: ["A02:2021"], category: datos-personales}
+    pattern-regex: '\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6011)(?:[ -]?\d{4}){2}[ -]?\d{3,4}\b'
+
+  - id: tfa.pii.dni
+    languages: [generic]
+    severity: WARNING
+    message: DNI guardado sin protección.
+    metadata: {cwe: ["CWE-359: Exposure of Private Personal Information"], category: datos-personales}
+    pattern-regex: '(?i)\b(?:dni|documento|doc_identidad)\b\W{0,6}\d{8}\b'
+
+  - id: tfa.pii.ruc
+    languages: [generic]
+    severity: WARNING
+    message: RUC de persona natural guardado sin protección.
+    metadata: {cwe: ["CWE-359: Exposure of Private Personal Information"], category: datos-personales}
+    pattern-regex: '(?i)\bruc\b\W{0,6}10\d{9}\b'
+
+  - id: tfa.pii.correo
+    languages: [generic]
+    severity: WARNING
+    message: Correo de una persona guardado en registros o datos de prueba.
+    metadata: {cwe: ["CWE-359: Exposure of Private Personal Information"], category: datos-personales}
+    paths:
+      include: ["*.log", "**/logs/**", "**/tests/**", "**/fixtures/**", "**/seeders/**", "**/seeds/**"]
+    pattern-regex: '\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)(?!test\b)[A-Za-z0-9-]+\.[A-Za-z.]{2,}\b'
+
+  - id: tfa.pii.telefono
+    languages: [generic]
+    severity: WARNING
+    message: Teléfono celular guardado en registros o datos de prueba.
+    metadata: {cwe: ["CWE-359: Exposure of Private Personal Information"], category: datos-personales}
+    paths:
+      include: ["*.log", "**/logs/**", "**/tests/**", "**/fixtures/**", "**/seeders/**", "**/seeds/**"]
+    pattern-regex: '(?:\+?51[ -]?)?\b9\d{2}[ -]?\d{3}[ -]?\d{3}\b'

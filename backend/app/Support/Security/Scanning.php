@@ -11,6 +11,7 @@ use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Projects\Activities;
 use App\Support\Tenancy\OrgContext;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +33,9 @@ class Scanning
     {
         return match ($kind) {
             'url' => ['zap'],
+            'api' => ['zap_api'],
+            'movil' => ['mobsf'],
+            'nube' => ['prowler'],
             'image' => ['trivy', 'syft'],
             default => ['opengrep', 'gitleaks', 'trivy', 'syft'],
         };
@@ -51,8 +55,11 @@ class Scanning
         $problem = match (true) {
             ! $asset->active => 'Ese activo está retirado.',
             $engines === [] => 'El perfil del activo no tiene motores.',
-            $asset->kind === 'url' && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
+            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
             $asset->kind === 'zip' && ! $asset->file_path => 'Primero sube el archivo ZIP del activo.',
+            $asset->kind === 'api' && ! $asset->file_path => 'Primero sube la definición OpenAPI de la API.',
+            $asset->kind === 'movil' && ! $asset->file_path => 'Primero sube el archivo de la app (APK o IPA).',
+            $asset->kind === 'nube' && ! $asset->secret_encrypted => 'Primero guarda las credenciales de solo lectura de la nube.',
             ScanJob::where('asset_id', $asset->id)->whereIn('status', ['en_cola', 'corriendo'])->exists() => 'Ya hay un escaneo de este activo en cola o corriendo.',
             default => null,
         };
@@ -92,13 +99,18 @@ class Scanning
             return DB::transaction(function () use ($runner): ?array {
                 $job = ScanJob::with('asset')->where('status', 'en_cola')
                     ->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))
-                    ->whereHas('asset', fn ($q) => $runner->kind === 'dast' ? $q->where('kind', 'url') : $q->where('kind', '!=', 'url'))
+                    // DAST: sitios y API (ZAP); nube: Prowler; código: lo demás (incluida la app móvil con MobSF).
+                    ->whereHas('asset', fn ($q) => match ($runner->kind) {
+                        'dast' => $q->whereIn('kind', SecAsset::NEEDS_LETTER),
+                        'nube' => $q->where('kind', 'nube'),
+                        default => $q->whereNotIn('kind', [...SecAsset::NEEDS_LETTER, 'nube']),
+                    })
                     ->orderBy('queued_at')->lock('for update skip locked')->first(); // dos runners no toman el mismo
                 if (! $job) {
                     return null;
                 }
                 // La carta pudo vencer mientras el trabajo esperaba.
-                if ($job->asset->kind === 'url' && ! $job->asset->authorizationValid()) {
+                if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ! $job->asset->authorizationValid()) {
                     $job->appendLog('No se ejecutó: la carta de autorización ya no está vigente.');
                     $job->forceFill(['status' => 'fallo', 'error' => 'La carta de autorización venció.', 'finished_at' => now()])->save();
 
@@ -156,6 +168,10 @@ class Scanning
             'zip' => ['type' => 'zip', 'download' => "/api/runner/trabajos/{$job->id}/archivo", 'sha256' => $asset->file_sha256],
             'image' => ['type' => 'image', 'image' => $asset->ref],
             'url' => ['type' => 'url', 'url' => $asset->ref, 'zap_mode' => $job->zap_mode],
+            // S13: la definición OpenAPI y la app se bajan con el token del runner; las credenciales van solo en este trabajo.
+            'api' => ['type' => 'api', 'url' => $asset->ref, 'spec' => "/api/runner/trabajos/{$job->id}/archivo", 'auth_header' => $asset->secret_encrypted ? Crypt::decryptString($asset->secret_encrypted) : null],
+            'movil' => ['type' => 'movil', 'download' => "/api/runner/trabajos/{$job->id}/archivo", 'name' => $asset->meta['file_name'] ?? 'app.apk', 'sha256' => $asset->file_sha256],
+            'nube' => ['type' => 'nube', 'provider' => $asset->meta['provider'] ?? 'aws', 'credentials' => $asset->secret_encrypted ? json_decode(Crypt::decryptString($asset->secret_encrypted), true) : null],
         };
 
         return ['id' => $job->id, 'engines' => $job->engines, 'timeout_min' => $job->timeout_min, 'source' => $source];

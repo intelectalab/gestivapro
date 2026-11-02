@@ -11,6 +11,7 @@ import { githubActions, gitlabCi } from './ciTemplates'
 import { FindingsTab } from './FindingsPages'
 import { SbomTab } from './SbomPage'
 import { AiRiskTab } from '../ai/AiRiskTab'
+import { CoverageTab } from './CoveragePage'
 import { ProjectShell } from './ProjectRoute'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
@@ -23,17 +24,29 @@ const TABS = [
   { slug: 'componentes', label: 'Componentes', title: 'Componentes y licencias' },
   { slug: 'ci', label: 'Conectar CI', title: 'Conectar CI' },
   { slug: 'riesgo-ia', label: 'Riesgo IA', title: 'Riesgo del código hecho con IA' },
-  { slug: 'cobertura', label: 'Cobertura ampliada', title: 'Cobertura ampliada', sprint: 'S13' },
-]
+  { slug: 'cobertura', label: 'Cobertura ampliada', title: 'Cobertura ampliada' },
+] as { slug: string; label: string; title: string; sprint?: string }[]
 
-type Kind = 'repo' | 'url' | 'image' | 'zip'
-const KIND: Record<Kind, string> = { repo: 'Repositorio', url: 'Dirección web (DAST)', image: 'Imagen de contenedor', zip: 'Archivo ZIP' }
-const KIND_SHORT: Record<Kind, string> = { repo: 'Repositorio', url: 'URL', image: 'Imagen', zip: 'ZIP' }
+export type Kind = 'repo' | 'url' | 'image' | 'zip' | 'api' | 'movil' | 'nube'
+const KIND: Record<Kind, string> = { repo: 'Repositorio', url: 'Dirección web (DAST)', image: 'Imagen de contenedor', zip: 'Archivo ZIP', api: 'API (OpenAPI)', movil: 'App móvil (APK o IPA)', nube: 'Nube (AWS, Azure o Google Cloud)' }
+const KIND_SHORT: Record<Kind, string> = { repo: 'Repositorio', url: 'URL', image: 'Imagen', zip: 'ZIP', api: 'API', movil: 'App móvil', nube: 'Nube' }
 const REF: Record<Kind, [string, string]> = {
   repo: ['URL del repositorio', 'https://github.com/pcl/portal-pagos'],
   url: ['Dirección web', 'https://qa.pagos-pcl.pe'],
   image: ['Imagen y etiqueta', 'pcl/api-pagos:2.4.0'],
   zip: ['Nombre del archivo ZIP', 'entrega-v2.4.zip'],
+  api: ['Dirección base de la API (https)', 'https://qa.pagos-pcl.pe/api'],
+  movil: ['Nombre del archivo de la app', 'pcl-pagos-2.4.apk'],
+  nube: ['Proveedor y cuenta', 'aws:123456789012'],
+}
+/** Activos que se prueban en vivo: necesitan la carta de autorización del dueño. */
+export const NEEDS_LETTER: Kind[] = ['url', 'api']
+/** Activos que llevan un archivo subido: ZIP del código, definición OpenAPI o APK/IPA. */
+export const WITH_FILE: Kind[] = ['zip', 'api', 'movil']
+const FILE_LABEL: Partial<Record<Kind, { title: string; field: string; accept: string; new: string; change: string }>> = {
+  zip: { title: 'Archivo ZIP', field: 'Archivo ZIP (hasta 50 MB)', accept: '.zip,application/zip', new: 'Subir ZIP', change: 'Cambiar ZIP' },
+  api: { title: 'Definición OpenAPI', field: 'Definición OpenAPI en JSON o YAML (hasta 5 MB)', accept: '.json,.yaml,.yml,application/json', new: 'Subir OpenAPI', change: 'Cambiar OpenAPI' },
+  movil: { title: 'Archivo de la app', field: 'App Android (APK) o iPhone (IPA), hasta 150 MB', accept: '.apk,.ipa', new: 'Subir app', change: 'Cambiar app' },
 }
 const LEVEL: Record<string, [string, ChipTone]> = { critica: ['Crítica', 'crit'], alta: ['Alta', 'alta'], media: ['Media', 'media'], baja: ['Baja', 'baja'] }
 const ENV: Record<string, string> = { desarrollo: 'Desarrollo', qa: 'QA', preproduccion: 'Preproducción', produccion: 'Producción' }
@@ -43,12 +56,15 @@ const ENGINES: Record<string, string> = {
   trivy: 'Trivy · librerías con vulnerabilidades conocidas y configuración de Docker',
   syft: 'Syft · inventario de componentes (SBOM) y licencias',
   zap: 'ZAP · solo para activos de tipo dirección web con carta vigente',
+  zap_api: 'ZAP de API · prueba cada ruta de la definición OpenAPI (con carta vigente)',
+  mobsf: 'MobSF · analiza la app APK o IPA; el archivo se borra al terminar',
+  prowler: 'Prowler · configuración de la nube con credenciales de solo lectura',
 }
-const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'] }
+const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'], api: ['zap_api'], movil: ['mobsf'], nube: ['prowler'] }
 const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Corriendo', 'baja'], procesando: ['Procesando', 'baja'], terminado: ['Terminado', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Cancelado', 'gris'] }
 const SOURCE: Record<string, string> = { ci: 'CI', subido: 'Subido', manual: 'Manual', diario: 'Diario', semanal: 'Semanal' }
 
-type Asset = {
+export type Asset = {
   id: number
   kind: Kind
   name: string
@@ -58,7 +74,8 @@ type Asset = {
   environment: string | null
   active: boolean
   authorization: null | { has: boolean; expires_on: string | null; valid: boolean }
-  file: null | { has: boolean; bytes: number | null; sha256: string | null }
+  file: null | { has: boolean; bytes: number | null; sha256: string | null; name?: string | null }
+  credentials?: null | { has: boolean; provider: string | null }
   open: number
 }
 type JobSummary = { id: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
@@ -85,6 +102,7 @@ export function SecurityRoute() {
     case 'hallazgos': return <FindingsTab />
     case 'componentes': return <SbomTab />
     case 'riesgo-ia': return <AiRiskTab />
+    case 'cobertura': return <CoverageTab />
     default: return <SummaryTab />
   }
 }
@@ -149,7 +167,7 @@ function SummaryTab() {
   }
 
   const cols: Column<Summary['assets'][number]>[] = [
-    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{a.kind === 'url' ? (a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
+    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{NEEDS_LETTER.includes(a.kind) ? (a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
     { key: 't', title: 'Tipo', render: (a) => KIND[a.kind] },
     { key: 'c', title: 'Criticidad', render: (a) => <Chip tone={LEVEL[a.criticality][1]}>{LEVEL[a.criticality][0]}</Chip> },
     { key: 'u', title: 'Último escaneo', render: (a) => (a.last ? <>{when(a.last.finished_at)}<div className="muted" style={{ fontSize: 12 }}>{a.last.summary?.motores?.join(', ')}</div></> : <span className="muted">Nunca</span>) },
@@ -206,12 +224,12 @@ type AssetsData = { assets: (Asset & { last_scan_at: string | null; profile: Pro
 function AssetsTab() {
   const { project } = useProject()
   const { data, reload } = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
-  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'zip'; asset: Asset }>(null)
+  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds'; asset: Asset }>(null)
   const [toast, setToast] = useState<string | null>(null)
   const done = (m: string) => { setModal(null); setToast(m); void reload() }
 
   const auth = (a: Asset) => {
-    if (a.kind !== 'url' || !a.authorization) return <span className="muted">No aplica</span>
+    if (!NEEDS_LETTER.includes(a.kind) || !a.authorization) return <span className="muted">No aplica</span>
     if (a.authorization.valid) return <Chip tone="ok">Vigente · {dateEs(a.authorization.expires_on)}</Chip>
     return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>ZAP deshabilitado</div></>
   }
@@ -231,8 +249,9 @@ function AssetsTab() {
         a.active && (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Link className="btn s" to={`/proyectos/${project.key}/seguridad/escaneos?activo=${a.id}`}>Perfil</Link>
-            {data?.can.manage && a.kind === 'url' && <Button small onClick={() => setModal({ type: 'letter', asset: a })}>{a.authorization?.has ? 'Renovar carta' : 'Subir carta'}</Button>}
-            {data?.can.manage && a.kind === 'zip' && <Button small onClick={() => setModal({ type: 'zip', asset: a })}>{a.file?.has ? 'Cambiar ZIP' : 'Subir ZIP'}</Button>}
+            {data?.can.manage && NEEDS_LETTER.includes(a.kind) && <Button small onClick={() => setModal({ type: 'letter', asset: a })}>{a.authorization?.has ? 'Renovar carta' : 'Subir carta'}</Button>}
+            {data?.can.manage && WITH_FILE.includes(a.kind) && <Button small onClick={() => setModal({ type: 'file', asset: a })}>{a.file?.has ? FILE_LABEL[a.kind]?.change : FILE_LABEL[a.kind]?.new}</Button>}
+            {data?.can.manage && (a.kind === 'nube' || a.kind === 'api') && <Button small onClick={() => setModal({ type: 'creds', asset: a })}>{a.credentials?.has ? (a.kind === 'nube' ? 'Cambiar credenciales' : 'Cambiar usuario de prueba') : a.kind === 'nube' ? 'Credenciales' : 'Usuario de prueba'}</Button>}
             {data?.can.manage && <Button small onClick={async () => { if (!window.confirm(`¿Retirar el activo ${a.name}? Deja de escanearse; sus hallazgos se conservan.`)) return; try { setToast((await api.patch<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${a.id}`, { active: false })).data.message); await reload() } catch (e) { setToast(readError(e).message) } }}>Retirar</Button>}
           </div>
         ),
@@ -242,14 +261,15 @@ function AssetsTab() {
   return (
     <SecurityShell
       slug="activos"
-      intro="Lo que se evalúa: repositorios, imágenes, direcciones web y archivos ZIP. Una dirección web solo se escanea con la carta de autorización del dueño vigente."
+      intro="Lo que se evalúa: repositorios, imágenes, direcciones web, archivos ZIP, API, apps móviles y nube. Una dirección web o una API solo se escanea con la carta de autorización del dueño vigente."
       actions={data?.can.manage ? <Button variant="accent" onClick={() => setModal({ type: 'new' })}>+ Nuevo activo</Button> : <></>}
     >
       <Card title="Activos">
         <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos. Empieza por el repositorio del proyecto.' : 'Cargando…'} />
       </Card>
       {modal?.type === 'new' && <NewAssetModal repo={data?.repository ?? null} onClose={() => setModal(null)} onDone={done} />}
-      {modal && modal.type !== 'new' && <FileModal kind={modal.type} asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
+      {modal && (modal.type === 'letter' || modal.type === 'file') && <FileModal kind={modal.type} asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'creds' && <CredentialsModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </SecurityShell>
   )
@@ -280,12 +300,16 @@ function NewAssetModal({ repo, onClose, onDone }: { repo: AssetsData['repository
       </SelectField>
       {v.kind === 'url' && <Notice tone="info">Sin una carta firmada por el dueño del sistema y vigente, este activo no podrá usar ZAP. La carta y quién la subió quedan en la bitácora. La subes después de guardar.</Notice>}
       {v.kind === 'zip' && <Notice tone="info">Después de guardar, sube el archivo ZIP (hasta 50 MB).</Notice>}
+      {v.kind === 'api' && <Notice tone="info">Después de guardar, sube la definición OpenAPI y la carta de autorización. ZAP prueba cada ruta de la API, no solo las páginas.</Notice>}
+      {v.kind === 'movil' && <Notice tone="info">Después de guardar, sube el APK o IPA (hasta 150 MB). Se analiza con MobSF dentro del servidor y el archivo se borra al terminar.</Notice>}
+      {v.kind === 'nube' && <Notice tone="info">Escribe aws:, azure: o gcp: y la cuenta. Después guarda credenciales de solo lectura: se guardan cifradas y solo se usan durante el escaneo.</Notice>}
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
     </Modal>
   )
 }
 
-function FileModal({ kind, asset, onClose, onDone }: { kind: 'letter' | 'zip'; asset: Asset; onClose: () => void; onDone: (m: string) => void }) {
+export function FileModal({ kind, asset, onClose, onDone }: { kind: 'letter' | 'file'; asset: Asset; onClose: () => void; onDone: (m: string) => void }) {
+  const label = FILE_LABEL[asset.kind] ?? FILE_LABEL.zip!
   const { project } = useProject()
   const [file, setFile] = useState<File | null>(null)
   const [expires, setExpires] = useState('')
@@ -299,13 +323,56 @@ function FileModal({ kind, asset, onClose, onDone }: { kind: 'letter' | 'zip'; a
       onDone(data.message)
     })
   return (
-    <Modal title={kind === 'letter' ? `Carta de autorización · ${asset.name}` : `Archivo ZIP · ${asset.name}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" disabled={form.busy || !file || (kind === 'letter' && !expires)} onClick={() => void send()}>Subir</Button></>}>
+    <Modal title={kind === 'letter' ? `Carta de autorización · ${asset.name}` : `${label.title} · ${asset.name}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" disabled={form.busy || !file || (kind === 'letter' && !expires)} onClick={() => void send()}>Subir</Button></>}>
       <label className="fl">
-        {kind === 'letter' ? 'Carta de autorización (PDF, hasta 10 MB)' : 'Archivo ZIP (hasta 50 MB)'}
-        <input className="in" type="file" accept={kind === 'letter' ? 'application/pdf,.pdf' : '.zip,application/zip'} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        {kind === 'letter' ? 'Carta de autorización (PDF, hasta 10 MB)' : label.field}
+        <input className="in" type="file" accept={kind === 'letter' ? 'application/pdf,.pdf' : label.accept} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         {form.field('file') && <span className="field-error">{form.field('file')}</span>}
       </label>
       {kind === 'letter' && <TextField label="Vigente hasta" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} error={form.field('expires_on')} />}
+      <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
+    </Modal>
+  )
+}
+
+const CRED_FIELDS: Record<string, [string, string, boolean][]> = {
+  aws: [['access_key_id', 'Identificador de acceso (Access key ID)', false], ['secret_access_key', 'Secreto (Secret access key)', true]],
+  azure: [['tenant_id', 'Inquilino (Tenant ID)', false], ['client_id', 'Aplicación (Client ID)', false], ['client_secret', 'Secreto de la aplicación', true], ['subscription_id', 'Suscripción (opcional)', false]],
+  gcp: [['service_account_json', 'Cuenta de servicio (JSON completo)', true]],
+}
+
+/** S13 · Credenciales que el runner usa solo durante el escaneo. Nunca se muestran después de guardar. */
+export function CredentialsModal({ asset, onClose, onDone }: { asset: Asset; onClose: () => void; onDone: (m: string) => void }) {
+  const { project } = useProject()
+  const provider = asset.credentials?.provider ?? (asset.ref.split(':')[0] || 'aws')
+  const fields: [string, string, boolean][] = asset.kind === 'api' ? [['auth_header', 'Cabecera de sesión del usuario de prueba (valor de Authorization)', true]] : CRED_FIELDS[provider] ?? CRED_FIELDS.aws
+  const [v, setV] = useState<Record<string, string>>({})
+  const form = useSubmit()
+  const url = `/proyectos/${project.key}/seguridad/activos/${asset.id}/credenciales`
+  const body = Object.fromEntries(Object.entries(v).filter(([, x]) => x.trim() !== ''))
+  return (
+    <Modal
+      title={`${asset.kind === 'api' ? 'Usuario de prueba' : 'Credenciales de solo lectura'} · ${asset.name}`}
+      open
+      onClose={onClose}
+      footer={
+        <>
+          {asset.credentials?.has && <Button onClick={() => form.run(async () => onDone((await api.put<{ message: string }>(url, { remove: true })).data.message))}>Quitar</Button>}
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" disabled={form.busy || Object.keys(body).length === 0} onClick={() => form.run(async () => onDone((await api.put<{ message: string }>(url, body)).data.message))}>Guardar</Button>
+        </>
+      }
+    >
+      {asset.credentials?.has && <Notice tone="ok">{asset.kind === 'api' ? 'Usuario de prueba guardado.' : 'Credenciales guardadas.'} No se vuelven a mostrar: escribe otras para cambiarlas.</Notice>}
+      {asset.kind === 'nube' && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Proveedor: <b>{({ aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' } as Record<string, string>)[provider] ?? provider}</b>. Usa una credencial de solo lectura (en AWS, SecurityAudit o ReadOnlyAccess): en el primer escaneo se comprueba que no pueda escribir.</p>}
+      {asset.kind === 'api' && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Pega el valor completo, por ejemplo «Bearer eyJ…», de un usuario de prueba (nunca de una persona real). ZAP lo usa en las rutas con sesión.</p>}
+      {fields.map(([key, label, secret]) =>
+        key === 'service_account_json' ? (
+          <label key={key} className="fl">{label}<textarea className="in" rows={6} autoComplete="off" spellCheck={false} value={v[key] ?? ''} onChange={(e) => setV({ ...v, [key]: e.target.value })} />{form.field(key) && <span className="field-error">{form.field(key)}</span>}</label>
+        ) : (
+          <TextField key={key} label={label} type={secret ? 'password' : 'text'} autoComplete="off" value={v[key] ?? ''} onChange={(e) => setV({ ...v, [key]: e.target.value })} error={form.field(key)} />
+        ),
+      )}
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
     </Modal>
   )

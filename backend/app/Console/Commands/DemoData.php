@@ -80,6 +80,7 @@ class DemoData extends Command
         $created = app(DemoProjects::class)->create($gsc);
         $context->runForOrg($gsc->id, fn () => app(DemoAudits::class)->create(User::where('email', 'carla@gsc.test')->firstOrFail()));
         $context->runForOrg($gsc->id, fn () => app(DemoAi::class)->create());
+        $context->runForOrg($gsc->id, fn () => app(DemoCoverage::class)->create(User::where('email', 'carla@gsc.test')->firstOrFail()));
         if ($created > 0) {
             // S5: avisos de plazos y entregas como los daría la revisión diaria.
             $this->callSilently('tfa:delivery-daily');

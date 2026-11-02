@@ -6,8 +6,12 @@ Runner de TaskFlow Audit: pide trabajos de escaneo a la API, corre los motores y
   registro) y se olvida al terminar.
 - Cada trabajo corre en una carpeta temporal que se borra al final.
 
-Variables: TFA_URL (por ejemplo https://tf.empresa.pe), TFA_RUNNER_TOKEN, TFA_RUNNER_KIND (codigo | dast),
-TFA_POLL_SECONDS (por defecto 15).
+Variables: TFA_URL (por ejemplo https://tf.empresa.pe), TFA_RUNNER_TOKEN, TFA_RUNNER_KIND (codigo | dast | nube),
+TFA_POLL_SECONDS (por defecto 15). Para apps móviles (S13): MOBSF_URL y MOBSF_API_KEY del contenedor de MobSF.
+
+S13: el runner DAST también prueba API con su definición OpenAPI; el de código, apps APK/IPA con MobSF
+(el archivo se borra de MobSF al terminar); el de nube corre Prowler con credenciales de solo lectura
+(en AWS comprueba antes que no puedan escribir).
 """
 
 import base64
@@ -30,6 +34,8 @@ TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
 POLL = int(os.environ.get("TFA_POLL_SECONDS", "15"))
 MAX_ZIP_BYTES = 200 * 1024 * 1024  # al descomprimir
+MOBSF_URL = os.environ.get("MOBSF_URL", "http://mobsf:8000").rstrip("/")
+MOBSF_KEY = os.environ.get("MOBSF_API_KEY", "")
 
 
 def api(method, path, body=None, headers=None, raw=False, timeout=60):
@@ -185,6 +191,25 @@ def scan_code(job, work, target, config):
         if run(["opengrep", "scan", "--config", rules_path, "--sarif", "--output", f"{out}/opengrep.sarif", "--quiet", "--disable-version-check", "."], job, target, ok_codes=(0, 1)):
             if produced(f"{out}/opengrep.sarif", job, "opengrep"):
                 files.append(f"{out}/opengrep.sarif")
+        # S13-4: datos personales, aparte y también en carpetas de pruebas y registros (las reglas de código las ignoran).
+        _, pii = api("GET", "/runner/reglas?conjunto=datos", raw=True)
+        pii_path = os.path.join(work, "taskflow-datos.yml")
+        with open(pii_path, "wb") as fh:
+            fh.write(pii)
+        ignore = os.path.join(target, ".semgrepignore")
+        saved = open(ignore, "rb").read() if os.path.exists(ignore) else None
+        with open(ignore, "w") as fh:
+            fh.write("node_modules/\nvendor/\n.git/\n")
+        try:
+            if run(["opengrep", "scan", "--config", pii_path, "--sarif", "--output", f"{out}/datos.sarif", "--quiet", "--disable-version-check", "."], job, target, ok_codes=(0, 1)):
+                if produced(f"{out}/datos.sarif", job, "datos personales"):
+                    files.append(f"{out}/datos.sarif")
+        finally:
+            if saved is None:
+                os.remove(ignore)
+            else:
+                with open(ignore, "wb") as fh:
+                    fh.write(saved)
     if "gitleaks" in job.engines and target:
         mode = "git" if os.path.isdir(os.path.join(target, ".git")) else "dir"
         if run(["gitleaks", mode, ".", "--redact", "--no-banner", "--exit-code", "0", "--report-format", "sarif", "--report-path", f"{out}/gitleaks.sarif"], job, target):
@@ -222,11 +247,133 @@ def scan_web(job, work):
     return []
 
 
+def download(job, work, name):
+    _, content = api("GET", job.source.get("download", job.source.get("spec", "")).replace("/api", "", 1), raw=True, timeout=600)
+    if job.source.get("sha256") and hashlib.sha256(content).hexdigest() != job.source["sha256"]:
+        raise RuntimeError("el archivo descargado no coincide con su huella")
+    path = os.path.join(work, name)
+    with open(path, "wb") as fh:
+        fh.write(content)
+    return path
+
+
+def scan_api(job, work):
+    """S13-1: ZAP prueba cada ruta de la definición OpenAPI contra la dirección del activo."""
+    out = os.path.join(work, "out")
+    os.makedirs(out, mode=0o777)
+    spec = download(job, "/zap/wrk", "openapi-spec")
+    cmd = ["zap-api-scan.py", "-t", spec, "-f", "openapi", "-O", job.source["url"], "-J", "zap.json", "-I"]
+    if job.source.get("auth_header"):
+        # La sesión del usuario de prueba va como cabecera en cada pedido (no queda en el registro).
+        value = job.source["auth_header"].replace('"', "")
+        cmd += ["-z", f'-config replacer.full_list(0).description=tfa -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config "replacer.full_list(0).replacement={value}"']
+        job.source["auth_header"] = None
+    job.log(f"ZAP de API sobre {job.source['url']}" + (" con usuario de prueba" if len(cmd) > 10 else ""))
+    run(cmd, job, "/zap/wrk", ok_codes=(0, 1, 2))
+    os.remove(spec)
+    path = "/zap/wrk/zap.json"
+    if os.path.exists(path):
+        shutil.move(path, f"{out}/zap.json")
+        job.log("zap_api: listo")
+        return [f"{out}/zap.json"]
+    return []
+
+
+def mobsf(method, path, fields=None, file=None):
+    boundary = uuid.uuid4().hex
+    body = b""
+    for k, v in (fields or {}).items():
+        body += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
+    if file:
+        name, content = file
+        body += f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n".encode() + content + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    req = urllib.request.Request(MOBSF_URL + path, data=body, method=method, headers={"Authorization": MOBSF_KEY, "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=1800) as res:
+        return json.loads(res.read() or b"{}")
+
+
+def scan_mobile(job, work):
+    """S13-2: la app se analiza en el contenedor de MobSF y se borra de él al terminar."""
+    out = os.path.join(work, "out")
+    os.makedirs(out)
+    path = download(job, work, job.source.get("name") or "app.apk")
+    with open(path, "rb") as fh:
+        content = fh.read()
+    job.log(f"MobSF: subiendo {job.source.get('name')}")
+    up = mobsf("POST", "/api/v1/upload", file=(os.path.basename(path), content))
+    digest = up["hash"]
+    try:
+        mobsf("POST", "/api/v1/scan", {"hash": digest})
+        report = mobsf("POST", "/api/v1/report_json", {"hash": digest})
+        with open(f"{out}/mobsf.json", "w") as fh:
+            json.dump(report, fh)
+        job.log("mobsf: listo")
+        return [f"{out}/mobsf.json"]
+    finally:
+        try:
+            mobsf("POST", "/api/v1/delete_scan", {"hash": digest})
+            job.log("MobSF: archivo y análisis borrados")
+        except Exception as exc:
+            job.log(f"MobSF: no se pudo borrar el análisis ({exc})")
+
+
+def aws_read_only(creds):
+    """Antes de usar las credenciales de AWS se comprueba que no puedan escribir (S13-3)."""
+    import boto3  # viene en la imagen de Prowler
+    session = boto3.Session(aws_access_key_id=creds["access_key_id"], aws_secret_access_key=creds["secret_access_key"])
+    arn = session.client("sts").get_caller_identity()["Arn"]
+    if ":assumed-role/" in arn:
+        parts = arn.split(":")
+        role = parts[5].split("/")[1]
+        arn = f"arn:aws:iam::{parts[4]}:role/{role}"
+    result = session.client("iam").simulate_principal_policy(PolicySourceArn=arn, ActionNames=["s3:PutObject", "ec2:TerminateInstances", "iam:CreateUser", "rds:DeleteDBInstance"])
+    allowed = [r["EvalActionName"] for r in result["EvaluationResults"] if r["EvalDecision"] == "allowed"]
+    if allowed:
+        raise RuntimeError("las credenciales pueden escribir (" + ", ".join(allowed) + "); usa una de solo lectura (SecurityAudit o ReadOnlyAccess)")
+
+
+def scan_cloud(job, work):
+    """S13-3: Prowler revisa la configuración de la nube con credenciales de solo lectura."""
+    out = os.path.join(work, "out")
+    os.makedirs(out)
+    provider, creds = job.source["provider"], job.source.get("credentials") or {}
+    job.source["credentials"] = None
+    env = {}
+    cmd = ["prowler", provider, "--output-formats", "json-ocsf", "--output-directory", out, "--output-filename", "prowler", "--no-banner"]
+    if provider == "aws":
+        aws_read_only(creds)
+        job.log("AWS: credenciales de solo lectura comprobadas")
+        env = {"AWS_ACCESS_KEY_ID": creds["access_key_id"], "AWS_SECRET_ACCESS_KEY": creds["secret_access_key"]}
+    elif provider == "azure":
+        env = {"AZURE_CLIENT_ID": creds["client_id"], "AZURE_TENANT_ID": creds["tenant_id"], "AZURE_CLIENT_SECRET": creds["client_secret"]}
+        cmd += ["--sp-env-auth"]
+    else:
+        key = os.path.join(work, "gcp.json")
+        with open(key, "w") as fh:
+            fh.write(creds.get("service_account_json", "{}"))
+        cmd += ["--credentials-file", key]
+    job.log(f"Prowler sobre {provider}")
+    # Prowler devuelve 3 cuando hay hallazgos que fallan: el escaneo igual es correcto.
+    run(cmd, job, work, env=env, ok_codes=(0, 3))
+    found = [os.path.join(out, f) for f in os.listdir(out) if f.endswith(".ocsf.json")]
+    if found:
+        job.log("prowler: listo")
+    return found[:1]
+
+
 def handle(data, config):
     job = Job(data)
     work = tempfile.mkdtemp(prefix=f"tfa-{job.id}-")
     try:
-        if KIND == "dast":
+        kind = job.source.get("type")
+        if kind == "api":
+            files, commit = scan_api(job, work), None
+        elif kind == "movil":
+            files, commit = scan_mobile(job, work), None
+        elif kind == "nube":
+            files, commit = scan_cloud(job, work), None
+        elif KIND == "dast":
             files, commit = scan_web(job, work), None
         else:
             target, commit = prepare(job, work, config)

@@ -42,3 +42,6 @@
 .au-comments small { margin-left: 6px; }
 .au-lib { display: grid; gap: 10px; }
 .au-std small { display: block; font-size: 12px; }
+
+/* S13-6: resultado sugerido desde los hallazgos abiertos (el auditor confirma). */
+.au-sug { margin-top: 6px; padding: 6px 8px; border-radius: 8px; font-size: 12.5px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); }

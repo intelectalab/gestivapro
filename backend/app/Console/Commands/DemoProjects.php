@@ -399,8 +399,10 @@ Acuerdos:
             CiRun::create(['repository_id' => $repo->id, 'external_id' => 7100, 'number' => 412, 'name' => 'CI', 'branch' => 'main', 'head_sha' => $this->commitSha('c0ffee1'), 'result' => 'correcto', 'summary' => '128 pruebas correctas', 'steps' => ['Pruebas', 'Seguridad'], 'duration_seconds' => 420, 'started_at' => $this->at(0, '08:10')]);
             foreach ([['repo', 'gsc/crm-saas', 'https://github.com/gsc/crm-saas', ['opengrep', 'gitleaks', 'trivy']], ['url', 'https://qa.crm.gsc.pe', 'https://qa.crm.gsc.pe', ['zap']]] as [$kind, $assetName, $ref, $engines]) {
                 $asset = SecAsset::create(['project_id' => $project->id, 'kind' => $kind, 'name' => $assetName, 'ref' => $ref, 'criticality' => 'media', 'environment' => $kind === 'url' ? 'qa' : null, 'created_by' => $carla->id]);
-                ScanProfile::create(['asset_id' => $asset->id, 'engines' => $engines, 'schedule' => 'semanal', 'timeout_min' => 30, 'zap_mode' => 'pasivo']);
-                ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'ci', 'status' => 'terminado', 'engines' => $engines, 'summary' => ['nuevos' => 0, 'repetidos' => 0, 'cerrados' => 0, 'componentes' => 0, 'motores' => $engines], 'queued_at' => $this->at(1, '02:00'), 'started_at' => $this->at(1, '02:00'), 'finished_at' => $this->at(1, '02:20')]);
+                // S13-1: CRM está en verde porque su ZAP es activo (los puntos S1, S4, S5 y S13 no aceptan solo el pasivo).
+                $mode = $kind === 'url' ? 'activo' : 'pasivo';
+                ScanProfile::create(['asset_id' => $asset->id, 'engines' => $engines, 'schedule' => 'semanal', 'timeout_min' => 30, 'zap_mode' => $mode]);
+                ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'diario', 'status' => 'terminado', 'engines' => $engines, 'zap_mode' => $kind === 'url' ? $mode : null, 'summary' => ['nuevos' => 0, 'repetidos' => 0, 'cerrados' => 0, 'componentes' => 0, 'motores' => $engines], 'queued_at' => $this->at(1, '02:00'), 'started_at' => $this->at(1, '02:00'), 'finished_at' => $this->at(1, '02:20')]);
             }
             foreach (Standard::items() as $item) {
                 if ($item['kind'] !== 'auto') {

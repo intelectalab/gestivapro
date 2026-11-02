@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S12 · Proveedores y riesgo del código hecho con IA'
+export const VERSION = 'S13 · Cobertura ampliada y modelo de amenazas'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -115,6 +115,8 @@ export const SCREENS = {
   riesgoIa: { path: '/proyectos/PCL/seguridad/riesgo-ia', title: 'Riesgo del código hecho con IA', as: 'lider', wait: 'Índice' },
   proveedores: { path: '/proveedores', title: 'Proveedores', as: 'revision', wait: 'DevSur SAC' },
   asistenteIa: { path: '/configuracion/asistente-ia', title: 'Asistente con IA', as: 'superadmin', wait: 'Qué se envía' },
+  cobertura: { path: '/proyectos/PCL/seguridad/cobertura', title: 'Cobertura ampliada', as: 'lider', wait: 'OWASP API Security Top 10' },
+  modeloAmenazas: { path: '/proyectos/PCL/modelo-amenazas', title: 'Modelo de amenazas', as: 'lider', wait: 'Suplantar a un cliente' },
   copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
 }
 
@@ -307,7 +309,7 @@ const AUDIT = [
   P('Auditorías', ['En el menú Auditorías ves las auditorías de los proyectos donde auditas o revisas: código, cliente y proveedor, normas, estado, puntaje, dictamen y vigencia. Con «+ Nueva auditoría» eliges el proyecto, el cliente, el auditor y el revisor (no puede ser la misma persona), las normas (ASVS con su nivel 1, 2 o 3) y escribes el alcance y las limitaciones.'], 'auditorias'),
   P('Catálogo de normas', ['En la pestaña Normas están las 9 normas de fábrica. ASVS 5.0 trae los 345 requisitos oficiales de OWASP (texto en inglés, licencia CC BY-SA 4.0). Quien administra la organización puede agregar normas propias desde un CSV con código;título;capítulo.'], 'normas'),
   P('Alcance', ['Eliges los activos del proyecto que entran, la versión evaluada y lo que queda fuera. Con «Iniciar» la auditoría pasa a En ejecución.'], 'audAlcance'),
-  P('Evaluar controles', ['Marca cada control como Cumple, Parcial, No cumple o No aplica. Si no cumple o cumple en parte, la evidencia es obligatoria (texto o un archivo). Puedes marcar varios a la vez. Ves el puntaje por dimensión y el dictamen: Aprobado desde 80, Con observaciones desde 60. Con un hallazgo crítico abierto incluido no sale Aprobado.'], 'audControles'),
+  P('Evaluar controles', ['Si un hallazgo abierto del informe apunta a un control de OWASP Top 10 o API Top 10, verás «Sugerido: No cumple» con el motivo; con «Usar sugerencia» se abre la evidencia ya escrita y tú confirmas. Marca cada control como Cumple, Parcial, No cumple o No aplica. Si no cumple o cumple en parte, la evidencia es obligatoria (texto o un archivo). Puedes marcar varios a la vez. Ves el puntaje por dimensión y el dictamen: Aprobado desde 80, Con observaciones desde 60. Con un hallazgo crítico abierto incluido no sale Aprobado.'], 'audControles'),
   P('Pentest manual', ['Agrega hallazgos desde la biblioteca (IDOR, sesión que no expira, falta de límite de peticiones…) con su evidencia. Quedan como hallazgos del proyecto, con plazo e incidencia. El re-test «Corregido» lo cierra; «No corregido» lo devuelve a corrección.'], 'audPentest'),
   P('Hallazgos del informe', ['Aquí están los hallazgos de los activos del alcance y los de pentest. Con la casilla «Incluir» decides cuáles entran al informe.'], 'audHallazgos'),
   P('Revisar, emitir y revocar', ['Cuando no quedan controles pendientes ni sin evidencia y está el resumen ejecutivo, el auditor envía a revisión. Solo el revisor asignado devuelve con observaciones, emite, reabre para corregir o revoca. Emitir y revocar piden el código de tu segundo factor (es tu firma).', 'El informe PDF lleva un QR a la página pública de verificación y queda guardado con su huella SHA-256: ya no se cambia ni se borra. Una corrección sale como versión 2 y la anterior queda «reemplazada». Revocar pide el motivo; la página del QR mostrará «Revocado». La casilla «Visible para el cliente» lo publica en el portal del cliente.'], 'audInforme'),
@@ -315,6 +317,14 @@ const AUDIT = [
 const RIESGO_IA = P('Riesgo del código hecho con IA', ['En Seguridad › Riesgo IA ves un índice de 0 a 100 por repositorio, en 30 o 90 días. Junta cuatro señales: PR grandes fusionados sin revisión de otra persona, dependencias sospechosas, commits firmados con una herramienta de IA como coautor y hallazgos nuevos por cada 1 000 líneas. Desde 60 es alto y te llega un aviso. Abajo ves la tendencia por mes y una sugerencia de qué mejorar primero.', 'Cada día el sistema revisa si alguna dependencia no existe, se publicó hace menos de 30 días o tiene un nombre casi igual a uno famoso (por ejemplo «lodahs» en vez de «lodash»). Si encuentra una, crea un hallazgo de prioridad alta.'], 'riesgoIa')
 const PROVEEDORES = P('Proveedores', ['En Proveedores comparas a las empresas que desarrollan software para tu organización con los resultados de sus auditorías: puntaje medio, días que tardan en corregir, porcentaje de plazos cumplidos y si mejoran o empeoran. Toca un proveedor para ver su historial de auditorías. Quien administra la organización anota su RUC, su contacto y notas.'], 'proveedores')
 const ASISTENTE_HALLAZGO = P('Asistente con IA en el hallazgo', ['Si tu organización activó el asistente, en la ficha del hallazgo pulsa «Pedir sugerencia»: explica el riesgo y propone la corrección. Revísala antes de usarla. Con «Copiar a la incidencia» queda como comentario. Al proveedor de IA solo se envía el fragmento del hallazgo (hasta 40 líneas) y su descripción, nunca claves ni el repositorio. La sugerencia no cambia el estado del hallazgo.'])
+const COBERTURA = P('Cobertura ampliada', [
+  'En Seguridad › Cobertura ampliada ves cinco áreas. API: sube la definición OpenAPI y ZAP prueba cada ruta (pide la carta de autorización, como los sitios web); puedes guardar la sesión de un usuario de prueba para las rutas con sesión. App móvil: sube el APK o IPA; se analiza con MobSF y el archivo se borra al terminar. App con IA: el Top 10 para LLM se evalúa en una auditoría. Nube: guarda credenciales de solo lectura de AWS, Azure o Google Cloud; en AWS el sistema comprueba que no puedan escribir. Datos personales: tarjetas, DNI, RUC, correos y celulares encontrados en el código, los datos de prueba y los registros, siempre enmascarados.',
+  'Cada punto dice cuántos hallazgos tiene, «Sin hallazgos» (se probó) o «Sin probar». Los activos de API, app móvil y nube se registran en Seguridad › Activos.',
+], 'cobertura')
+const MODELO_AMENAZAS = P('Modelo de amenazas', [
+  'En Modelo de amenazas anotas, por categoría STRIDE (suplantación, manipulación, repudio, divulgación, denegación de servicio, elevación de privilegios), qué podría pasar, con qué control se evita y qué riesgo queda. Puedes enlazar el diagrama de una página de Documentación.',
+  'El líder lo aprueba cuando cada amenaza tiene su control: la puerta «Modelo de amenazas aprobado» del ciclo de vida queda en verde. Si después alguien cambia algo, vuelve a «por aprobar». Si la organización lo exige, no se pasa a Construcción sin el modelo aprobado.',
+], 'modeloAmenazas')
 const PLAN_WORK = [
   P('Registrar tus horas', ['En la ficha de la incidencia, pestaña Tiempo, inicia y detén el temporizador o anota las horas a mano. En el menú Tiempo ves tu semana y puedes corregir lo de los últimos 7 días; después solo lo corrige el líder.'], 'tiempo'),
   P('Calendario', ['Vencimientos, entregas, fin de sprint y plazos de hallazgos, por dos semanas o por mes.'], 'calendario'),
@@ -348,6 +358,7 @@ const ADMIN = [
   P('Recordatorios y plantillas de correo', ['En Recordatorios eliges los avisos de fábrica de la organización (resumen de tareas, incidencias por vencer, entregas con pendientes, plazos de hallazgos); cada persona puede apagar los suyos. En Plantillas de correo cambias el asunto y el texto de los correos con variables como {nombre}; en los de seguridad, el código o el enlace los pone siempre el sistema.'], 'plantillasCorreo'),
   P('Seguridad y entrega', [
     'Define los plazos de corrección por prioridad, cuándo un CVSS o un EPSS suben la prioridad, desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes de una entrega se avisa. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.',
+    'También eliges si se exige el modelo de amenazas aprobado antes de pasar a Construcción (apagado de fábrica).',
     'Al final está el dictamen de las auditorías (Aprobado desde 80, Con observaciones desde 60) y la vigencia del informe (12 meses); se aplica a los informes que se emitan desde ahora.',
   ], 'configSeguridad'),
   P('Asistente con IA', ['Viene apagado. Para activarlo elige el proveedor (Anthropic, OpenAI, Google u otro compatible), el modelo y pega la clave de API de tu organización: se guarda cifrada y nadie la vuelve a ver. Tu organización paga su propio consumo. Fija cuántas consultas se permiten por día. Cada consulta queda en la bitácora.'], 'asistenteIa'),
@@ -391,14 +402,14 @@ export const ROLES = [
     name: 'Administrador de la organización',
     intro: 'Configura su organización: usuarios, roles, apariencia, correo y seguridad de acceso. Por defecto debe usar segundo factor.',
     sections: [...ADMIN, ...LEAD.slice(0, 1)],
-    coming: [['Cobertura ampliada y modelo de amenazas', 'S13']],
+    coming: [['Registro, prueba gratis, planes y pagos con Mercado Pago', 'S14']],
   },
   {
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...S7B_S10, ...WORK, ...PLAN_WORK, ...CODE_WORK, RIESGO_IA, ASISTENTE_HALLAZGO],
-    coming: [['Cobertura ampliada y modelo de amenazas', 'S13']],
+    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...S7B_S10, ...WORK, ...PLAN_WORK, ...CODE_WORK, RIESGO_IA, ASISTENTE_HALLAZGO, COBERTURA, MODELO_AMENAZAS],
+    coming: [['Registro, prueba gratis, planes y pagos con Mercado Pago', 'S14']],
   },
   {
     file: 'Manual-Desarrollador',
@@ -430,7 +441,7 @@ export const ROLES = [
     name: 'Auditor y Revisor de auditoría',
     intro: 'Ejecuta auditorías con normas, evalúa controles y emite el informe con QR. Son roles de proyecto: se asignan en cada proyecto auditado.',
     sections: [...AUDIT, PROVEEDORES],
-    coming: [['Sugerir resultados de controles a partir de los escaneos', 'S13']],
+    coming: [],
   },
   {
     file: 'Manual-Cliente',

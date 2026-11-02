@@ -156,7 +156,10 @@ class ScanIngest
     private function upsert(ScanJob $job, SecAsset $asset, array $f): bool
     {
         $intel = ! empty($f['cve']) ? VulnIntel::find($f['cve']) : null;
-        $priority = Priority::compute($f['severity'], $f['cve'] ?? null, $asset->criticality, $intel, isset($f['cvss']) ? (float) $f['cvss'] : null, DeliverySettings::forOrg($asset->org_id));
+        // S13-4: los datos personales tienen prioridad fija por tipo y lugar (no sube por la criticidad del activo).
+        $priority = ($f['category'] ?? null) === 'datos'
+            ? ['priority' => $f['severity'], 'reason' => 'Dato personal: tarjeta crítica; en registros alta; en datos de prueba o código media']
+            : Priority::compute($f['severity'], $f['cve'] ?? null, $asset->criticality, $intel, isset($f['cvss']) ? (float) $f['cvss'] : null, DeliverySettings::forOrg($asset->org_id));
         $finding = Finding::where('asset_id', $asset->id)->where('fingerprint', $f['fingerprint'])->first();
         $isNew = $finding === null;
 

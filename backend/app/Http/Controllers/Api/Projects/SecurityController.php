@@ -13,10 +13,12 @@ use App\Models\SecAsset;
 use App\Support\Audit\AuditLogger;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Projects\Activities;
+use App\Support\Security\Coverage;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -84,6 +86,9 @@ class SecurityController extends ProjectBaseController
         }
 
         $data['name'] = trim((string) ($data['name'] ?? '')) ?: Str::limit($data['ref'], 150, ''); // vacío = la referencia
+        if ($data['kind'] === 'nube') {
+            $data['meta'] = ['provider' => strtok($data['ref'], ':')];
+        }
         $asset = SecAsset::create($data + ['project_id' => $project->id, 'created_by' => $request->user()->id]);
         ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => 'manual', 'timeout_min' => (int) DeliverySettings::forOrg($project->org_id)['scan_timeout'], 'zap_mode' => 'pasivo']);
         $audit->record('security.asset', "Registró el activo {$asset->name} en {$project->key}", $asset);
@@ -109,8 +114,8 @@ class SecurityController extends ProjectBaseController
     {
         $this->authorizeChange($project, 'sec_manage');
         $model = $this->findAsset($project, $asset);
-        if ($model->kind !== 'url') {
-            return response()->json(['message' => 'La carta de autorización solo se pide para direcciones web.'], 422);
+        if (! in_array($model->kind, SecAsset::NEEDS_LETTER, true)) {
+            return response()->json(['message' => 'La carta de autorización solo se pide para direcciones web y API.'], 422);
         }
         $data = $request->validate([
             'file' => ['required', 'file', 'max:10240'],
@@ -142,26 +147,83 @@ class SecurityController extends ProjectBaseController
         return Storage::disk('local')->download($model->auth_path, "carta-{$model->id}.pdf", ['Content-Type' => 'application/pdf']);
     }
 
-    /** Archivo ZIP del código de una entrega (activo de tipo ZIP). */
+    /**
+     * Archivo del activo: ZIP del código (50 MB), definición OpenAPI de una API (JSON o YAML, 5 MB) o
+     * app móvil APK/IPA (150 MB, S13-2). Se revisa el contenido, no la extensión.
+     */
     public function uploadZip(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
     {
         $this->authorizeChange($project, 'sec_manage');
         $model = $this->findAsset($project, $asset);
-        if ($model->kind !== 'zip') {
-            return response()->json(['message' => 'Solo los activos de tipo ZIP llevan archivo.'], 422);
+        if (! in_array($model->kind, SecAsset::WITH_FILE, true)) {
+            return response()->json(['message' => 'Este tipo de activo no lleva archivo.'], 422);
         }
-        $request->validate(['file' => ['required', 'file', 'max:51200']], ['file.max' => 'El ZIP no puede pasar de 50 MB.']);
-        $content = (string) file_get_contents($request->file('file')->getRealPath());
-        if (! str_starts_with($content, "PK\x03\x04")) {
-            return $this->fieldError('file', 'El archivo no es un ZIP.');
+        [$maxKb, $label] = ['zip' => [51200, 'El ZIP no puede pasar de 50 MB.'], 'api' => [5120, 'La definición no puede pasar de 5 MB.'], 'movil' => [153600, 'La app no puede pasar de 150 MB.']][$model->kind];
+        $request->validate(['file' => ['required', 'file', 'max:'.$maxKb]], ['file.max' => $label]);
+        $upload = $request->file('file');
+        $content = (string) file_get_contents($upload->getRealPath());
+        $name = preg_replace('/[^\w .()-]/u', '_', mb_substr($upload->getClientOriginalName(), 0, 150)) ?: 'archivo';
+        [$ext, $problem] = match ($model->kind) {
+            'zip' => ['zip', str_starts_with($content, "PK\x03\x04") ? null : 'El archivo no es un ZIP.'],
+            'api' => [str_starts_with(ltrim($content), '{') ? 'json' : 'yaml', preg_match('/^\s*["\']?(openapi|swagger)["\']?\s*:/m', $content) === 1 ? null : 'El archivo no es una definición OpenAPI (falta «openapi:» o «swagger:»).'],
+            default => [str_ends_with(strtolower($name), '.ipa') ? 'ipa' : 'apk', str_starts_with($content, "PK\x03\x04") && (str_contains($content, 'AndroidManifest.xml') || str_contains($content, 'Payload/')) ? null : 'El archivo no es una app APK o IPA.'],
+        };
+        if ($problem) {
+            return $this->fieldError('file', $problem);
         }
         $sha = hash('sha256', $content);
-        $path = "sec/{$model->org_id}/zip/{$model->id}-{$sha}.zip";
+        $path = "sec/{$model->org_id}/{$model->kind}/{$model->id}-{$sha}.{$ext}";
         Storage::disk('local')->put($path, $content);
-        $model->forceFill(['file_path' => $path, 'file_sha256' => $sha, 'file_bytes' => strlen($content)])->save();
-        $audit->record('security.zip', "Subió el ZIP de {$model->name}", $model, null, ['sha256' => $sha]);
+        if ($model->file_path && $model->file_path !== $path) {
+            Storage::disk('local')->delete($model->file_path);
+        }
+        $model->forceFill(['file_path' => $path, 'file_sha256' => $sha, 'file_bytes' => strlen($content), 'meta' => array_merge($model->meta ?? [], ['file_name' => $name])])->save();
+        $audit->record('security.file', "Subió el archivo {$name} de {$model->name}", $model, null, ['sha256' => $sha]);
 
-        return response()->json(['message' => 'ZIP guardado.']);
+        return response()->json(['message' => ['zip' => 'ZIP guardado.', 'api' => 'Definición OpenAPI guardada.', 'movil' => 'App guardada. Se analiza con MobSF y el archivo se borra al terminar el escaneo.'][$model->kind]]);
+    }
+
+    /**
+     * S13 · Credenciales que el runner usa solo durante el escaneo: de solo lectura para la nube, o la
+     * cabecera de sesión de un usuario de prueba para la API. Se guardan cifradas y no se vuelven a mostrar.
+     */
+    public function credentials(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if (! in_array($model->kind, ['nube', 'api'], true)) {
+            return response()->json(['message' => 'Solo los activos de nube y de API guardan credenciales.'], 422);
+        }
+        if ($request->boolean('remove')) {
+            $model->forceFill(['secret_encrypted' => null])->save();
+            $audit->record('security.credentials', "Quitó las credenciales de {$model->name}", $model);
+
+            return response()->json(['message' => 'Credenciales quitadas.']);
+        }
+        if ($model->kind === 'api') {
+            $data = $request->validate(['auth_header' => ['required', 'string', 'max:2000', 'regex:/^[A-Za-z][A-Za-z0-9 ._~+\/=:-]*$/']], ['auth_header.regex' => 'Pega solo el valor de la cabecera, por ejemplo «Bearer eyJ…».']);
+            $secret = $data['auth_header'];
+        } else {
+            $provider = $model->meta['provider'] ?? 'aws';
+            $rules = match ($provider) {
+                'azure' => ['tenant_id' => ['required', 'string', 'max:100'], 'client_id' => ['required', 'string', 'max:100'], 'client_secret' => ['required', 'string', 'max:500'], 'subscription_id' => ['nullable', 'string', 'max:100']],
+                'gcp' => ['service_account_json' => ['required', 'string', 'max:20000', 'json']],
+                default => ['access_key_id' => ['required', 'string', 'regex:/^A[A-Z0-9]{15,31}$/'], 'secret_access_key' => ['required', 'string', 'min:20', 'max:200']],
+            };
+            $secret = (string) json_encode($request->validate($rules, ['access_key_id.regex' => 'El identificador de acceso de AWS empieza con A y tiene letras mayúsculas y números.']));
+        }
+        $model->forceFill(['secret_encrypted' => Crypt::encryptString($secret)])->save();
+        $audit->record('security.credentials', "Guardó las credenciales de {$model->name} (cifradas)", $model);
+
+        return response()->json(['message' => $model->kind === 'nube' ? 'Credenciales guardadas y cifradas. En el primer escaneo se comprueba que sean de solo lectura.' : 'Usuario de prueba guardado (cifrado). ZAP lo usa en las rutas con sesión.']);
+    }
+
+    /** S13 · Resumen de cobertura ampliada del proyecto. */
+    public function coverage(Project $project, Coverage $coverage): JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_view');
+
+        return response()->json(['data' => $coverage->summary($project)]);
     }
 
     public function updateProfile(Request $request, Project $project, int $asset): JsonResponse
@@ -334,8 +396,9 @@ class SecurityController extends ProjectBaseController
             'criticality' => $a->criticality,
             'environment' => $a->environment,
             'active' => $a->active,
-            'authorization' => $a->kind === 'url' ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
-            'file' => $a->kind === 'zip' ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256] : null,
+            'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
+            'file' => in_array($a->kind, SecAsset::WITH_FILE, true) ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256, 'name' => $a->meta['file_name'] ?? null] : null,
+            'credentials' => in_array($a->kind, ['nube', 'api'], true) ? ['has' => $a->secret_encrypted !== null, 'provider' => $a->meta['provider'] ?? null] : null,
         ];
     }
 
@@ -394,12 +457,18 @@ class SecurityController extends ProjectBaseController
             'url' => filter_var($ref, FILTER_VALIDATE_URL) !== false && in_array(parse_url($ref, PHP_URL_SCHEME), ['http', 'https'], true) && ! parse_url($ref, PHP_URL_USER),
             'image' => preg_match('#^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]{1,128})?(@sha256:[a-f0-9]{64})?$#', $ref) === 1,
             'zip' => preg_match('/^[\w .()-]{1,150}\.zip$/i', $ref) === 1,
+            'api' => filter_var($ref, FILTER_VALIDATE_URL) !== false && parse_url($ref, PHP_URL_SCHEME) === 'https' && ! parse_url($ref, PHP_URL_USER),
+            'movil' => preg_match('/^[\w .()-]{1,150}\.(apk|ipa)$/i', $ref) === 1,
+            'nube' => preg_match('/^(aws|azure|gcp):[\w .:@-]{1,120}$/', $ref) === 1,
         };
         if (! $ok) {
             $this->fieldError('ref', match ($kind) {
                 'repo' => 'Escribe la dirección del repositorio, por ejemplo https://github.com/pcl/portal-pagos',
                 'url' => 'Escribe una dirección web completa, por ejemplo https://qa.pagos-pcl.pe',
                 'image' => 'Escribe la imagen y su etiqueta, por ejemplo pcl/api-pagos:2.4.0',
+                'api' => 'Escribe la dirección base de la API con https, por ejemplo https://qa.pagos-pcl.pe/api',
+                'movil' => 'Escribe el nombre del archivo, por ejemplo reservas-1.0.apk',
+                'nube' => 'Escribe el proveedor y la cuenta, por ejemplo aws:123456789012',
                 default => 'Escribe el nombre del archivo, por ejemplo entrega-v2.4.zip',
             }, true);
         }

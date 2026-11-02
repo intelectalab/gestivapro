@@ -518,7 +518,7 @@ function ScorePanel({ d, score }: { d: Detail; score: Score }) {
   )
 }
 
-type ControlRow = { id: number; code: string; title: string; chapter: string | null; level: number | null; standard: string; standard_id: number; result: ControlResult; evidence: string | null; file: { id: number; name: string } | null; missing_evidence: boolean }
+type ControlRow = { id: number; code: string; title: string; chapter: string | null; level: number | null; standard: string; standard_id: number; result: ControlResult; evidence: string | null; file: { id: number; name: string } | null; missing_evidence: boolean; suggestion?: { result: ControlResult; reason: string } | null }
 
 function ControlsTab({ d, notify }: { d: Detail; notify: (m: string) => void }) {
   const a = d.audit
@@ -624,6 +624,12 @@ function ControlsTab({ d, notify }: { d: Detail; notify: (m: string) => void }) 
                     {r.evidence ?? (r.file ? '' : '—')}
                     {r.file && <div><a href={`/api/proyectos/${d.project.key}/archivos/${r.file.id}/descargar`}>{r.file.name}</a></div>}
                     {r.missing_evidence && <div className="miss">Falta evidencia: obligatoria si no cumple o es parcial</div>}
+                    {r.suggestion && r.result !== r.suggestion.result && (
+                      <div className="au-sug">
+                        <b>Sugerido: {RESULT[r.suggestion.result][0]}</b> · <span>{r.suggestion.reason}</span>
+                        {canEval && <div><button type="button" className="linklike" style={{ background: 'none', border: 0, padding: 0, color: 'var(--brand-link)', cursor: 'pointer', fontSize: 13 }} onClick={() => setEditing({ row: { ...r, evidence: r.evidence || r.suggestion!.reason }, result: r.suggestion!.result })}>Usar sugerencia</button></div>}
+                      </div>
+                    )}
                     {canEval && r.result !== 'pendiente' && <div><button type="button" className="linklike" style={{ background: 'none', border: 0, padding: 0, color: 'var(--brand-link)', cursor: 'pointer', fontSize: 13 }} onClick={() => setEditing({ row: r, result: r.result })}>Editar evidencia</button></div>}
                   </td>
                 </tr>

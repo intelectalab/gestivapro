@@ -10,10 +10,12 @@ use App\Models\LifecycleGate;
 use App\Models\LifecyclePhase;
 use App\Models\Project;
 use App\Models\Repository;
+use App\Models\ThreatModel;
 use App\Models\User;
 use App\Models\Version;
 use App\Support\Delivery\Standard;
 use App\Support\Integrations\Webhooks;
+use App\Support\Organizations\OrgSettings;
 use App\Support\Projects\Activities;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  * puerta falla» apagado, puede avanzar igual y queda anotado. Las puertas de seguridad (S5) salen
  * del Estándar mínimo: «Sin hallazgos críticos abiertos» mira los hallazgos que bloquean y
  * «Estándar mínimo completo» el semáforo de la versión; una entrega forzada las deja pasar.
- * El modelo de amenazas llega en S13 y todavía no bloquea.
+ * El modelo de amenazas (S13) bloquea solo si la organización lo exige.
  */
 class Lifecycle
 {
@@ -208,6 +210,17 @@ class Lifecycle
     private function securityGate(?string $check, array $ctx): array
     {
         $project = $ctx['project'];
+        if ($check === 'threat_model') {
+            // S13-6: verde si el modelo de amenazas está aprobado; si la organización no lo exige, no bloquea.
+            $model = ThreatModel::where('project_id', $project->id)->first();
+            $required = (bool) app(OrgSettings::class)->get('delivery')['require_threat_model'];
+
+            return match (true) {
+                $model?->isApproved() => ['state' => 'cumple', 'detail' => 'Aprobado por '.($model->approver?->name ?? 'alguien').' el '.$model->approved_at->format('d/m')],
+                $required => ['state' => 'falla', 'detail' => $model ? 'El modelo de amenazas está por aprobar (la organización lo exige)' : 'Falta el modelo de amenazas (la organización lo exige)'],
+                default => ['state' => 'cumple', 'detail' => ($model ? 'Modelo por aprobar' : 'Sin modelo de amenazas').' · la organización no lo exige'],
+            };
+        }
         if (! in_array($check, ['no_critical', 'standard_complete'], true)) {
             return ['state' => 'proximo', 'detail' => 'Llega en '.config("lifecycle.security.{$check}.1", 'S13').'; todavía no bloquea'];
         }

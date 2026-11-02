@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  */
 class ResultParser
 {
-    public const FORMATS = ['sarif', 'trivy', 'zap', 'cyclonedx', 'spdx'];
+    public const FORMATS = ['sarif', 'trivy', 'zap', 'cyclonedx', 'spdx', 'mobsf', 'prowler'];
 
     private const SEVERITY_WORDS = ['critical' => 'critica', 'high' => 'alta', 'medium' => 'media', 'moderate' => 'media', 'low' => 'baja', 'info' => 'baja', 'informational' => 'baja', 'unknown' => 'baja', 'negligible' => 'baja'];
 
@@ -35,10 +35,13 @@ class ResultParser
             isset($data['site']) && (isset($data['@programName']) || isset($data['@version'])) => 'zap',
             ($data['bomFormat'] ?? null) === 'CycloneDX' => 'cyclonedx',
             isset($data['spdxVersion']) => 'spdx',
+            // S13: informe JSON de MobSF y salida OCSF de Prowler (lista de hallazgos).
+            isset($data['appsec']) && (isset($data['app_name']) || isset($data['file_name'])) => 'mobsf',
+            array_is_list($data) && isset($data[0]) && is_array($data[0]) && (($data[0]['metadata']['product']['name'] ?? '') === 'Prowler' || isset($data[0]['finding_info']['uid'])) => 'prowler',
             default => null,
         };
         if ($format === null) {
-            throw new ParseException('No reconocemos el formato. Se aceptan SARIF 2.1, JSON de Trivy, JSON de ZAP, CycloneDX y SPDX.');
+            throw new ParseException('No reconocemos el formato. Se aceptan SARIF 2.1, JSON de Trivy, JSON de ZAP, CycloneDX, SPDX, JSON de MobSF y JSON OCSF de Prowler.');
         }
 
         return ['format' => $format, 'data' => $data];
@@ -93,6 +96,8 @@ class ResultParser
             'zap' => self::zap($data),
             'cyclonedx' => ['engine' => 'syft', 'findings' => [], 'components' => count($data['components'] ?? [])],
             'spdx' => ['engine' => 'syft', 'findings' => [], 'components' => count($data['packages'] ?? [])],
+            'mobsf' => self::mobsf($data),
+            'prowler' => self::prowler($data),
         };
     }
 
@@ -104,6 +109,14 @@ class ResultParser
 
         foreach ($data['runs'] as $run) {
             $engine = self::engineName((string) ($run['tool']['driver']['name'] ?? 'sarif'));
+            // S13-4: la corrida de datos personales es un motor aparte («datos»): así no cierra los hallazgos
+            // de código de Opengrep (ni al revés) cuando llega sola.
+            $ruleIds = array_map(fn ($r) => (string) ($r['id'] ?? ''), $run['tool']['driver']['rules'] ?? []);
+            $resultIds = array_map(fn ($r) => (string) ($r['ruleId'] ?? ''), $run['results'] ?? []);
+            $ids = array_filter($resultIds !== [] ? $resultIds : $ruleIds);
+            if ($ids !== [] && collect($ids)->every(fn ($id) => (bool) preg_match('/(?:^|\.)tfa\.pii\./', $id))) {
+                $engine = 'datos';
+            }
             $rules = [];
             foreach ($run['tool']['driver']['rules'] ?? [] as $rule) {
                 $rules[(string) ($rule['id'] ?? '')] = $rule;
@@ -114,7 +127,7 @@ class ResultParser
                 $rule = $rules[$rawId] ?? [];
                 // Opengrep/Semgrep anteponen al nombre de la regla la carpeta donde estaba el archivo de reglas
                 // («tmp.tfa-3-abc.tfa.php.sqli»): se quita para que la huella sea la misma en cada escaneo.
-                $ruleId = in_array($engine, ['opengrep', 'semgrep'], true) && preg_match('/(?:^|\.)(tfa\..+)$/', $rawId, $mm) === 1 ? $mm[1] : $rawId;
+                $ruleId = in_array($engine, ['opengrep', 'semgrep', 'datos'], true) && preg_match('/(?:^|\.)(tfa\..+)$/', $rawId, $mm) === 1 ? $mm[1] : $rawId;
                 $loc = $r['locations'][0]['physicalLocation'] ?? [];
                 $file = self::cleanPath((string) ($loc['artifactLocation']['uri'] ?? ''));
                 $line = isset($loc['region']['startLine']) ? (int) $loc['region']['startLine'] : null;
@@ -122,6 +135,15 @@ class ResultParser
                 $cwe = self::cwe($tags);
                 $cve = preg_match('/^(CVE-\d{4}-\d{4,})$/i', $ruleId, $m) === 1 ? strtoupper($m[1]) : null;
                 $isSecret = $engine === 'gitleaks' || in_array('secret', array_map('strtolower', $tags), true);
+                // S13-4: datos personales (reglas propias «tfa.pii.*»): siempre enmascarados y con la tarjeta validada.
+                if (str_starts_with($ruleId, 'tfa.pii.')) {
+                    $pii = self::personalData($ruleId, $file, $line, (string) ($loc['region']['snippet']['text'] ?? ''), (string) ($r['message']['text'] ?? ''));
+                    if ($pii !== null) {
+                        $findings[] = $pii;
+                    }
+
+                    continue;
+                }
                 $category = match (true) {
                     $isSecret => 'secreto',
                     $engine === 'trivy' && ($cve !== null || str_starts_with($ruleId, 'GHSA-')) => 'sca',
@@ -247,6 +269,134 @@ class ResultParser
         }
 
         return ['engine' => 'zap', 'findings' => $findings, 'components' => 0];
+    }
+
+    /**
+     * Hallazgo de datos personales (Ley 29733): el fragmento se enmascara (solo quedan los 4 primeros
+     * dígitos o la inicial del correo); una tarjeta que no pasa la verificación Luhn no se reporta.
+     * Prioridad: tarjeta crítica; en registros alta; en datos de prueba media; lo demás media.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function personalData(string $ruleId, string $file, ?int $line, string $snippet, string $message): ?array
+    {
+        $kind = substr($ruleId, strlen('tfa.pii.'));
+        $value = '';
+        $pattern = match ($kind) {
+            'tarjeta' => '/\b(?:\d[ -]?){13,19}\b/',
+            'correo' => '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/',
+            'ruc' => '/\b(?:10|15|17|20)\d{9}\b/',
+            'telefono' => '/\b9\d{2}[ -]?\d{3}[ -]?\d{3}\b/',
+            default => '/\b\d{8}\b/',
+        };
+        if (preg_match($pattern, $snippet, $m) === 1) {
+            $value = $m[0];
+        }
+        if ($kind === 'tarjeta' && ! self::luhn(preg_replace('/\D/', '', $value) ?? '')) {
+            return null;
+        }
+        $masked = match (true) {
+            $value === '' => '••••',
+            $kind === 'correo' => mb_substr($value, 0, 1).'•••@'.substr(strrchr($value, '@') ?: '@', 1),
+            default => substr(preg_replace('/\D/', '', $value) ?? '', 0, 4).'••••',
+        };
+        $path = strtolower($file);
+        $where = match (true) {
+            (bool) preg_match('#(^|/)(storage/logs|logs?)/|\.log$#', $path) => 'log',
+            (bool) preg_match('#(^|/)(tests?|fixtures?|seeders?|seeds?|factories|datos[-_]prueba)/#', $path) => 'prueba',
+            default => 'codigo',
+        };
+        $label = ['tarjeta' => 'Número de tarjeta (válido)', 'correo' => 'Correo', 'ruc' => 'RUC', 'telefono' => 'Teléfono', 'dni' => 'DNI'][$kind] ?? 'Dato personal';
+        $title = $label.' '.['log' => 'en registros', 'prueba' => 'en datos de prueba', 'codigo' => 'en el código'][$where];
+        $severity = $kind === 'tarjeta' ? 'critica' : ($where === 'log' ? 'alta' : 'media');
+
+        return [
+            'category' => 'datos',
+            'engine' => 'datos',
+            'rule_id' => $ruleId,
+            'title' => $title,
+            'severity' => $severity,
+            'cwe' => 'CWE-359',
+            'cve' => null,
+            'file' => $file ?: null,
+            'line' => $line,
+            'snippet' => $masked,
+            'description' => 'Se encontró un dato personal ('.mb_strtolower($label).') guardado sin protección. Quítalo o reemplázalo por datos inventados; en registros, enmascáralo antes de escribirlo. Interpretación técnica de la Ley 29733: la validación legal la hace un especialista.',
+            'fingerprint' => hash('sha256', implode('|', ['datos', $ruleId, $file, (string) $line, hash('sha256', $value)])),
+        ];
+    }
+
+    public static function luhn(string $digits): bool
+    {
+        $len = strlen($digits);
+        if ($len < 13 || $len > 19) {
+            return false;
+        }
+        $sum = 0;
+        for ($i = 0; $i < $len; $i++) {
+            $d = (int) $digits[$len - 1 - $i];
+            if ($i % 2 === 1) {
+                $d *= 2;
+                if ($d > 9) {
+                    $d -= 9;
+                }
+            }
+            $sum += $d;
+        }
+
+        return $sum % 10 === 0;
+    }
+
+    /** @return array{engine: string, findings: list<array<string, mixed>>, components: int} */
+    private static function mobsf(array $data): array
+    {
+        $findings = [];
+        $levels = ['high' => 'alta', 'warning' => 'media'];
+        foreach ($levels as $key => $severity) {
+            foreach ($data['appsec'][$key] ?? [] as $item) {
+                $title = self::text($item['title'] ?? 'Hallazgo de MobSF', 250);
+                $section = (string) ($item['section'] ?? '');
+                $findings[] = [
+                    'category' => 'movil',
+                    'engine' => 'mobsf',
+                    'rule_id' => Str::limit('mobsf.'.Str::slug($section.' '.$title), 190, ''),
+                    'title' => $title,
+                    'severity' => $severity,
+                    'cwe' => preg_match('/CWE-(\d+)/', (string) ($item['description'] ?? ''), $m) === 1 ? 'CWE-'.$m[1] : null,
+                    'location' => $section !== '' ? Str::limit('Sección '.$section.' · '.($data['file_name'] ?? $data['app_name'] ?? ''), 500, '') : null,
+                    'description' => self::text($item['description'] ?? null, 2000),
+                    'fingerprint' => hash('sha256', implode('|', ['movil', $section, $title, (string) ($data['package_name'] ?? $data['app_name'] ?? '')])),
+                ];
+            }
+        }
+
+        return ['engine' => 'mobsf', 'findings' => $findings, 'components' => 0];
+    }
+
+    /** @return array{engine: string, findings: list<array<string, mixed>>, components: int} */
+    private static function prowler(array $data): array
+    {
+        $findings = [];
+        $sev = ['critical' => 'critica', 'high' => 'alta', 'medium' => 'media', 'low' => 'baja', 'informational' => 'baja'];
+        foreach (array_slice($data, 0, 5000) as $f) {
+            if (strtoupper((string) ($f['status_code'] ?? '')) !== 'FAIL') {
+                continue;
+            }
+            $check = (string) ($f['metadata']['event_code'] ?? $f['finding_info']['uid'] ?? 'prowler');
+            $resource = (string) ($f['resources'][0]['uid'] ?? $f['resources'][0]['name'] ?? '');
+            $findings[] = [
+                'category' => 'nube',
+                'engine' => 'prowler',
+                'rule_id' => Str::limit($check, 190, ''),
+                'title' => self::text($f['finding_info']['title'] ?? $check, 250),
+                'severity' => $sev[strtolower((string) ($f['severity'] ?? 'medium'))] ?? 'media',
+                'location' => Str::limit($resource, 500, '') ?: null,
+                'description' => self::text(trim(($f['finding_info']['desc'] ?? '').' '.($f['remediation']['desc'] ?? '')), 2000),
+                'fingerprint' => hash('sha256', implode('|', ['nube', $check, $resource])),
+            ];
+        }
+
+        return ['engine' => 'prowler', 'findings' => $findings, 'components' => 0];
     }
 
     private static function sarifSeverity(array $result, array $rule): string

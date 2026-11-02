@@ -22,6 +22,7 @@ use App\Support\Audit\AuditLogger;
 use App\Support\Audits\Audits;
 use App\Support\Audits\Catalog;
 use App\Support\Audits\ReportBuilder;
+use App\Support\Audits\Suggestions;
 use App\Support\Auth\MfaService;
 use App\Support\Files\FileStore;
 use App\Support\Notify\Notifier;
@@ -278,15 +279,19 @@ class AuditController extends Controller
         $this->mustBeTeam($request->user(), $audit, $project);
         $f = $request->validate(['standard_id' => ['nullable', 'integer'], 'filter' => ['nullable', Rule::in(['todos', 'no_cumple', 'pendiente', 'sin_evidencia'])], 'q' => ['nullable', 'string', 'max:100']]);
         $results = AuditResult::with('file:id,name')->where('audit_id', $audit->id)->get()->keyBy('control_id');
-        $rows = $this->audits->controls($audit)
+        $all = $this->audits->controls($audit);
+        // S13-6: los hallazgos abiertos del informe sugieren «No cumple» en OWASP Top 10 y API Top 10; el auditor confirma.
+        $suggested = Suggestions::for($audit, $all, $this->audits->findings($audit)->filter(fn (Finding $x) => $x->included));
+        $rows = $all
             ->when(! empty($f['standard_id']), fn ($c) => $c->where('standard_id', (int) $f['standard_id']))
-            ->map(function (AuditControl $c) use ($results) {
+            ->map(function (AuditControl $c) use ($results, $suggested) {
                 $r = $results[$c->id] ?? null;
 
                 return [
                     'id' => $c->id, 'code' => $c->code, 'title' => $c->title, 'chapter' => $c->chapter, 'level' => $c->level, 'standard' => $c->standard->code, 'standard_id' => $c->standard_id,
                     'result' => $r?->result ?? 'pendiente', 'evidence' => $r?->evidence, 'file' => $r?->file ? ['id' => $r->file->id, 'name' => $r->file->name] : null,
                     'missing_evidence' => $r && in_array($r->result, ['parcial', 'no_cumple'], true) && trim((string) $r->evidence) === '' && ! $r->file_id,
+                    'suggestion' => $suggested[$c->id] ?? null,
                 ];
             })
             ->filter(fn ($row) => match ($f['filter'] ?? 'todos') {

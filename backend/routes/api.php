@@ -39,6 +39,7 @@ use App\Http\Controllers\Api\Projects\ProjectTeamController;
 use App\Http\Controllers\Api\Projects\SbomController;
 use App\Http\Controllers\Api\Projects\SecurityController;
 use App\Http\Controllers\Api\Projects\SprintController;
+use App\Http\Controllers\Api\Projects\ThreatModelController;
 use App\Http\Controllers\Api\Projects\VersionController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\RolesController;
@@ -408,6 +409,15 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');
                     // S10 · Componentes y licencias
                     Route::get('/componentes', [SbomController::class, 'index'])->name('api.sbom');
+                    // S13 · Cobertura ampliada, credenciales y modelo de amenazas
+                    Route::get('/cobertura', [SecurityController::class, 'coverage'])->name('api.security.coverage');
+                    Route::put('/activos/{asset}/credenciales', [SecurityController::class, 'credentials'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.credentials');
+                    Route::get('/modelo-amenazas', [ThreatModelController::class, 'show'])->name('api.threats');
+                    Route::put('/modelo-amenazas', [ThreatModelController::class, 'update'])->name('api.threats.update');
+                    Route::post('/modelo-amenazas/amenazas', [ThreatModelController::class, 'storeThreat'])->middleware('throttle:60,1')->name('api.threats.store');
+                    Route::put('/modelo-amenazas/amenazas/{threat}', [ThreatModelController::class, 'updateThreat'])->whereNumber('threat')->name('api.threats.item.update');
+                    Route::delete('/modelo-amenazas/amenazas/{threat}', [ThreatModelController::class, 'destroyThreat'])->whereNumber('threat')->name('api.threats.item.destroy');
+                    Route::post('/modelo-amenazas/aprobar', [ThreatModelController::class, 'approve'])->middleware('throttle:10,1')->name('api.threats.approve');
                     Route::get('/componentes/{asset}/exportar/{format}', [SbomController::class, 'export'])->whereNumber('asset')->whereIn('format', ['cyclonedx', 'spdx'])->name('api.sbom.export');
                     // S5 · Hallazgos
                     Route::get('/hallazgos', [FindingController::class, 'index'])->name('api.findings');
