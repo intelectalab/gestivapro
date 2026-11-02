@@ -15,7 +15,7 @@ use RuntimeException;
  *    persona elige tarjeta, saldo o Yape en la página de Mercado Pago y autoriza los cobros);
  *  - pago único de un periodo con Checkout Pro (POST /checkout/preferences);
  *  - devoluciones (POST /v1/payments/{id}/refunds).
- * Los datos de la tarjeta nunca pasan por TaskFlow. Un aviso (webhook) solo dice «algo cambió»: el
+ * Los datos de la tarjeta nunca pasan por Sello de Software. Un aviso (webhook) solo dice «algo cambió»: el
  * pago siempre se vuelve a leer en Mercado Pago con nuestra clave antes de aplicarlo.
  */
 class MercadoPago
@@ -187,7 +187,7 @@ class MercadoPago
         return ($parts['v1'] ?? '') !== '' && hash_equals(hash_hmac('sha256', $manifest, $secret), $parts['v1']);
     }
 
-    /** Medio de pago en palabras de TaskFlow. */
+    /** Medio de pago en palabras de Sello de Software. */
     public static function method(array $payment): string
     {
         return match (true) {

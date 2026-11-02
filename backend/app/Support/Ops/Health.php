@@ -89,7 +89,7 @@ class Health
         }
 
         $failing = collect($checks)->where('ok', false);
-        $subject = $ok ? 'TaskFlow se recuperó' : 'TaskFlow tiene un problema';
+        $subject = $ok ? 'Sello de Software se recuperó' : 'Sello de Software tiene un problema';
         $lines = $ok
             ? ['Todos los chequeos de salud vuelven a estar bien ('.now()->format('d/m/Y H:i').').']
             : array_merge(['Falló al menos un chequeo de salud ('.now()->format('d/m/Y H:i').'):'], $failing->map(fn ($c) => "{$c['label']}: {$c['detail']}")->values()->all(), ['No se volverá a avisar hasta que se recupere.']);

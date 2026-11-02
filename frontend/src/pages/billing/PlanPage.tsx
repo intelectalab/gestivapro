@@ -270,7 +270,7 @@ function PayModal({ data, plan, cycle, onClose, onDone }: { data: BillingData; p
         <label className="billing-radio"><input type="radio" name="billing-invoice" checked={invoice === 'factura'} disabled={!data.org.ruc} onChange={() => setInvoice('factura')} /> Factura {data.org.ruc ? `(RUC ${data.org.ruc})` : '(guarda primero el RUC en Datos de facturación)'}</label>
         <label className="billing-radio"><input type="radio" name="billing-invoice" checked={invoice === 'boleta'} onChange={() => setInvoice('boleta')} /> Boleta</label>
       </fieldset>
-      <p className="muted billing-small">TaskFlow nunca ve los datos de la tarjeta: el pago se hace en la página de Mercado Pago. Recibirás tu comprobante electrónico SUNAT por correo.</p>
+      <p className="muted billing-small">Sello de Software nunca ve los datos de la tarjeta: el pago se hace en la página de Mercado Pago. Recibirás tu comprobante electrónico SUNAT por correo.</p>
       <Notice>{form.error && !form.field('note') ? form.error.message : null}</Notice>
     </Modal>
   )
@@ -309,7 +309,7 @@ function ExportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
     setError(null)
     try {
       const res = await api.post<Blob>('/plan/exportar', { code }, { responseType: 'blob' })
-      const name = /filename="?([^";]+)"?/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? 'taskflow-exportacion.zip'
+      const name = /filename="?([^";]+)"?/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? 'sello-de-software-exportacion.zip'
       const a = document.createElement('a')
       a.href = URL.createObjectURL(res.data)
       a.download = name

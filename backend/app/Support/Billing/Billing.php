@@ -87,7 +87,7 @@ class Billing
             });
 
             $back = rtrim((string) config('app.frontend_url'), '/').'/plan-y-pagos?volver=1';
-            $title = "TaskFlow Audit · Plan {$plan->name} ({$cycle})";
+            $title = "Sello de Software · Plan {$plan->name} ({$cycle})";
             if ($mode === 'suscripcion') {
                 $sub = $this->mp->createSubscription("tfa-org-{$locked->id}", $title, $locked->billing_email ?: $by->email, $amount, $cycle, $back);
                 $locked->forceFill(['mp_preapproval_id' => $sub['id'], 'mp_preapproval_status' => $sub['status'] ?: 'pending'])->save();
@@ -114,7 +114,7 @@ class Billing
         $current = Plan::find($org->plan_key);
         $upgrade = (float) $plan->price_month > (float) ($current?->price_month ?? 0);
         if ($org->mp_preapproval_id) {
-            $this->mp->updateSubscription($org->mp_preapproval_id, ['auto_recurring' => ['transaction_amount' => (float) $plan->price($cycle), 'currency_id' => config('billing.currency')], 'reason' => "TaskFlow Audit · Plan {$plan->name} ({$cycle})"]);
+            $this->mp->updateSubscription($org->mp_preapproval_id, ['auto_recurring' => ['transaction_amount' => (float) $plan->price($cycle), 'currency_id' => config('billing.currency')], 'reason' => "Sello de Software · Plan {$plan->name} ({$cycle})"]);
         }
         if ($upgrade) {
             $org->forceFill(['plan_key' => $plan->key, 'pending_plan_key' => null, 'billing_cycle' => $cycle])->save();
@@ -442,7 +442,7 @@ class Billing
         $emails = $this->context->runAsSystem(fn () => User::where('is_platform_admin', true)->where('status', 'activo')->pluck('email'));
         foreach ($emails as $email) {
             try {
-                Mail::to($email)->send(new NoticeMail('TaskFlow Audit · Negocio', 'Novedad de cobros', [$line], 'Ver Negocio y planes', rtrim((string) config('app.frontend_url'), '/').'/plataforma/negocio'));
+                Mail::to($email)->send(new NoticeMail('Sello de Software · Negocio', 'Novedad de cobros', [$line], 'Ver Negocio y planes', rtrim((string) config('app.frontend_url'), '/').'/plataforma/negocio'));
             } catch (Throwable) {
                 // El aviso no debe frenar el cobro.
             }

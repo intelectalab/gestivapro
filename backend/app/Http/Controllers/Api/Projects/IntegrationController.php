@@ -92,7 +92,7 @@ class IntegrationController extends ProjectBaseController
     {
         $this->authorizeChange($project, 'manage');
         $hook = Webhook::where('project_id', $project->id)->findOrFail($webhook);
-        $result = $webhooks->send($hook, 'ping', 'Aviso de prueba de TaskFlow Audit', ['project' => $project->key], now()->toIso8601String());
+        $result = $webhooks->send($hook, 'ping', 'Aviso de prueba de Sello de Software', ['project' => $project->key], now()->toIso8601String());
 
         return response()->json(['message' => $result['ok'] ? "El destino respondió {$result['status']}: funciona." : "No funcionó: {$result['error']}", 'data' => $result], $result['ok'] ? 200 : 422);
     }

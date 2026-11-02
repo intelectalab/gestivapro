@@ -66,7 +66,7 @@ class Exporter
             'report' => $report,
             'rows' => array_slice($report['rows'], 0, $maxRows),
             'cut' => max(0, count($report['rows']) - $maxRows),
-            'brand' => $look['display_name'] ?? 'TaskFlow Audit',
+            'brand' => $look['display_name'] ?? 'Sello de Software',
             'color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $look['primary'] ?? '') ? $look['primary'] : '#1D4F91',
             'generated' => now()->format('d/m/Y H:i'),
         ])->render();

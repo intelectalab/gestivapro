@@ -12,7 +12,7 @@ use App\Support\Projects\Activities;
 use Illuminate\Support\Carbon;
 
 /**
- * Registro de despliegues: TaskFlow anota qué versión se instaló en cada entorno, no despliega.
+ * Registro de despliegues: Sello de Software anota qué versión se instaló en cada entorno, no despliega.
  * Cada registro lleva una firma (HMAC-SHA256 con la clave de la aplicación) de sus datos; la base
  * impide borrarlo o cambiar lo firmado, y la firma permite comprobar que nadie lo alteró por fuera.
  */

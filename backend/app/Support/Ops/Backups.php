@@ -75,7 +75,7 @@ class Backups
     {
         $database = (string) config('backup.verify_database');
         try {
-            $count = $this->restoreInto($backup, $database);
+            $count = $this->restoreInto($backup, $database, privileges: false);
             $backup->fill(['restore_ok' => true, 'restore_detail' => "Se restauró en «{$database}»: {$count['tables']} tablas y {$count['organizations']} organizaciones."]);
         } catch (Throwable $e) {
             report($e);
@@ -95,16 +95,22 @@ class Backups
 
     /**
      * Restaura una copia en la base indicada: borra su esquema de la aplicación y la copia lo vuelve a crear.
+     * La prueba de restauración va sin permisos (--no-privileges): en producción las tablas son de tfa_migrate
+     * y el usuario de la aplicación no puede volver a dar sus permisos; para revisar tablas y datos no hacen falta.
      *
      * @return array{tables: int, organizations: int}
      */
-    public function restoreInto(Backup $backup, string $database, ?string $file = null): array
+    public function restoreInto(Backup $backup, string $database, ?string $file = null, bool $privileges = true): array
     {
         $plain = $this->decrypt($file ?? $this->path($backup));
         try {
             $schema = $this->schema();
             $this->run($this->command('psql_command', $database), "DROP SCHEMA IF EXISTS {$schema} CASCADE;", null);
-            $this->run($this->command('restore_command', $database), $plain, null, true);
+            $restore = $this->command('restore_command', $database);
+            if (! $privileges) {
+                $restore[] = '--no-privileges';
+            }
+            $this->run($restore, $plain, null, true);
 
             $out = $this->run($this->command('psql_command', $database), "SET app.bypass_rls = 'on'; SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = '{$schema}') || ' ' || (SELECT count(*) FROM {$schema}.organizations);", null);
             [$tables, $organizations] = array_map('intval', preg_split('/\s+/', trim(Str::afterLast(trim($out), "\n"))) + [0, 0]);

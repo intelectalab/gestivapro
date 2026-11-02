@@ -43,7 +43,7 @@ class ReportBuilder
             $token = Str::random(48);
             $issuedAt = ($at ?? now())->copy()->startOfSecond();
             $validUntil = $issuedAt->copy()->addMonths(max(1, $months))->toDateString();
-            $issuer = Organization::find($audit->org_id)?->name ?? 'TaskFlow Audit';
+            $issuer = Organization::find($audit->org_id)?->name ?? 'Sello de Software';
             $verdict = $score['verdict'] ?? 'no_aprobado';
             $snapshot = [
                 'code' => $audit->code,

@@ -14,7 +14,7 @@ use App\Support\Tenancy\OrgContext;
 class Appearance
 {
     public const DEFAULTS = [
-        'product_name' => 'TaskFlow Audit',
+        'product_name' => 'Sello de Software',
         'display_name' => 'Proyectos',
         'primary' => '#1D4F91',
         'accent' => '#D97706',

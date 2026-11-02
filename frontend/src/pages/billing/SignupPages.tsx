@@ -21,7 +21,7 @@ function SignupLayout({ children, trialDays = 14 }: { children: ReactNode; trial
   return (
     <div className="auth signup">
       <section className="auth-brand signup-brand">
-        <div className="signup-logo"><i aria-hidden="true">✓</i> TaskFlow Audit</div>
+        <div className="signup-logo"><i aria-hidden="true">✓</i> Sello de Software</div>
         <h1>Sabe si el software que te entregan es seguro y está bien hecho</h1>
         <ul className="signup-checks">
           <li>Escaneo de código, secretos, dependencias y web en tu propio servidor.</li>

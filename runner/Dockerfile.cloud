@@ -1,5 +1,5 @@
-# Runner de nube de TaskFlow Audit (S13-3): Prowler (Apache-2.0) revisa AWS, Azure o Google Cloud con
-# credenciales de solo lectura que TaskFlow entrega solo durante el trabajo. Versión fijada por su
+# Runner de nube de Sello de Software (S13-3): Prowler (Apache-2.0) revisa AWS, Azure o Google Cloud con
+# credenciales de solo lectura que Sello de Software entrega solo durante el trabajo. Versión fijada por su
 # huella (sha256), como los demás motores (publicada el 15/10/2026).
 FROM prowlercloud/prowler:5.45.0@sha256:91cbe8cf1fbc8807dd2e389fbe3a0dd822b84697bb868cee1a2bd42bb6db32d7
 

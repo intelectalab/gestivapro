@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Crea la base de TaskFlow Audit y sus tres usuarios en el PostgreSQL del servidor (S15-1). Una sola vez, como root.
+# Crea la base de Sello de Software y sus tres usuarios en el PostgreSQL del servidor (S15-1). Una sola vez, como root.
 #   tfa_migrate  dueño del esquema y de las tablas; solo lo usa deploy.sh para las migraciones.
 #   tfa_app      el de la aplicación: lee y escribe, sin saltarse la seguridad por filas (NOBYPASSRLS).
 #   tfa_platform solo lectura para las pantallas de Plataforma (S9): ve todas las organizaciones, no cambia nada.
@@ -19,7 +19,7 @@ P_MIGRATE="$(gen)"; P_APP="$(gen)"; P_PLATFORM="$(gen)"
 psql_su() { sudo -u postgres psql -v ON_ERROR_STOP=1 -q "$@"; }
 
 if sudo -u postgres psql -Atc "select 1 from pg_roles where rolname='tfa_app'" | grep -q 1; then
-  echo "Los usuarios de TaskFlow ya existen: no se cambia nada."; exit 1
+  echo "Los usuarios de Sello de Software ya existen: no se cambia nada."; exit 1
 fi
 
 psql_su <<SQL

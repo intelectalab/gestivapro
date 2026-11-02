@@ -248,7 +248,7 @@ class DemoProjects
         $period = today()->year.'-T'.today()->quarter;
         $objectives = [
             ['Entregar sin observaciones de seguridad', [['Versiones con el Estándar mínimo en verde', 'auto', 'deliveries_green', 100], ['Hallazgos críticos corregidos dentro del plazo', 'auto', 'critical_in_sla', 100]], Project::pluck('id')->all()],
-            ['Lanzar TaskFlow Audit a clientes', [['Piloto con 3 clientes', 'manual', null, 3, 1, 'clientes'], ['Primer informe con QR emitido', 'manual', null, 1, 0, 'informes']], [$pcl->id]],
+            ['Lanzar Sello de Software a clientes', [['Piloto con 3 clientes', 'manual', null, 3, 1, 'clientes'], ['Primer informe con QR emitido', 'manual', null, 1, 0, 'informes']], [$pcl->id]],
         ];
         foreach ($objectives as [$title, $krs, $projectIds]) {
             $o = Objective::create(['title' => $title, 'period' => $period, 'owner_id' => $carla->id, 'created_by' => $carla->id]);

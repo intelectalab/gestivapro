@@ -1,4 +1,4 @@
-# Runners de TaskFlow Audit. Cada uno necesita su token (Plataforma › Runners o Configuración ›
+# Runners de Sello de Software. Cada uno necesita su token (Plataforma › Runners o Configuración ›
 # Integraciones externas) en runner/.env, que nunca va al repositorio:
 #   TFA_URL=https://tf.empresa.pe
 #   TFA_RUNNER_TOKEN=tfr_…          (runner de código)

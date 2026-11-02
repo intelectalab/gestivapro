@@ -1,5 +1,5 @@
 /**
- * Plantillas para que el CI del equipo escanee y envíe los resultados a TaskFlow (S4 · paso 1).
+ * Plantillas para que el CI del equipo escanee y envíe los resultados a Sello de Software (S4 · paso 1).
  * Todo va fijado por versión y huella SHA-256 (las mismas que el runner, runner/Dockerfile):
  * desde el ataque a Trivy de 2026 no se usan etiquetas «latest» ni acciones sin fijar por commit.
  */
@@ -39,7 +39,7 @@ function scan(indent: string, project: string, commitVar: string, branchVar: str
 }
 
 export function githubActions(project: string): string {
-  return `name: TaskFlow Audit
+  return `name: Sello de Software
 on: [push, pull_request]
 permissions:
   contents: read
@@ -53,7 +53,7 @@ jobs:
       - name: Instalar motores (versiones fijas, comprobadas por huella)
         run: |
 ${install('          ')}
-      - name: Escanear y enviar los resultados a TaskFlow
+      - name: Escanear y enviar los resultados a Sello de Software
         env:
           TASKFLOW_URL: \${{ secrets.TASKFLOW_URL }}
           TASKFLOW_TOKEN: \${{ secrets.TASKFLOW_TOKEN }}

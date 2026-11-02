@@ -1,7 +1,7 @@
 """
-Runner de TaskFlow Audit: pide trabajos de escaneo a la API, corre los motores y envía los resultados.
+Runner de Sello de Software: pide trabajos de escaneo a la API, corre los motores y envía los resultados.
 
-- No toca la base de datos: solo habla con TaskFlow por HTTPS con su token (TFA_RUNNER_TOKEN).
+- No toca la base de datos: solo habla con Sello de Software por HTTPS con su token (TFA_RUNNER_TOKEN).
 - El token de GitHub de un trabajo se usa solo para clonar (en una cabecera, nunca en la URL ni en el
   registro) y se olvida al terminar.
 - Cada trabajo corre en una carpeta temporal que se borra al final.
@@ -183,7 +183,7 @@ def scan_code(job, work, target, config):
     files = []
     offline = config.get("offline")
     if "opengrep" in job.engines and target:
-        # Las reglas se piden a TaskFlow en cada trabajo (son propias: ver D-07).
+        # Las reglas se piden a Sello de Software en cada trabajo (son propias: ver D-07).
         _, rules = api("GET", "/runner/reglas", raw=True)
         rules_path = os.path.join(work, "taskflow-owasp.yml")
         with open(rules_path, "wb") as fh:
@@ -411,7 +411,7 @@ def main():
                 sys.exit(3)
             print(f"La API respondió {exc.code}; reintento.", file=sys.stderr, flush=True)
         except (urllib.error.URLError, TimeoutError) as exc:
-            print(f"Sin conexión con TaskFlow ({exc}); reintento.", file=sys.stderr, flush=True)
+            print(f"Sin conexión con Sello de Software ({exc}); reintento.", file=sys.stderr, flush=True)
         time.sleep(POLL)
 
 

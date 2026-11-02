@@ -52,7 +52,7 @@ const FILE_LABEL: Partial<Record<Kind, { title: string; field: string; accept: s
 const LEVEL: Record<string, [string, ChipTone]> = { critica: ['Crítica', 'crit'], alta: ['Alta', 'alta'], media: ['Media', 'media'], baja: ['Baja', 'baja'] }
 const ENV: Record<string, string> = { desarrollo: 'Desarrollo', qa: 'QA', preproduccion: 'Preproducción', produccion: 'Producción' }
 const ENGINES: Record<string, string> = {
-  opengrep: 'Opengrep · código: inyección, XSS, criptografía débil (reglas propias de TaskFlow)',
+  opengrep: 'Opengrep · código: inyección, XSS, criptografía débil (reglas propias de Sello de Software)',
   gitleaks: 'Gitleaks · claves y contraseñas escritas en el código (se guardan ocultas)',
   trivy: 'Trivy · librerías con vulnerabilidades conocidas y configuración de Docker',
   syft: 'Syft · inventario de componentes (SBOM) y licencias',

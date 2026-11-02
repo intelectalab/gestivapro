@@ -61,7 +61,7 @@ function DownloadModal({ backup, onClose, onDone }: { backup: Backup | null; onC
     setError(null)
     try {
       const res = await api.post<Blob>(`/plataforma/copias/${backup.id}/descargar`, { code }, { responseType: 'blob' })
-      const name = /filename="?([^";]+)"?/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? `taskflow-${backup.id}.tfabak`
+      const name = /filename="?([^";]+)"?/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? `sello-de-software-${backup.id}.tfabak`
       const a = document.createElement('a')
       a.href = URL.createObjectURL(res.data)
       a.download = name

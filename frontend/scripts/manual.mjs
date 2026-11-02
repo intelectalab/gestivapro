@@ -102,7 +102,7 @@ async function addSections(children, number, sections, shots) {
 async function buildManual(role, shots, today) {
   const children = [
     new Paragraph({ text: `Manual de uso · ${role.name}`, heading: HeadingLevel.TITLE }),
-    p(`TaskFlow Audit · versión ${VERSION} · generado el ${today}`, { italics: true }),
+    p(`Sello de Software · versión ${VERSION} · generado el ${today}`, { italics: true }),
     p('Las capturas se toman del sistema real con personas y organizaciones de demostración. Los nombres de menús y colores pueden ser otros en tu organización.', { italics: true }),
     new TableOfContents('Contenido', { hyperlink: true, headingStyleRange: '1-2' }),
     new Paragraph({ text: '1. Tu rol', heading: HeadingLevel.HEADING_1 }),
@@ -123,7 +123,7 @@ async function buildManual(role, shots, today) {
   role.coming.forEach(([what, sprint]) => children.push(new Paragraph({ text: `${what} (sprint ${sprint})`, bullet: { level: 0 } })))
 
   const doc = new Document({
-    creator: 'TaskFlow Audit',
+    creator: 'Sello de Software',
     title: `Manual de uso · ${role.name}`,
     features: { updateFields: true },
     styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } },

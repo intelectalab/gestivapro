@@ -21,7 +21,7 @@ test('la líder ve la hoja de ruta, los objetivos con su avance calculado y los 
   await expect(obj.locator('.pl-kr-pct').first()).toHaveText(/^\d+%$/)
 
   // Actualiza un resultado manual y lo deja como estaba.
-  const pilot = page.getByRole('region', { name: 'Lanzar TaskFlow Audit a clientes' })
+  const pilot = page.getByRole('region', { name: 'Lanzar Sello de Software a clientes' })
   const input = pilot.getByLabel('Valor de Piloto con 3 clientes')
   const before = await input.inputValue()
   await input.fill('2')

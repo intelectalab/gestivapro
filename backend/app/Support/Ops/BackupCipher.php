@@ -56,7 +56,7 @@ class BackupCipher
     {
         $in = $this->open($source, 'rb');
         if (fread($in, strlen(self::MAGIC)) !== self::MAGIC) {
-            throw new RuntimeException('El archivo no es una copia de TaskFlow.');
+            throw new RuntimeException('El archivo no es una copia de Sello de Software.');
         }
         $out = $this->open($target, 'wb');
         $index = 0;

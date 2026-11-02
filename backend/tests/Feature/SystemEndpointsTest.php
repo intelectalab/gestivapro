@@ -23,7 +23,7 @@ class SystemEndpointsTest extends TestCase
     {
         $this->getJson('/api/apariencia')
             ->assertOk()
-            ->assertJsonPath('data.product_name', 'TaskFlow Audit')
+            ->assertJsonPath('data.product_name', 'Sello de Software')
             ->assertJsonPath('data.primary', '#1D4F91')
             ->assertJsonPath('data.accent', '#D97706');
     }

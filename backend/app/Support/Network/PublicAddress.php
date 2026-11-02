@@ -5,7 +5,7 @@ namespace App\Support\Network;
 use Closure;
 
 /**
- * Revisa que una dirección a la que TaskFlow se conecta (webhooks, SMTP propio) sea pública:
+ * Revisa que una dirección a la que Sello de Software se conecta (webhooks, SMTP propio) sea pública:
  * así nadie puede usar el sistema para llegar a la red interna del servidor (SSRF).
  * En las pruebas se puede cambiar cómo se resuelven los nombres.
  */

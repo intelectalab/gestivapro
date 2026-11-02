@@ -92,6 +92,6 @@ class OpsController extends Controller
         }
         $this->audit->record('platform.backup_download', 'Descargó la copia de seguridad del '.$model->created_at->format('d/m/Y H:i'), $model, null, ['sha256' => $model->sha256]);
 
-        return response()->download($path, 'taskflow-'.$model->created_at->format('Ymd-His').'.tfabak', ['Content-Type' => 'application/octet-stream']);
+        return response()->download($path, 'sello-de-software-'.$model->created_at->format('Ymd-His').'.tfabak', ['Content-Type' => 'application/octet-stream']);
     }
 }

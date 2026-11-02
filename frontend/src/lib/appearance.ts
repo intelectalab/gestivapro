@@ -21,7 +21,7 @@ export type Appearance = {
 
 /** Valores de fábrica: los mismos que devuelve el backend cuando la organización no eligió los suyos. */
 export const DEFAULT_APPEARANCE: Appearance = {
-  product_name: 'TaskFlow Audit',
+  product_name: 'Sello de Software',
   display_name: 'Proyectos',
   primary: '#1D4F91',
   accent: '#D97706',

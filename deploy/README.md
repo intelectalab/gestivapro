@@ -1,6 +1,6 @@
-# Despliegue de TaskFlow Audit (S15)
+# Despliegue de Sello de Software (S15)
 
-Producción en **https://epsoftware.intelectalab.com**, en el servidor `licoria` (Ubuntu 24.04, nginx, PHP 8.4, PostgreSQL 16), que comparte con el ERP de cursos, el gestor EGGP y citas. TaskFlow va **aislado** (decisión S15-1): su propio usuario de sistema, su propio proceso de PHP y su propia base.
+Producción en **https://epsoftware.intelectalab.com**, en el servidor `licoria` (Ubuntu 24.04, nginx, PHP 8.4, PostgreSQL 16), que comparte con el ERP de cursos, el gestor EGGP y citas. Sello de Software va **aislado** (decisión S15-1): su propio usuario de sistema, su propio proceso de PHP y su propia base.
 
 | Archivo | Para qué | Dónde va en el servidor |
 | --- | --- | --- |

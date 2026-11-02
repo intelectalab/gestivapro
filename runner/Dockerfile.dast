@@ -1,5 +1,5 @@
-# Runner DAST de TaskFlow Audit: ZAP 2.17.0 fijado por su huella. Solo escanea direcciones web con
-# carta de autorización vigente (lo controla TaskFlow antes de entregar el trabajo).
+# Runner DAST de Sello de Software: ZAP 2.17.0 fijado por su huella. Solo escanea direcciones web con
+# carta de autorización vigente (lo controla Sello de Software antes de entregar el trabajo).
 FROM zaproxy/zap-stable:2.17.0@sha256:030d3df57735dacbb83464854758e674dd9ad01d79d12a129a8e58b1fd384238
 
 COPY agent.py /opt/taskflow/agent.py

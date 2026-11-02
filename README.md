@@ -1,4 +1,6 @@
-# TaskFlow Audit
+# Sello de Software
+
+*Proyectos de software seguros y auditados.* (Antes se llamaba TaskFlow Audit; las carpetas, la base y los comandos `tfa:` conservan ese nombre interno.)
 
 Gestor de proyectos de software con control de calidad y seguridad: ninguna versión pasa a Producción sin cumplir el «Estándar mínimo de entrega» (21 puntos). Tiene tres formas de uso: interno en GSC, SaaS para clientes e instalación dedicada para gobierno.
 

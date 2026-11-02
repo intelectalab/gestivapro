@@ -165,7 +165,7 @@ class ResultParser
                     'cve' => $cve,
                     'file' => $file ?: null,
                     'line' => $line,
-                    'snippet' => $isSecret ? '•••• (clave oculta: TaskFlow no guarda secretos)' : self::text($loc['region']['snippet']['text'] ?? null, 500),
+                    'snippet' => $isSecret ? '•••• (clave oculta: Sello de Software no guarda secretos)' : self::text($loc['region']['snippet']['text'] ?? null, 500),
                     'description' => $isSecret ? 'Se encontró una clave o contraseña escrita en el código. Cámbiala (rótala) y quítala del historial.' : self::text($r['message']['text'] ?? ($rule['fullDescription']['text'] ?? null), 2000),
                     // Si el motor da una huella estable (no cambia al mover líneas), se usa; si no, regla + archivo + línea.
                     'fingerprint' => hash('sha256', implode('|', [$category, $ruleId, $file, $partial['primaryLocationLineHash'] ?? ($partial['matchBasedId/v1'] ?? (string) $line)])),
@@ -229,7 +229,7 @@ class ResultParser
                     'severity' => self::word($s['Severity'] ?? 'high'),
                     'file' => $target ?: null,
                     'line' => isset($s['StartLine']) ? (int) $s['StartLine'] : null,
-                    'snippet' => '•••• (clave oculta: TaskFlow no guarda secretos)',
+                    'snippet' => '•••• (clave oculta: Sello de Software no guarda secretos)',
                     'description' => 'Se encontró una clave o contraseña escrita en el código. Cámbiala (rótala) y quítala del historial.',
                     'fingerprint' => hash('sha256', implode('|', ['secreto', $s['RuleID'] ?? '', $target, (string) ($s['StartLine'] ?? '')])),
                 ];
