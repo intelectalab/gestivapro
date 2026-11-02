@@ -5,6 +5,7 @@ import { HelpButton } from '../help/HelpButton'
 import { GlobalSearch } from '../pages/search/GlobalSearch'
 import { NoticeBell } from '../pages/delivery/NoticeBell'
 import { NewProjectButton } from '../pages/projects/NewProjectModal'
+import { PlanBanner } from '../pages/billing/PlanBanner'
 import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
 import { useAuditAccess } from '../lib/audits'
@@ -150,6 +151,7 @@ export function AppShell({ crumb, title, actions, search, tabs, nav, navContext,
           <NoticeBell />
           <UserMenu />
         </header>
+        <PlanBanner />
         {tabs && <SubNav>{tabs}</SubNav>}
         <main className="tf-main">{children}</main>
         {footer && (

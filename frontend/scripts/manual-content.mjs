@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S13 · Cobertura ampliada y modelo de amenazas'
+export const VERSION = 'S14 · Venta del SaaS: registro, prueba, planes y pagos'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -118,6 +118,10 @@ export const SCREENS = {
   cobertura: { path: '/proyectos/PCL/seguridad/cobertura', title: 'Cobertura ampliada', as: 'lider', wait: 'OWASP API Security Top 10' },
   modeloAmenazas: { path: '/proyectos/PCL/modelo-amenazas', title: 'Modelo de amenazas', as: 'lider', wait: 'Suplantar a un cliente' },
   copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
+  // S14 · Venta del SaaS (el registro público se captura sin sesión; de fábrica está cerrado).
+  registro: { path: '/registro', title: 'Registro y prueba gratuita' },
+  planPagos: { path: '/plan-y-pagos', title: 'Plan, pagos y cuenta', as: 'adminAndina', wait: 'Profesional' },
+  negocio: { path: '/plataforma/negocio', title: 'Plataforma · Negocio y planes', as: 'superadmin', wait: 'Moda Lima SAC' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -366,6 +370,21 @@ const ADMIN = [
   P('Tipos de incidencia', ['En Configuración · Tipos de incidencia cambias el nombre y el color de cada tipo o lo desactivas. Un tipo desactivado no se ofrece al crear, pero las incidencias que ya lo usan no cambian.'], 'tipos'),
 ]
 
+/** S14 · Plan y pagos de una organización SaaS (lo ve su Administrador). */
+const PLAN_Y_PAGOS = [
+  P('Registro y prueba gratuita', [
+    'Una empresa crea su cuenta en la página de registro con su razón social, RUC, su nombre, correo y contraseña, y acepta los términos, la política de privacidad y el acuerdo de tratamiento de datos (Ley 29733). Recibe un enlace para confirmar el correo; al confirmarlo empieza una prueba de 14 días, sin tarjeta, con los límites del plan Profesional.',
+    'El registro público está cerrado hasta que asesoría legal apruebe los textos; mientras tanto el superadministrador crea las organizaciones.',
+  ], 'registro'),
+  P('Plan, pagos y cuenta', [
+    'En «Plan y pagos» ves tu plan, hasta cuándo está pagado y cuánto usas de cada límite (usuarios, proyectos, activos, minutos de escaneo y almacenamiento). Al 80 % te llega un aviso; al 100 % solo se bloquea crear lo nuevo, lo que ya existe sigue funcionando.',
+    'Para pagar elige el plan, mensual o anual, y la forma: cobro automático (Mercado Pago cobra cada periodo con tarjeta, saldo o Yape), pago del periodo en Mercado Pago, o transferencia (la confirma el equipo de TaskFlow). TaskFlow nunca ve los datos de la tarjeta. Si al volver de Mercado Pago el plan no se activó, pulsa «Ya pagué, revisar».',
+    'Subir de plan entra al momento; bajar entra en el próximo cobro. Si un cobro falla, Mercado Pago lo reintenta; a los 15 días sin pago la cuenta pasa a solo lectura (todo se ve, nada se crea) hasta que pagues.',
+    'Cada pago trae su comprobante electrónico SUNAT: factura si guardaste el RUC, boleta si no. Lo recibes por correo y lo descargas en PDF y XML.',
+    '«Exportar todo» descarga un ZIP con tus datos (JSON, Excel y adjuntos) y «Cerrar la cuenta» la deja en solo lectura 30 días y luego la borra; ambos piden el código del segundo factor. Puedes reactivarla antes de esa fecha.',
+  ], 'planPagos'),
+]
+
 /** Un manual por rol: el capítulo común, lo propio del rol y lo que llega en los próximos sprints. */
 export const ROLES = [
   {
@@ -391,6 +410,11 @@ export const ROLES = [
         'Restaurar de verdad se hace solo desde la consola del servidor. La tarjeta de salud muestra la base, la cola, el disco, la última copia y la última prueba; si algo falla te llega un correo. Abajo están los errores recientes, sin datos personales.',
       ], 'copias'),
       P('Integraciones externas y modo sin internet', ['EPSS y el catálogo KEV se descargan cada día. Con el modo sin internet no sale ninguna conexión y subes los archivos a mano; la prioridad de los hallazgos se recalcula al cargarlos.'], 'integracionesExternas'),
+      P('Negocio y planes', [
+        'Muestra cuántas organizaciones pagan, cuántas están en prueba, qué parte de las pruebas termina pagando, quién tiene el pago atrasado y el ingreso del mes, además del estado de Mercado Pago y de la facturación electrónica (Mifact).',
+        'En «Planes y límites» cambias precios (con IGV), límites y módulos de cada plan; los precios son de prueba hasta que la empresa defina los reales. «Requieren atención» lista pagos atrasados, pruebas por vencer y cuentas en solo lectura; a una prueba le puedes dar días extra.',
+        'Las transferencias informadas se confirman cuando llega el dinero: se activa el plan y sale el comprobante. «Devolver…» devuelve un pago y emite la nota de crédito. Aquí también abres o cierras el registro público y publicas versiones nuevas de los textos legales.',
+      ], 'negocio'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       ...ADMIN,
@@ -401,15 +425,15 @@ export const ROLES = [
     file: 'Manual-Administrador',
     name: 'Administrador de la organización',
     intro: 'Configura su organización: usuarios, roles, apariencia, correo y seguridad de acceso. Por defecto debe usar segundo factor.',
-    sections: [...ADMIN, ...LEAD.slice(0, 1)],
-    coming: [['Registro, prueba gratis, planes y pagos con Mercado Pago', 'S14']],
+    sections: [...ADMIN, ...PLAN_Y_PAGOS, ...LEAD.slice(0, 1)],
+    coming: [],
   },
   {
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
     sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...S7B_S10, ...WORK, ...PLAN_WORK, ...CODE_WORK, RIESGO_IA, ASISTENTE_HALLAZGO, COBERTURA, MODELO_AMENAZAS],
-    coming: [['Registro, prueba gratis, planes y pagos con Mercado Pago', 'S14']],
+    coming: [],
   },
   {
     file: 'Manual-Desarrollador',

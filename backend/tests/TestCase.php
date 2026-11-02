@@ -22,7 +22,13 @@ abstract class TestCase extends BaseTestCase
 
     protected function makeOrg(string $slug, string $name = '', string $kind = 'saas'): Organization
     {
-        return app(ProvisionOrganization::class)->handle(['slug' => $slug, 'name' => $name ?: ucfirst($slug), 'kind' => $kind]);
+        $org = app(ProvisionOrganization::class)->handle(['slug' => $slug, 'name' => $name ?: ucfirst($slug), 'kind' => $kind]);
+        // S14: las pruebas que no son de cobro usan un plan Empresa pagado (sin límites que estorben).
+        if ($kind === 'saas') {
+            $org->forceFill(['plan_key' => 'empresa', 'billing_state' => 'activa', 'paid_until' => now()->addYear()->toDateString()])->save();
+        }
+
+        return $org;
     }
 
     /** Crea una persona con membresía activa en la organización y el rol indicado. */

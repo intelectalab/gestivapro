@@ -633,6 +633,11 @@ class AuditController extends Controller
     public function verify(string $token, OrgContext $context): JsonResponse
     {
         $report = preg_match('/^[A-Za-z0-9]{48}$/', $token) === 1 ? $context->runAsSystem(fn () => AuditReport::where('token', $token)->first()) : null;
+        // S14-6: de una organización ya borrada queda solo lo que se muestra aquí.
+        $record = ! $report && preg_match('/^[A-Za-z0-9]{48}$/', $token) === 1 ? DB::table('report_records')->where('token', $token)->value('data') : null;
+        if ($record) {
+            return response()->json(['data' => json_decode($record, true)]);
+        }
         if (! $report) {
             return response()->json(['message' => 'No encontramos un informe con ese código. Revise que el enlace o el QR estén completos.'], 404);
         }

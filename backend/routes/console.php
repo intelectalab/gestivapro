@@ -44,3 +44,6 @@ Schedule::command('tfa:platform-watch')->everyFiveMinutes()->withoutOverlapping(
 Schedule::command('tfa:osv-watch')->dailyAt('04:30')->withoutOverlapping();
 // S12: dependencias sospechosas y riesgo alto de código hecho con IA.
 Schedule::command('tfa:ai-watch')->dailyAt('04:45')->withoutOverlapping();
+// S14: prueba gratuita, cobros atrasados, solo lectura y borrado; comprobantes SUNAT pendientes.
+Schedule::command('tfa:billing-daily')->dailyAt('06:30')->withoutOverlapping();
+Schedule::command('tfa:billing-invoices')->everyFiveMinutes()->withoutOverlapping();

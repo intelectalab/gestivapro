@@ -4,6 +4,7 @@ namespace App\Support\Organizations;
 
 use App\Models\Organization;
 use App\Models\OrgSetting;
+use App\Support\Billing\PlanLimits;
 use App\Support\Tenancy\OrgContext;
 
 /**
@@ -51,7 +52,17 @@ class Appearance
         $data['login_background_url'] = ! empty($stored['fondo_path']) ? url("/api/organizaciones/{$orgId}/fondo").'?v='.substr(md5($stored['fondo_path']), 0, 8) : null;
         $data['labels'] = $rows['labels'] ?? [];
         $data['modules'] = array_merge(OrgSettings::DEFAULTS['modules'], $rows['modules'] ?? []);
-        $data['org_kind'] = Organization::find($orgId)?->kind;
+        $org = Organization::find($orgId);
+        $data['org_kind'] = $org?->kind;
+        // S14: el menú esconde lo que el plan no incluye y la barra avisa de la prueba o del solo lectura.
+        if ($org) {
+            $plan = app(PlanLimits::class)->planFor($org);
+            $data['plan'] = [
+                'name' => $plan->name, 'features' => $plan->features, 'state' => $org->billing_state, 'read_only' => $org->isReadOnly(),
+                'trial_ends_on' => $org->billing_state === 'prueba' ? $org->trial_ends_on?->toDateString() : null,
+                'past_due_since' => $org->billing_state === 'atrasada' ? $org->past_due_since?->toDateString() : null,
+            ];
+        }
 
         return $data;
     }

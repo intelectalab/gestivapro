@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CiUploadController;
 use App\Http\Controllers\Api\CommsController;
 use App\Http\Controllers\Api\GitHubWebhookController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Api\OrgPlanningController;
 use App\Http\Controllers\Api\OrgSettingsController;
 use App\Http\Controllers\Api\OrgUsersController;
 use App\Http\Controllers\Api\PeopleController;
+use App\Http\Controllers\Api\PlatformBillingController;
 use App\Http\Controllers\Api\PlatformController;
 use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\Projects\AiController;
@@ -46,6 +48,7 @@ use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\RunnerApiController;
 use App\Http\Controllers\Api\RunnersController;
 use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\Api\SignupController;
 use App\Http\Controllers\Api\SystemController;
 use App\Http\Controllers\Api\TimeController;
 use App\Http\Controllers\Api\TrashController;
@@ -79,9 +82,16 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/auth/restablecer', [AuthController::class, 'reset'])->name('api.auth.reset');
     Route::get('/invitaciones/{token}', [InvitationController::class, 'show'])->name('api.invitations.show');
     Route::post('/invitaciones/{token}', [InvitationController::class, 'accept'])->name('api.invitations.accept');
+    // S14 · Registro público (apagado de fábrica) y confirmación del correo.
+    Route::get('/registro', [SignupController::class, 'show'])->name('api.signup');
+    Route::post('/registro/confirmar', [SignupController::class, 'confirm'])->middleware('throttle:10,1')->name('api.signup.confirm');
     // Aviso entrante de GitHub: sin sesión, pero firmado con el secreto del repositorio (S3).
     Route::post('/github/webhook/{token}', GitHubWebhookController::class)->name('api.github.webhook');
 });
+
+// S14-1: pocos registros por IP (además del campo trampa y el tiempo mínimo). S14-4: avisos de Mercado Pago, firmados.
+Route::post('/registro', [SignupController::class, 'store'])->middleware('throttle:5,60')->name('api.signup.store');
+Route::post('/pagos/mercadopago/aviso', [SignupController::class, 'mercadoPago'])->middleware('throttle:240,1')->name('api.billing.webhook');
 
 /*
 | S4 · Sin sesión, con token propio: el CI envía resultados y los runners piden trabajos.
@@ -190,30 +200,35 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/proveedores/{vendor}', [VendorController::class, 'update'])->whereNumber('vendor')->middleware('org:settings_manage')->name('api.vendors.update');
 
             // S11 · Auditorías, normas, pentest, informe y portal del cliente
-            Route::get('/auditorias', [AuditController::class, 'index'])->name('api.audits');
-            Route::post('/auditorias', [AuditController::class, 'store'])->middleware('throttle:20,1')->name('api.audits.store');
-            Route::get('/auditorias/acceso', [AuditController::class, 'access'])->name('api.audits.access');
-            Route::get('/auditorias/normas', [AuditController::class, 'standards'])->name('api.audits.standards');
-            Route::post('/auditorias/normas', [AuditController::class, 'storeStandard'])->middleware(['org:settings_manage', 'throttle:10,1'])->name('api.audits.standards.store');
-            Route::delete('/auditorias/normas/{standard}', [AuditController::class, 'destroyStandard'])->whereNumber('standard')->middleware('org:settings_manage')->name('api.audits.standards.destroy');
-            Route::get('/auditorias/biblioteca', [AuditController::class, 'library'])->name('api.audits.library');
-            Route::get('/auditorias/opciones/{project}', [AuditController::class, 'projectOptions'])->name('api.audits.options');
-            Route::prefix('auditorias/{audit}')->whereNumber('audit')->group(function () {
-                Route::get('/', [AuditController::class, 'show'])->name('api.audits.show');
-                Route::put('/', [AuditController::class, 'update'])->name('api.audits.update');
-                Route::delete('/', [AuditController::class, 'destroy'])->name('api.audits.destroy');
-                Route::get('/controles', [AuditController::class, 'controls'])->name('api.audits.controls');
-                Route::post('/controles/lote', [AuditController::class, 'evaluateBulk'])->middleware('throttle:30,1')->name('api.audits.controls.bulk');
-                Route::post('/controles/{control}', [AuditController::class, 'evaluate'])->whereNumber('control')->middleware('throttle:120,1')->name('api.audits.controls.evaluate');
-                Route::get('/hallazgos', [AuditController::class, 'findings'])->name('api.audits.findings');
-                Route::patch('/hallazgos/{finding}', [AuditController::class, 'updateFinding'])->whereNumber('finding')->name('api.audits.findings.update');
-                Route::post('/pentest', [AuditController::class, 'storePentest'])->middleware('throttle:30,1')->name('api.audits.pentest');
-                Route::post('/estado', [AuditController::class, 'transition'])->middleware('throttle:20,1')->name('api.audits.transition');
-                Route::get('/informes/{report}/pdf', [AuditController::class, 'download'])->whereNumber('report')->middleware('throttle:30,1')->name('api.audits.download');
-                Route::post('/comentarios', [AuditController::class, 'comment'])->middleware('throttle:30,1')->name('api.audits.comment');
+            // S14-3: tras bajar de plan se sigue viendo lo que existe; crear y cambiar pide un plan con auditorías.
+            Route::middleware('plan:audits,write')->group(function () {
+                Route::get('/auditorias', [AuditController::class, 'index'])->name('api.audits');
+                Route::post('/auditorias', [AuditController::class, 'store'])->middleware('throttle:20,1')->name('api.audits.store');
+                Route::get('/auditorias/acceso', [AuditController::class, 'access'])->name('api.audits.access');
+                Route::get('/auditorias/normas', [AuditController::class, 'standards'])->name('api.audits.standards');
+                Route::post('/auditorias/normas', [AuditController::class, 'storeStandard'])->middleware(['org:settings_manage', 'throttle:10,1'])->name('api.audits.standards.store');
+                Route::delete('/auditorias/normas/{standard}', [AuditController::class, 'destroyStandard'])->whereNumber('standard')->middleware('org:settings_manage')->name('api.audits.standards.destroy');
+                Route::get('/auditorias/biblioteca', [AuditController::class, 'library'])->name('api.audits.library');
+                Route::get('/auditorias/opciones/{project}', [AuditController::class, 'projectOptions'])->name('api.audits.options');
+                Route::prefix('auditorias/{audit}')->whereNumber('audit')->group(function () {
+                    Route::get('/', [AuditController::class, 'show'])->name('api.audits.show');
+                    Route::put('/', [AuditController::class, 'update'])->name('api.audits.update');
+                    Route::delete('/', [AuditController::class, 'destroy'])->name('api.audits.destroy');
+                    Route::get('/controles', [AuditController::class, 'controls'])->name('api.audits.controls');
+                    Route::post('/controles/lote', [AuditController::class, 'evaluateBulk'])->middleware('throttle:30,1')->name('api.audits.controls.bulk');
+                    Route::post('/controles/{control}', [AuditController::class, 'evaluate'])->whereNumber('control')->middleware('throttle:120,1')->name('api.audits.controls.evaluate');
+                    Route::get('/hallazgos', [AuditController::class, 'findings'])->name('api.audits.findings');
+                    Route::patch('/hallazgos/{finding}', [AuditController::class, 'updateFinding'])->whereNumber('finding')->name('api.audits.findings.update');
+                    Route::post('/pentest', [AuditController::class, 'storePentest'])->middleware('throttle:30,1')->name('api.audits.pentest');
+                    Route::post('/estado', [AuditController::class, 'transition'])->middleware('throttle:20,1')->name('api.audits.transition');
+                    Route::get('/informes/{report}/pdf', [AuditController::class, 'download'])->whereNumber('report')->middleware('throttle:30,1')->name('api.audits.download');
+                    Route::post('/comentarios', [AuditController::class, 'comment'])->middleware('throttle:30,1')->name('api.audits.comment');
+                });
             });
-            Route::get('/portal', [AuditController::class, 'portal'])->name('api.portal');
-            Route::get('/portal/{audit}', [AuditController::class, 'portalShow'])->whereNumber('audit')->name('api.portal.show');
+            Route::middleware('plan:portal')->group(function () {
+                Route::get('/portal', [AuditController::class, 'portal'])->name('api.portal');
+                Route::get('/portal/{audit}', [AuditController::class, 'portalShow'])->whereNumber('audit')->name('api.portal.show');
+            });
 
             // S7b · Búsqueda, filtros y papelera
             Route::get('/buscar', [SearchController::class, 'search'])->middleware('throttle:60,1')->name('api.search');
@@ -450,6 +465,19 @@ Route::middleware('auth:sanctum')->group(function () {
             });
         });
 
+        // S14 · Plan, pagos y cuenta (sigue abierto en solo lectura: es por donde se paga)
+        Route::prefix('plan')->middleware('org:settings_manage')->group(function () {
+            Route::get('/', [BillingController::class, 'show'])->name('api.billing.show');
+            Route::put('/datos', [BillingController::class, 'updateDetails'])->middleware('throttle:20,1')->name('api.billing.details');
+            Route::post('/pagar', [BillingController::class, 'pay'])->middleware('throttle:10,1')->name('api.billing.pay');
+            Route::post('/revisar', [BillingController::class, 'sync'])->middleware('throttle:10,1')->name('api.billing.sync');
+            Route::post('/pagos/{payment}/cancelar', [BillingController::class, 'cancelPending'])->whereNumber('payment')->name('api.billing.cancel');
+            Route::get('/comprobantes/{invoice}/{kind}', [BillingController::class, 'invoiceFile'])->whereNumber('invoice')->whereIn('kind', ['pdf', 'xml', 'cdr'])->middleware('throttle:30,1')->name('api.billing.invoice');
+            Route::post('/exportar', [BillingController::class, 'export'])->middleware('throttle:3,10')->name('api.billing.export');
+            Route::post('/cerrar', [BillingController::class, 'close'])->middleware('throttle:5,1')->name('api.billing.close');
+            Route::post('/reactivar', [BillingController::class, 'reopen'])->middleware('throttle:5,1')->name('api.billing.reopen');
+        });
+
         // Plataforma (superadministrador)
         Route::prefix('plataforma')->middleware('platform')->group(function () {
             // S9 · Actividad, incidentes, IP bloqueadas y bitácora global (lectura con usuario de solo lectura)
@@ -474,6 +502,16 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/copias', [OpsController::class, 'store'])->middleware('throttle:10,1')->name('api.platform.backups.store');
             Route::post('/copias/{backup}/descargar', [OpsController::class, 'download'])->whereNumber('backup')->middleware('throttle:10,1')->name('api.platform.backups.download');
             Route::get('/salud', [OpsController::class, 'health'])->name('api.platform.health');
+            // S14 · Negocio y planes
+            Route::get('/negocio', [PlatformBillingController::class, 'show'])->name('api.platform.business');
+            Route::put('/planes/{plan}', [PlatformBillingController::class, 'updatePlan'])->where('plan', '[a-z]+')->name('api.platform.plans.update');
+            Route::put('/registro', [PlatformBillingController::class, 'updateSignup'])->name('api.platform.signup');
+            Route::post('/textos-legales', [PlatformBillingController::class, 'storeLegal'])->middleware('throttle:20,1')->name('api.platform.legal');
+            Route::post('/pagos/{payment}/confirmar', [PlatformBillingController::class, 'confirmTransfer'])->whereNumber('payment')->middleware('throttle:30,1')->name('api.platform.payments.confirm');
+            Route::post('/pagos/{payment}/rechazar', [PlatformBillingController::class, 'rejectTransfer'])->whereNumber('payment')->name('api.platform.payments.reject');
+            Route::post('/pagos/{payment}/devolver', [PlatformBillingController::class, 'refund'])->whereNumber('payment')->middleware('throttle:10,1')->name('api.platform.payments.refund');
+            Route::post('/comprobantes/{invoice}/reintentar', [PlatformBillingController::class, 'retryInvoice'])->whereNumber('invoice')->middleware('throttle:20,1')->name('api.platform.invoices.retry');
+            Route::post('/organizaciones/{organization}/prueba', [PlatformBillingController::class, 'extendTrial'])->middleware('throttle:20,1')->name('api.platform.orgs.trial');
         });
     });
 });

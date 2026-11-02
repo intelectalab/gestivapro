@@ -96,9 +96,10 @@ const SOURCES: { key: string; name: string; out: string }[] = [
   { key: 'trivy', name: 'Base de vulnerabilidades de Trivy (la usa el runner)', out: 'nada; se descarga la base' },
 ]
 const OPTIONAL = [
-  { name: 'Asistente con IA (proveedor a elección)', out: 'solo el fragmento del hallazgo, con la clave de la organización', pending: 'D-04 · S12' },
-  { name: 'Pasarela de pago', out: 'datos del cobro (nunca la tarjeta)', pending: 'D-02 · S14' },
-  { name: 'Facturación electrónica (OSE/PSE)', out: 'datos del comprobante', pending: 'D-03 · S14' },
+  { name: 'Asistente con IA (proveedor a elección)', out: 'solo el fragmento del hallazgo, con la clave de la organización', state: 'Apagada', note: 'D-04 · S12' },
+  // S14: la pasarela y la facturación son de la plataforma (cobran el plan); sus claves van en el .env del servidor.
+  { name: 'Pasarela de pago · Mercado Pago', out: 'datos del cobro del plan (nunca la tarjeta)', state: 'De la plataforma', note: 'Claves en el .env del servidor' },
+  { name: 'Facturación electrónica · Mifact (PSE)', out: 'datos del comprobante del plan', state: 'De la plataforma', note: 'Token en el .env del servidor' },
 ]
 
 /** Configuración › Integraciones externas. */
@@ -167,8 +168,8 @@ export function IntegrationsConfigPage() {
         <Table
           columns={[
             { key: 'n', title: 'Integración', render: (s) => <><b>{s.name}</b><div className="muted" style={{ fontSize: 12 }}>Sale del servidor: {s.out}</div></> },
-            { key: 'e', title: 'Estado', render: () => <Chip tone="gris">Apagada</Chip> },
-            { key: 'p', title: 'Pendiente', render: (s) => <span className="muted">{s.pending}</span> },
+            { key: 'e', title: 'Estado', render: (s) => <Chip tone="gris">{s.state}</Chip> },
+            { key: 'p', title: 'Nota', render: (s) => <span className="muted">{s.note}</span> },
           ] satisfies Column<(typeof OPTIONAL)[number]>[]}
           rows={OPTIONAL}
           rowKey={(s) => s.name}

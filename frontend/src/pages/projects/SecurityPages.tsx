@@ -6,6 +6,7 @@ import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } fro
 import { api, readError } from '../../lib/api'
 import { useProject, when } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
+import { useAppearance } from '../../lib/useAppearance'
 import { useSubmit } from '../../lib/useSubmit'
 import { githubActions, gitlabCi } from './ciTemplates'
 import { FindingsTab } from './FindingsPages'
@@ -110,13 +111,15 @@ export function SecurityRoute() {
 export function SecurityShell({ slug, title, intro, actions, children }: { slug: string; title?: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const { project } = useProject()
   const meta = TABS.find((t) => t.slug === slug) ?? TABS[0]
+  // S14-3: la cobertura ampliada es del plan Empresa; sin ella la pestaña no se muestra.
+  const coverage = useAppearance().plan?.features?.coverage !== false
   return (
     <ProjectShell
       title={title ?? meta.title}
       actions={actions}
       tabs={
         <nav className="tabs" aria-label="Pestañas de Seguridad">
-          {TABS.map((t) => (
+          {TABS.filter((t) => coverage || t.slug !== 'cobertura' || t.slug === slug).map((t) => (
             <NavLink key={t.slug} end={t.slug !== 'hallazgos'} to={`/proyectos/${project.key}/seguridad${t.slug ? `/${t.slug}` : ''}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
               {t.label}
             </NavLink>

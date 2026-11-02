@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CiToken;
+use App\Models\Organization;
 use App\Models\Project;
 use App\Models\ScanJob;
 use App\Models\SecAsset;
@@ -38,10 +39,14 @@ class CiUploadController extends Controller
             return response()->json(['message' => 'Token de CI no válido, vencido o revocado.'], 401);
         }
 
-        return $context->runForOrg($token->org_id, function () use ($request, $token, $ingest): JsonResponse {
+        return $context->runForOrg($token->org_id, function () use ($request, $token, $ingest, $context): JsonResponse {
             $project = Project::find($token->project_id);
             if (! $project || $project->isArchived()) {
                 return response()->json(['message' => 'El proyecto no recibe resultados (archivado o en la papelera).'], 403);
+            }
+            // S14: una cuenta en solo lectura no recibe resultados nuevos.
+            if ($context->runAsSystem(fn () => Organization::find($token->org_id))?->isReadOnly()) {
+                return response()->json(['message' => 'La cuenta de la organización está en solo lectura: no recibe resultados hasta regularizar el pago.'], 423);
             }
             // Si el CI dice a qué proyecto envía, debe coincidir con el del token.
             if ($request->filled('project') && strtoupper((string) $request->input('project')) !== $project->key) {

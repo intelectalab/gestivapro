@@ -2,7 +2,9 @@
 
 use App\Http\Middleware\BlockedIp;
 use App\Http\Middleware\EnsureAccountReady;
+use App\Http\Middleware\ReadOnlyOrganization;
 use App\Http\Middleware\RequireOrganization;
+use App\Http\Middleware\RequirePlanFeature;
 use App\Http\Middleware\RequirePlatformAdmin;
 use App\Http\Middleware\ResetOrgContext;
 use App\Http\Middleware\ResolveOrganization;
@@ -31,12 +33,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         // La organización se resuelve desde la sesión antes de buscar registros por id:
         // así un id de otra organización da «no encontrado».
-        $middleware->api(append: [ResolveOrganization::class]);
+        $middleware->api(append: [ResolveOrganization::class, ReadOnlyOrganization::class]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: ResolveOrganization::class);
+        // Sin sesión, la API responde 401 en vez de buscar una ruta «login» que no existe (descargas sin Accept JSON).
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/ingresar');
         $middleware->alias([
             'ready' => EnsureAccountReady::class,
             'org' => RequireOrganization::class,
             'platform' => RequirePlatformAdmin::class,
+            'plan' => RequirePlanFeature::class, // S14-3: plan:audits, plan:portal
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

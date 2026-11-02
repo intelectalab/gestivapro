@@ -7,6 +7,7 @@ use App\Models\Invitation;
 use App\Models\Membership;
 use App\Models\Role;
 use App\Support\Audit\AuditLogger;
+use App\Support\Billing\PlanLimits;
 use App\Support\Organizations\Invitations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,6 +86,11 @@ class OrgUsersController extends Controller
         $losesAdmin = $membership->role->key === 'admin' && ($role->key !== 'admin' || $status !== 'activa');
         if ($losesAdmin && Membership::whereHas('role', fn ($q) => $q->where('key', 'admin'))->where('status', 'activa')->count() <= 1) {
             return response()->json(['message' => 'La organización debe tener al menos un administrador activo.'], 422);
+        }
+
+        // S14-3: reactivar a alguien ocupa un lugar del plan.
+        if ($membership->status !== 'activa' && $status === 'activa') {
+            app(PlanLimits::class)->assertCanAdd('users');
         }
 
         $before = ['rol' => $membership->role->name, 'estado' => $membership->status];

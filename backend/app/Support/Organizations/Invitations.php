@@ -9,6 +9,7 @@ use App\Models\ProjectMember;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use App\Support\Billing\PlanLimits;
 use App\Support\Mail\OrgMailer;
 use App\Support\Mail\Templates;
 use App\Support\Tenancy\OrgContext;
@@ -43,6 +44,8 @@ class Invitations
         if ($member && Membership::where('user_id', $member->id)->exists()) {
             throw ValidationException::withMessages(['email' => 'Esa persona ya pertenece a la organización.']);
         }
+        // S14-3: las invitaciones pendientes también ocupan un lugar del plan.
+        app(PlanLimits::class)->assertCanAdd('users', 1 + Invitation::whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->count());
 
         Invitation::where('email', $email)->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
@@ -89,6 +92,9 @@ class Invitations
      */
     public function accept(Invitation $invitation, ?string $name, string $password): User
     {
+        // S14-3: si el plan bajó desde que se invitó, al aceptar se vuelve a revisar el límite de usuarios.
+        app(PlanLimits::class)->assertCanAdd('users', 1, $this->context->runAsSystem(fn () => Organization::find($invitation->org_id)));
+
         return DB::transaction(fn () => $this->context->runForOrg($invitation->org_id, function () use ($invitation, $name, $password): User {
             $user = User::where('email', $invitation->email)->first();
 

@@ -15,6 +15,7 @@ use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkflowState;
 use App\Models\WorkflowTransition;
+use App\Support\Billing\PlanLimits;
 use App\Support\Lifecycle\Lifecycle;
 use Illuminate\Support\Facades\DB;
 
@@ -35,6 +36,8 @@ class ProjectFactory
      */
     public function create(array $data, array $template, User $creator, ?array $templateIssues = null): Project
     {
+        app(PlanLimits::class)->assertCanAdd('projects');
+
         return DB::transaction(function () use ($data, $template, $creator, $templateIssues): Project {
             $project = Project::create($data + [
                 'methodology' => $template['methodology'] ?? 'scrum',

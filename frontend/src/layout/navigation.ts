@@ -6,7 +6,8 @@ import type { Me } from '../lib/session'
  * Menú lateral general, en el mismo orden que el prototipo (assets/shell.js).
  * `sprint` dice en qué sprint llega la pantalla; mientras tanto se muestra un aviso.
  * `labelKey` permite que cada organización cambie el nombre en Etiquetas.
- * `module` oculta la opción si la organización apagó ese módulo; `show` decide por permisos.
+ * `module` oculta la opción si la organización apagó ese módulo; `feature`, si su plan no lo incluye (S14);
+ * `show` decide por permisos.
  */
 type Link = {
   kind: 'link'
@@ -16,6 +17,7 @@ type Link = {
   sprint: string
   isNew?: boolean
   module?: string
+  feature?: string
   show?: (me: Me, look: Appearance) => boolean
 }
 
@@ -45,8 +47,8 @@ export const GLOBAL_NAV: NavItem[] = [
   { kind: 'link', label: 'Filtros', labelKey: 'menu.filtros', to: '/filtros', sprint: 'S7b' },
   { kind: 'link', label: 'Notificaciones', labelKey: 'menu.notificaciones', to: '/notificaciones', sprint: 'S5 (básico) y S7b' },
   { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', isNew: true, module: 'delivery' },
-  { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits', show: canAudit },
-  { kind: 'link', label: 'Portal del cliente', labelKey: 'menu.portal', to: '/portal', sprint: 'S11', isNew: true, module: 'audits', show: canPortal },
+  { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits', feature: 'audits', show: canAudit },
+  { kind: 'link', label: 'Portal del cliente', labelKey: 'menu.portal', to: '/portal', sprint: 'S11', isNew: true, module: 'audits', feature: 'portal', show: canPortal },
   { kind: 'link', label: 'Proveedores', labelKey: 'menu.proveedores', to: '/proveedores', sprint: 'S12', isNew: true, module: 'audits', show: canVendors },
   { kind: 'section', label: 'TABLEROS' },
   { kind: 'link', label: 'Mi dashboard', labelKey: 'menu.mi_dashboard', to: '/dashboards', sprint: 'S8' },
@@ -91,7 +93,7 @@ export function projectNav(key: string): NavItem[] {
     { kind: 'divider' },
     { kind: 'link', label: 'Dashboard', labelKey: 'menu.dashboard', to: '/', sprint: 'S5' },
     { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', isNew: true, module: 'delivery' },
-    { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits', show: canAudit },
+    { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits', feature: 'audits', show: canAudit },
     { kind: 'link', label: 'Configuración general', labelKey: 'menu.configuracion', to: '/configuracion', sprint: 'S1', show: canConfigure },
     { kind: 'link', label: 'Plataforma', labelKey: 'menu.plataforma', to: '/plataforma', sprint: 'S1', show: (me) => me.user.is_platform_admin },
     { kind: 'link', label: 'Ayuda', labelKey: 'menu.ayuda', to: '/ayuda', sprint: 'S5' },
@@ -103,6 +105,7 @@ export function visibleNav(me: Me | null, look: Appearance, items: NavItem[] = G
   return items.filter((i) => {
     if (i.kind !== 'link') return true
     if (i.module && look.modules[i.module] === false) return false
+    if (i.feature && look.plan?.features?.[i.feature] === false) return false
     if (i.show) return me ? i.show(me, look) : false
     return true
   })

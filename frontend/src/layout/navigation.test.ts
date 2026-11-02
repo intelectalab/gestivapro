@@ -36,4 +36,11 @@ describe('menú según permisos y módulos', () => {
     expect(labels(visibleNav(me(['settings_manage']), { ...DEFAULT_APPEARANCE, org_kind: 'interna' }))).not.toContain('Plan y pagos')
     expect(labels(visibleNav(me(['settings_manage']), { ...DEFAULT_APPEARANCE, org_kind: 'saas' }))).toContain('Plan y pagos')
   })
+
+  it('S14: lo que el plan no incluye desaparece del menú', () => {
+    const admin = { ...me(['settings_manage']), role: { key: 'admin', name: 'Administrador' } }
+    const plan = (audits: boolean) => ({ name: 'Básico', features: { audits, portal: false, coverage: false, cloud: false }, state: 'activa' as const, read_only: false, trial_ends_on: null, past_due_since: null })
+    expect(labels(visibleNav(admin, { ...DEFAULT_APPEARANCE, plan: plan(true) }))).toContain('Auditorías')
+    expect(labels(visibleNav(admin, { ...DEFAULT_APPEARANCE, plan: plan(false) }))).not.toContain('Auditorías')
+  })
 })

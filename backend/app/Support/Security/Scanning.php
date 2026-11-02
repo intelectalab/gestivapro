@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Models\Organization;
 use App\Models\Repository;
 use App\Models\ScanArtifact;
 use App\Models\ScanJob;
@@ -9,6 +10,7 @@ use App\Models\ScanProfile;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Models\User;
+use App\Support\Billing\PlanLimits;
 use App\Support\Projects\Activities;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\Crypt;
@@ -61,7 +63,8 @@ class Scanning
             $asset->kind === 'movil' && ! $asset->file_path => 'Primero sube el archivo de la app (APK o IPA).',
             $asset->kind === 'nube' && ! $asset->secret_encrypted => 'Primero guarda las credenciales de solo lectura de la nube.',
             ScanJob::where('asset_id', $asset->id)->whereIn('status', ['en_cola', 'corriendo'])->exists() => 'Ya hay un escaneo de este activo en cola o corriendo.',
-            default => null,
+            // S14-3: minutos de escaneo del mes y cuenta en solo lectura.
+            default => app(PlanLimits::class)->limitMessage('scan_minutes', 0, $this->context->runAsSystem(fn () => Organization::find($asset->org_id))),
         };
         if ($problem) {
             throw ValidationException::withMessages(['asset_id' => $problem]);

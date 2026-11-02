@@ -2,10 +2,13 @@
 
 namespace App\Support\Files;
 
+use App\Models\Organization;
 use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\User;
+use App\Support\Billing\PlanLimits;
 use App\Support\Projects\Activities;
+use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -45,8 +48,14 @@ class FileStore
         if ($bytes > $maxBytes) {
             throw new RuntimeException('El archivo pasa de '.intdiv($maxBytes, 1024 * 1024).' MB.');
         }
-        $used = (int) ProjectFile::withTrashed()->sum('bytes');
-        if ($used + $bytes > self::ORG_QUOTA) {
+        // S14-3: en SaaS manda el almacenamiento del plan; la interna y las dedicadas conservan el tope de 2 GB.
+        $org = app(OrgContext::class)->runAsSystem(fn () => Organization::find($project->org_id));
+        if ($org?->isBilled()) {
+            $message = app(PlanLimits::class)->limitMessage('storage_gb', $bytes / 1024 ** 3, $org);
+            if ($message !== null) {
+                throw new RuntimeException($message);
+            }
+        } elseif ((int) ProjectFile::withTrashed()->sum('bytes') + $bytes > self::ORG_QUOTA) {
             throw new RuntimeException('La organización llegó a su límite de 2 GB de archivos. Borra archivos que ya no uses.');
         }
         $content = (string) file_get_contents($upload->getRealPath());

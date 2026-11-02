@@ -1,3 +1,5 @@
+import type { PlanLook } from './billing'
+
 export type Appearance = {
   product_name: string
   display_name: string
@@ -13,6 +15,8 @@ export type Appearance = {
   login_background_url: string | null
   modules: Record<string, boolean>
   org_kind?: string | null
+  /** S14: plan de la organización (módulos incluidos y situación del cobro). */
+  plan?: PlanLook | null
 }
 
 /** Valores de fábrica: los mismos que devuelve el backend cuando la organización no eligió los suyos. */

@@ -6,6 +6,7 @@ import { Button } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { useSubmit } from '../../lib/useSubmit'
+import { SignupLink } from '../billing/SignupPages'
 import { AuthLayout } from './AuthLayout'
 
 type Step = 'credentials' | 'mfa' | 'email_code'
@@ -92,6 +93,7 @@ export function LoginPage() {
         {form.busy ? 'Ingresando…' : 'Ingresar'}
       </Button>
       <Link to="/recuperar">¿Olvidaste tu contraseña?</Link>
+      <SignupLink />
     </AuthLayout>
   )
 }

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, EmptyState, NewBadge, Table, type Column } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, NewBadge, Table, type ChipTone, type Column } from '../../components/ui'
+import { shortDate } from '../../lib/projects'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
 import { useSubmit } from '../../lib/useSubmit'
@@ -53,7 +54,21 @@ export function PendingPlatformTab({ slug }: { slug: string }) {
   )
 }
 
-type Org = { id: string; name: string; slug: string; kind: string; status: string; users: number }
+type Org = { id: string; name: string; slug: string; kind: string; status: string; users: number; plan: string | null; billing_state: string | null; billing_label: string | null; trial_ends_on: string | null; paid_until: string | null }
+
+const BILLING_TONE: Record<string, ChipTone> = { prueba: 'baja', activa: 'ok', atrasada: 'crit', vencida: 'alta', cerrada: 'gris' }
+
+/** Plan y situación del cobro (S14): «Profesional · Activo hasta 25/11». */
+function planCell(o: Org) {
+  if (!o.billing_state) return o.plan ?? 'Uso interno'
+  const until = o.billing_state === 'prueba' ? o.trial_ends_on : o.billing_state === 'activa' ? o.paid_until : null
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      {o.plan}
+      <Chip tone={BILLING_TONE[o.billing_state] ?? 'gris'}>{o.billing_label}{until ? ` hasta ${shortDate(until)}` : ''}</Chip>
+    </span>
+  )
+}
 
 /** Plataforma · Organizaciones: la interna, los clientes SaaS y las instalaciones dedicadas. */
 export function OrganizationsPage() {
@@ -78,7 +93,7 @@ export function OrganizationsPage() {
   const cols: Column<Org>[] = [
     { key: 'name', title: 'Organización', render: (o) => <b>{o.name}</b> },
     { key: 'kind', title: 'Tipo', render: (o) => KIND[o.kind] ?? o.kind },
-    { key: 'plan', title: 'Plan', render: (o) => (o.kind === 'interna' ? 'Uso interno' : <span className="muted">Llega en S14</span>) },
+    { key: 'plan', title: 'Plan', render: planCell },
     { key: 'status', title: 'Estado', render: (o) => <Chip tone={o.status === 'activa' ? 'ok' : 'crit'}>{o.status === 'activa' ? 'Activa' : 'Suspendida'}</Chip> },
     { key: 'users', title: 'Usuarios', render: (o) => o.users },
     { key: 'act', title: '', render: (o) => o.kind !== 'interna' && <Button small onClick={() => void setStatus(o, o.status === 'activa' ? 'suspendida' : 'activa')}>{o.status === 'activa' ? 'Suspender' : 'Reactivar'}</Button> },

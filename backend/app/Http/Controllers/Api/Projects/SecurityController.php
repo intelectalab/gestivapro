@@ -11,6 +11,7 @@ use App\Models\ScanProfile;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Support\Audit\AuditLogger;
+use App\Support\Billing\PlanLimits;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Projects\Activities;
 use App\Support\Security\Coverage;
@@ -80,6 +81,14 @@ class SecurityController extends ProjectBaseController
     {
         $this->authorizeChange($project, 'sec_manage');
         $data = $request->validate($this->assetRules(true));
+        // S14-3: API y app móvil son de la cobertura ampliada (Empresa); nube, del escaneo de nube.
+        $limits = app(PlanLimits::class);
+        match ($data['kind']) {
+            'api', 'movil' => $limits->assertAllows('coverage'),
+            'nube' => $limits->assertAllows('cloud'),
+            default => null,
+        };
+        $limits->assertCanAdd('assets');
         $data['ref'] = $this->checkRef($data['kind'], trim($data['ref']));
         if (SecAsset::where('project_id', $project->id)->where('kind', $data['kind'])->where('ref', $data['ref'])->where('active', true)->exists()) {
             return $this->fieldError('ref', 'Ese activo ya está registrado en el proyecto.');

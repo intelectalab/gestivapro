@@ -24,8 +24,11 @@ import { DashboardsPage, ReportDetailPage, ReportsPage } from './pages/reports/R
 import { ProjectReportsPage } from './pages/projects/ReportsPage'
 import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
 import { BackupsPage } from './pages/platform/OpsPages'
+import { BusinessPage } from './pages/platform/BusinessPage'
 import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
 import { HelpPage } from './help/HelpPage'
+import { PlanPage } from './pages/billing/PlanPage'
+import { SignupConfirmPage, SignupPage } from './pages/billing/SignupPages'
 import { SecurityRoute } from './pages/projects/SecurityPages'
 import { ThreatModelPage } from './pages/projects/ThreatModelPage'
 import { DocsPage, FilesPage, FormsPage, ImportPage } from './pages/collab/CollabPages'
@@ -121,6 +124,7 @@ function PlatformRoute() {
   if (tab === 'actividad') return <PlatformActivityPage />
   if (tab === 'incidentes') return <IncidentsPage />
   if (tab === 'auditoria') return <GlobalAuditPage />
+  if (tab === 'negocio') return <BusinessPage />
   return <PendingPlatformTab slug={tab} />
 }
 
@@ -155,6 +159,8 @@ export default function App() {
             <Route path="/restablecer" element={<ResetPage />} />
             <Route path="/invitacion/:token" element={<InvitationPage />} />
             <Route path="/f/:token" element={<PublicFormPage />} />
+            <Route path="/registro" element={<GuestOnly><SignupPage /></GuestOnly>} />
+            <Route path="/registro/confirmar" element={<SignupConfirmPage />} />
             <Route path="/verificar/:token" element={<VerifyPage />} />
             <Route path="/cambiar-contrasena" element={<Protected allowIncomplete><ForcedPasswordPage /></Protected>} />
             <Route path="/elegir-organizacion" element={<Protected allowIncomplete><ChooseOrgPage /></Protected>} />
@@ -168,6 +174,7 @@ export default function App() {
             <Route path="/auditorias/:id/:tab" element={<Protected><AuditDetailPage /></Protected>} />
             <Route path="/portal" element={<Protected><PortalListPage /></Protected>} />
             <Route path="/portal/:id" element={<Protected><PortalDetailPage /></Protected>} />
+            <Route path="/plan-y-pagos" element={<Protected><PlanPage /></Protected>} />
             <Route path="/notificaciones" element={<Protected><NoticesPage /></Protected>} />
             <Route path="/buscar" element={<Protected><SearchPage /></Protected>} />
             <Route path="/filtros" element={<Protected><FiltersPage /></Protected>} />

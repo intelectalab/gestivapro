@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Models\Plan;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
@@ -25,9 +26,16 @@ class PlatformController extends Controller
 
     public function organizations(): JsonResponse
     {
+        $plans = Plan::pluck('name', 'key');
         $orgs = Organization::withCount(['memberships as users_count' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'activa')])
             ->orderByRaw("CASE kind WHEN 'interna' THEN 0 ELSE 1 END")->orderBy('name')->get()
-            ->map(fn (Organization $o) => ['id' => $o->id, 'name' => $o->name, 'slug' => $o->slug, 'kind' => $o->kind, 'status' => $o->status, 'users' => $o->users_count, 'created_at' => $o->created_at?->toIso8601String()]);
+            ->map(fn (Organization $o) => [
+                'id' => $o->id, 'name' => $o->name, 'slug' => $o->slug, 'kind' => $o->kind, 'status' => $o->status, 'users' => $o->users_count, 'created_at' => $o->created_at?->toIso8601String(),
+                // S14: plan y situación del cobro (la interna y las dedicadas no pagan).
+                'plan' => $o->isBilled() ? ($plans[$o->plan_key ?: 'prueba'] ?? null) : 'Uso interno',
+                'billing_state' => $o->billing_state, 'billing_label' => Organization::BILLING_STATES[$o->billing_state] ?? null,
+                'trial_ends_on' => $o->trial_ends_on?->toDateString(), 'paid_until' => $o->paid_until?->toDateString(),
+            ]);
 
         return response()->json(['data' => $orgs]);
     }
@@ -42,7 +50,7 @@ class PlatformController extends Controller
         ], ['slug.regex' => 'El identificador solo puede tener minúsculas, números y guiones.', 'slug.unique' => 'Ese identificador ya está en uso.']);
 
         $slug = ($data['slug'] ?? null) ?: $this->uniqueSlug($data['name']);
-        $org = $provision->handle(['slug' => $slug, 'name' => $data['name'], 'kind' => $data['kind']]);
+        $org = $provision->handle(['slug' => $slug, 'name' => $data['name'], 'kind' => $data['kind']]); // SaaS: empieza su prueba (S14-2)
         $this->audit->record('platform.org_create', "Creó la organización {$org->name}", $org, null, ['tipo' => $org->kind]);
 
         $this->context->runForOrg($org->id, function () use ($invitations, $data, $request): void {

@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\OrgSetting;
 use App\Models\Role;
 use App\Models\RolePermission;
+use App\Support\Billing\Billing;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\DB;
 
@@ -24,6 +25,9 @@ class ProvisionOrganization
             $org = Organization::create($data + ['kind' => 'saas']);
             $this->syncFactoryData($org);
             OrgSetting::forceCreate(['org_id' => $org->id, 'key' => 'appearance', 'value' => []]);
+            if ($org->isBilled()) {
+                app(Billing::class)->startTrial($org); // S14-2: toda organización SaaS nace con su prueba de 14 días
+            }
 
             return $org;
         }));
