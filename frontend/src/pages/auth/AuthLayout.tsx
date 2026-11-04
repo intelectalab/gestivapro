@@ -1,5 +1,6 @@
 import type { FormEventHandler, ReactNode } from 'react'
-import { ClipboardCheck, LayoutDashboard, PackageCheck, ShieldCheck } from 'lucide-react'
+import { ClipboardCheck, PackageCheck, ShieldCheck } from 'lucide-react'
+import { DefaultLogo } from '../../components/DefaultLogo'
 import { useAppearance } from '../../lib/useAppearance'
 
 /** Lo que hace el sistema, en tres tarjetas del panel de marca (como la portada del gestor EGGP). */
@@ -13,7 +14,7 @@ function Brand({ light }: { light?: boolean }) {
   const look = useAppearance()
   return (
     <div className={`auth-mark${light ? ' light' : ''}`}>
-      {look.logo_url ? <img src={look.logo_url} alt="" /> : <i><LayoutDashboard size={18} aria-hidden="true" /></i>}
+      {look.logo_url ? <img src={look.logo_url} alt="" /> : <DefaultLogo />}
       <b>{look.display_name}</b>
     </div>
   )

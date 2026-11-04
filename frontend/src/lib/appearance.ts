@@ -22,12 +22,12 @@ export type Appearance = {
 /** Valores de fábrica: los mismos que devuelve el backend cuando la organización no eligió los suyos. */
 export const DEFAULT_APPEARANCE: Appearance = {
   product_name: 'Sello de Software',
-  display_name: 'Proyectos',
+  display_name: 'Sello de Software',
   primary: '#1D4F91',
   accent: '#D97706',
   theme: 'claro',
   logo_url: null,
-  login_title: 'Proyectos',
+  login_title: 'Sello de Software',
   login_text: 'Gestión de proyectos de software con seguridad, Estándar mínimo de entrega y auditorías.',
   footer: null,
   labels: {},

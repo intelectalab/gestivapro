@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { NewBadge } from '../components/ui'
+import { DefaultLogo } from '../components/DefaultLogo'
 import { HelpButton } from '../help/HelpButton'
 import { GlobalSearch } from '../pages/search/GlobalSearch'
 import { NoticeBell } from '../pages/delivery/NoticeBell'
@@ -13,13 +14,6 @@ import { ArrowLeft, Menu } from 'lucide-react'
 import { NAV_ICONS } from './navIcons'
 import { visibleNav, type NavItem } from './navigation'
 
-const BRAND_ICON = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: 'var(--brand)' }}>
-    <rect x="4" y="4" width="16" height="16" rx="3" />
-    <path d="M9 9h6M9 13h4" />
-  </svg>
-)
-
 function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; context?: ReactNode }) {
   const appearance = useAppearance()
   const label = useLabel()
@@ -29,7 +23,7 @@ function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; c
   return (
     <aside id="tf-menu" className={`tf-side${open ? ' open' : ''}`} aria-label="Menú principal">
       <Link className="tf-brand" to="/" aria-label={`Inicio de ${appearance.display_name}`}>
-        {appearance.logo_url ? <img src={appearance.logo_url} alt="" /> : <i>{BRAND_ICON}</i>}
+        {appearance.logo_url ? <img src={appearance.logo_url} alt="" /> : <DefaultLogo />}
         <b>{appearance.display_name}</b>
       </Link>
       {context ?? (me && (

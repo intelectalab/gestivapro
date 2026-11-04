@@ -18,4 +18,16 @@ describe('armazón de la aplicación', () => {
     // S11: «Auditorías» y «Portal del cliente» solo aparecen a quien audita o es cliente auditado.
     expect(screen.queryByRole('link', { name: /Auditorías/ })).not.toBeInTheDocument()
   })
+
+  it('sin logo propio muestra el matraz de IntelectaLab y el nombre de fábrica', () => {
+    render(
+      <MemoryRouter>
+        <AppShell crumb="Proyectos" title="Dashboard">contenido</AppShell>
+      </MemoryRouter>,
+    )
+
+    const brand = screen.getByRole('link', { name: 'Inicio de Sello de Software' })
+    expect(brand).toHaveTextContent('Sello de Software')
+    expect(brand.querySelector('svg.default-logo')).not.toBeNull()
+  })
 })

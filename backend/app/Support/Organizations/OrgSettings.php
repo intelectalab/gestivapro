@@ -14,7 +14,7 @@ class OrgSettings
 {
     public const DEFAULTS = [
         'general' => [
-            'app_name' => 'Proyectos',
+            'app_name' => 'Sello de Software',
             'public_url' => null,
             'timezone' => 'America/Lima',
         ],
