@@ -3,3 +3,5 @@
 # cobros, vigilancia OSV…; ver backend/routes/console.php). Copiar a /etc/cron.d/taskflow-audit.
 SHELL=/bin/bash
 * * * * * taskflow cd /var/www/taskflow-audit/backend && /usr/bin/php8.4 artisan schedule:run >> /dev/null 2>&1
+# Si el antivirus queda «unhealthy» (Docker no lo reinicia solo), se reinicia; la salud del sistema avisa igual.
+*/5 * * * * root [ "$(docker inspect -f '{{.State.Health.Status}}' tfa_clamav 2>/dev/null)" = unhealthy ] && docker restart tfa_clamav >/dev/null 2>&1

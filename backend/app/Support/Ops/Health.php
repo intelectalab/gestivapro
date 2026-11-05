@@ -5,13 +5,14 @@ namespace App\Support\Ops;
 use App\Mail\NoticeMail;
 use App\Models\Backup;
 use App\Models\User;
+use App\Support\Files\Antivirus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Salud de la instalación (S5 · F4): base, cola de trabajos, disco, última copia y última prueba de
- * restauración. tfa:health la revisa cada 5 minutos, guarda el resultado en platform_settings y avisa
+ * Salud de la instalación (S5 · F4): base, cola de trabajos, disco, antivirus, última copia y última
+ * prueba de restauración. tfa:health la revisa cada 5 minutos, guarda el resultado en platform_settings y avisa
  * por correo a los superadministradores solo cuando cambia (se cae o se recupera): un aviso por incidente.
  */
 class Health
@@ -26,6 +27,7 @@ class Health
             $checks[] = $this->restoreTest();
         }
         $checks[] = $this->disk();
+        $checks[] = $this->antivirus();
 
         return $checks;
     }
@@ -151,6 +153,14 @@ class Health
         $min = (int) config('backup.health.min_free_disk_percent');
 
         return $this->row('disk', 'Espacio en disco', $percent >= $min, round($percent).' % libre ('.round($free / 1073741824, 1).' GB)'.($percent < $min ? " · mínimo {$min} %" : ''));
+    }
+
+    /** @return array{key: string, label: string, ok: bool, detail: string} */
+    private function antivirus(): array
+    {
+        $ok = app(Antivirus::class)->ping();
+
+        return $this->row('antivirus', 'Antivirus de archivos', $ok, $ok ? 'Responde' : 'No responde: los archivos que se suban no se pueden revisar');
     }
 
     /** @return array{key: string, label: string, ok: bool, detail: string} */

@@ -9,6 +9,7 @@ use App\Models\ErrorEvent;
 use App\Models\User;
 use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
+use App\Support\Files\Antivirus;
 use App\Support\Ops\BackupCipher;
 use App\Support\Ops\Backups;
 use App\Support\Ops\ErrorLog;
@@ -199,6 +200,26 @@ class PlatformOpsTest extends TestCase
         Backup::query()->update(['created_at' => now()->subHours(30)]);
         $this->assertFalse($health->run()['ok']);
         Mail::assertSent(NoticeMail::class, 3);
+    }
+
+    public function test_health_fails_when_the_antivirus_does_not_respond(): void
+    {
+        $backup = app(Backups::class)->create('automatica');
+        app(Backups::class)->verify($backup);
+        $this->app->instance(Antivirus::class, new class extends Antivirus
+        {
+            public function ping(): bool
+            {
+                return false;
+            }
+        });
+
+        $state = app(Health::class)->run();
+        $this->assertFalse($state['ok']);
+        $antivirus = collect($state['checks'])->firstWhere('key', 'antivirus');
+        $this->assertFalse($antivirus['ok']);
+        $this->assertStringContainsString('No responde', $antivirus['detail']);
+        $this->assertSame(['ok' => false], $this->getJson('/api/salud')->assertStatus(503)->json());
     }
 
     public function test_errors_are_grouped_without_personal_data(): void
