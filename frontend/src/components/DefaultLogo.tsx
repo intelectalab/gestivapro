@@ -2,7 +2,7 @@ import { useId } from 'react'
 
 /**
  * Logo de fábrica (el matraz de IntelectaLab, igual que en cursos.intelectalab.com): se muestra en el
- * ingreso y en el menú cuando la organización no subió el suyo. Es el mismo dibujo que public/favicon.svg.
+ * ingreso y en el menú cuando la organización no subió el suyo. Es el mismo dibujo que public/intelectalab.svg.
  */
 export function DefaultLogo({ size = 34 }: { size?: number }) {
   const gradient = useId()

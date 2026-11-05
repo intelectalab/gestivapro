@@ -57,7 +57,7 @@ export function MyWorkPage() {
           </table>
         </div>
       </Card>
-      <Card title="Hallazgos de seguridad asignados" isNew>
+      <Card title="Hallazgos de seguridad asignados">
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Los hallazgos con plazo de corrección aparecerán aquí desde S5.</p>
       </Card>
     </AppShell>

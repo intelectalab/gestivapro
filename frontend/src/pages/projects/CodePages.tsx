@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
 import { Notice, Toast } from '../../components/feedback'
 import { TextField } from '../../components/forms'
-import { Button, Card, Chip, EmptyState, Kpi, KpiGrid, NewBadge, Table, type ChipTone, type Column } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, Kpi, KpiGrid, Table, type ChipTone, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { dateTime, useProject, when } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
@@ -202,7 +202,7 @@ function CiTab() {
   const cols: Column<Run>[] = [
     { key: 'n', title: 'Ejecución', render: (r) => (r.url ? <a href={r.url} target="_blank" rel="noreferrer noopener">#{r.number}</a> : `#${r.number}`) },
     { key: 'b', title: 'Rama', render: (r) => r.branch ?? '—' },
-    { key: 's', title: 'Pasos', render: (r) => <>{r.steps.length ? r.steps.join(' · ') : '—'} {r.steps.some((s) => /segur/i.test(s)) && <NewBadge />}</> },
+    { key: 's', title: 'Pasos', render: (r) => r.steps.length ? r.steps.join(' · ') : '—' },
     { key: 'r', title: 'Resultado', render: (r) => <Chip tone={CI[r.result]?.[1] ?? 'gris'}>{r.result === 'correcto' ? 'Correcto' : (r.summary ?? CI[r.result]?.[0] ?? r.result)}</Chip> },
     { key: 'd', title: 'Duración', render: (r) => (r.duration_seconds != null ? `${Math.max(1, Math.round(r.duration_seconds / 60))} min` : '—') },
   ]

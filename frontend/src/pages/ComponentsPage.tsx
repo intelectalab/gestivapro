@@ -56,7 +56,7 @@ export function ComponentsPage() {
         <Tabs
           items={[
             { key: 'base', label: 'General' },
-            { key: 'seg', label: 'Seguridad y entrega', isNew: true },
+            { key: 'seg', label: 'Seguridad y entrega' },
           ]}
           current={tab}
           onChange={setTab}
@@ -83,7 +83,7 @@ export function ComponentsPage() {
         </div>
       </Card>
 
-      <Card title="Apariencia de la organización" isNew>
+      <Card title="Apariencia de la organización">
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
           Vista previa: cada organización elige sus colores, su logo y los nombres del menú. Aquí solo se prueba en tu pantalla; no se guarda.
         </p>

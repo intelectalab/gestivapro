@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, EmptyState, NewBadge, Table, type ChipTone, type Column } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
 import { dateTime, useProject, when } from '../../lib/projects'
@@ -137,7 +137,6 @@ function SummaryTab() {
             {p.gates.map((g) => (
               <div key={g.id} style={{ fontSize: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span>• {g.name}</span>
-                {g.kind === 'security' && <NewBadge />}
                 <Chip tone={GATE[g.state][1]}>{GATE[g.state][0]}</Chip>
                 {g.state !== 'aprobada' && <span className="muted" style={{ fontSize: 12.5 }}>{g.detail}</span>}
                 {current && g.kind === 'manual' && data.can.approve && (
@@ -404,7 +403,7 @@ function OrchestrationEditor({ data, reload }: { data: Cycle; reload: () => Prom
           </SelectField>
           <label className="check" style={{ alignSelf: 'end' }}><input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} /> Bloquear el avance si una puerta falla</label>
         </div>
-        <label className="check"><input type="checkbox" checked disabled /> Puertas de seguridad del Estándar mínimo <NewBadge /> <span className="muted" style={{ fontWeight: 400 }}>(se muestran; bloquean desde S5)</span></label>
+        <label className="check"><input type="checkbox" checked disabled /> Puertas de seguridad del Estándar mínimo <span className="muted" style={{ fontWeight: 400 }}>(se muestran; bloquean desde S5)</span></label>
         {model !== data.model && <Notice tone="info">Al guardar, las fases vuelven a empezar con las de {data.catalog.models[model]}.</Notice>}
       </Card>
       {model === data.model && (

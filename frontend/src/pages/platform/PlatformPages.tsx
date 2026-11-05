@@ -2,23 +2,23 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, EmptyState, NewBadge, Table, type ChipTone, type Column } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } from '../../components/ui'
 import { shortDate } from '../../lib/projects'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
 import { useSubmit } from '../../lib/useSubmit'
 
-const TABS: { slug: string; label: string; sprint?: string; isNew?: boolean }[] = [
+const TABS: { slug: string; label: string; sprint?: string }[] = [
   { slug: 'organizaciones', label: 'Organizaciones' },
   { slug: 'usuarios', label: 'Usuarios' },
   { slug: 'actividad', label: 'Actividad' },
   { slug: 'incidentes', label: 'Incidentes' },
   { slug: 'auditoria', label: 'Auditoría global' },
-  { slug: 'runners', label: 'Runners', isNew: true },
-  { slug: 'copias', label: 'Copias de seguridad', isNew: true },
-  { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', isNew: true },
-  { slug: 'cobros', label: 'Cobros y facturación', sprint: 'S14', isNew: true },
-  { slug: 'correo', label: 'Correo', isNew: true },
+  { slug: 'runners', label: 'Runners' },
+  { slug: 'copias', label: 'Copias de seguridad' },
+  { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14' },
+  { slug: 'cobros', label: 'Cobros y facturación', sprint: 'S14' },
+  { slug: 'correo', label: 'Correo' },
 ]
 
 const KIND: Record<string, string> = { interna: 'Interna', saas: 'SaaS', dedicada: 'Dedicada' }
@@ -33,7 +33,7 @@ export function PlatformLayout({ title, intro, actions, children }: { title: str
       <nav className="tabs" aria-label="Secciones de la plataforma">
           {TABS.map((t) => (
             <NavLink key={t.slug} to={`/plataforma/${t.slug}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
-              {t.label} {t.isNew && <NewBadge />}
+              {t.label}
             </NavLink>
           ))}
         </nav>

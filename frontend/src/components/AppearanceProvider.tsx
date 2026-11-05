@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import { applyAppearance, DEFAULT_APPEARANCE, type Appearance } from '../lib/appearance'
 import { useSession } from '../lib/session'
-import { applyTheme } from '../lib/theme'
+import { applyTheme, storedTheme } from '../lib/theme'
 import { AppearanceContext, APPEARANCE_CHANGED } from '../lib/useAppearance'
 
 /**
@@ -35,10 +35,12 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(APPEARANCE_CHANGED, load)
   }, [load])
 
-  // El tema que eligió la persona manda; con «automático» sigue el de la organización.
+  // El tema que eligió la persona manda; con «automático» sigue el de la organización. Antes de
+  // ingresar vale lo que se eligió en este navegador con el botón de sol y luna.
   useEffect(() => {
-    applyTheme(userTheme && userTheme !== 'auto' ? userTheme : appearance.theme)
-  }, [userTheme, appearance.theme])
+    if (status === 'loading') return
+    applyTheme(userTheme && userTheme !== 'auto' ? userTheme : (status === 'guest' && storedTheme()) || appearance.theme)
+  }, [userTheme, appearance.theme, status])
 
   return <AppearanceContext.Provider value={appearance}>{children}</AppearanceContext.Provider>
 }

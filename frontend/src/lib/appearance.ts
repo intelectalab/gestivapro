@@ -80,7 +80,7 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   document.title = a.display_name && a.display_name !== a.product_name ? `${a.display_name} · ${a.product_name}` : a.product_name
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
   if (icon) {
-    icon.href = a.favicon_url ?? '/favicon.svg'
+    icon.href = a.favicon_url ?? '/intelectalab.svg'
     icon.type = a.favicon_url ? '' : 'image/svg+xml'
   }
 }

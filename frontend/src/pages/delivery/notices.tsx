@@ -1,5 +1,4 @@
 import { Link } from 'react-router'
-import { NewBadge } from '../../components/ui'
 import { ago } from './shared'
 
 export type NoticeRow = { id: number; kind: string; title: string; link: string | null; urgent: boolean; read: boolean; at: string }
@@ -12,7 +11,7 @@ export function NoticeItem({ n, compact, onOpen }: { n: NoticeRow; compact?: boo
     <>
       <span className="muted when">{ago(n.at)}</span>
       <span className="what">{n.title}</span>
-      {!n.read && !compact && <NewBadge />}
+      {!n.read && !compact && <span className="nt-dot" role="img" aria-label="Sin leer" />}
     </>
   )
   return n.link ? (

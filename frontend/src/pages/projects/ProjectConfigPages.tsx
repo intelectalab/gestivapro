@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, EmptyState, NewBadge, Table, type Column } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, Table, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { dateTime, useProject, type Field, type State } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
@@ -216,7 +216,7 @@ function WorkflowConfig() {
                 </tr>
               ))}
               <tr>
-                <td>Hallazgo «en corrección» <NewBadge /></td>
+                <td>Hallazgo «en corrección»</td>
                 <td>{names[names.length - 1]}</td>
                 <td className="muted">Un escaneo que ya no lo encuentra</td>
                 <td />

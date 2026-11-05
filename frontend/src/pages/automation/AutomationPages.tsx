@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, NewBadge, Table, type Column } from '../../components/ui'
+import { Button, Card, Chip, Table, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { dateTime } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
@@ -254,11 +254,11 @@ function RemindersForm({ initial }: { initial: Reminders }) {
             <option value="2">2 días antes</option>
             <option value="0">Desactivado</option>
           </SelectField>
-          <SelectField label={<span>Entrega con puntos pendientes <NewBadge /></span>} value={String(v.delivery_days)} onChange={(e) => setV({ ...v, delivery_days: Number(e.target.value) })} error={form.field('delivery_days')}>
+          <SelectField label="Entrega con puntos pendientes" value={String(v.delivery_days)} onChange={(e) => setV({ ...v, delivery_days: Number(e.target.value) })} error={form.field('delivery_days')}>
             <option value="3">3 días antes</option>
             <option value="5">5 días antes</option>
           </SelectField>
-          <SelectField label={<span>Plazo de corrección por vencer <NewBadge /></span>} value={String(v.sla_days)} onChange={(e) => setV({ ...v, sla_days: Number(e.target.value) })} error={form.field('sla_days')}>
+          <SelectField label="Plazo de corrección por vencer" value={String(v.sla_days)} onChange={(e) => setV({ ...v, sla_days: Number(e.target.value) })} error={form.field('sla_days')}>
             <option value="1">1 día antes</option>
             <option value="2">2 días antes</option>
             <option value="3">3 días antes</option>
@@ -280,14 +280,13 @@ function RemindersForm({ initial }: { initial: Reminders }) {
 type Template = { key: string; name: string; subject: string; body: string; variables: string[]; security: boolean; custom: boolean }
 type Preview = { subject: string; lines: string[]; security: boolean }
 
-const NEW_TEMPLATES = ['hallazgo_critico', 'entrega_riesgo']
 
 export function EmailTemplatesPage() {
   const { data, error, reload } = useApi<Template[]>('/org/plantillas-correo')
   const [editing, setEditing] = useState<Template | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const columns: Column<Template>[] = [
-    { key: 'name', title: 'Correo', render: (t) => <>{t.name} {NEW_TEMPLATES.includes(t.key) && <NewBadge />} {t.custom && <Chip tone="baja">Propia</Chip>} {t.security && <Chip>Seguridad</Chip>}</> },
+    { key: 'name', title: 'Correo', render: (t) => <>{t.name} {t.custom && <Chip tone="baja">Propia</Chip>} {t.security && <Chip>Seguridad</Chip>}</> },
     { key: 'subject', title: 'Asunto', render: (t) => <span className="muted">{t.subject}</span> },
     { key: 'edit', title: '', render: (t) => <Button small onClick={() => setEditing(t)} aria-label={`Editar ${t.name}`}>Editar</Button> },
   ]

@@ -148,7 +148,7 @@ export const COMMON = [
     'Si no tienes cuenta, escribe tu nombre y elige tu contraseña. Si ya tienes cuenta en otra organización, solo confirma tu contraseña: no se crea otra cuenta.',
   ]),
   P('Cómo está organizada la pantalla', [
-    'A la izquierda está el menú. Las opciones marcadas «NUEVO» son las de seguridad, entrega, auditorías y venta del SaaS. Solo ves las opciones que tu rol puede usar.',
+    'A la izquierda está el menú. Solo ves las opciones que tu rol puede usar.',
     'Arriba están el buscador, la ayuda, las notificaciones y tu cuenta. En el celular, el menú se abre con el botón ☰.',
     'Los colores, el logo y el nombre del sistema dependen de tu organización. Si una opción todavía no existe, la pantalla dice en qué etapa (sprint) llega.',
   ], 'inicio'),

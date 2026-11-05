@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
-import { EmptyState, NewBadge } from '../../components/ui'
+import { EmptyState } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
 import { useSession } from '../../lib/session'
 import { CONFIG_TABS } from './configTabs'
@@ -18,7 +18,7 @@ export function ConfigLayout({ title, intro, actions, children }: { title: strin
       <nav className="tabs" aria-label="Secciones de configuración">
           {tabs.map((t) => (
             <NavLink key={t.slug} to={`/configuracion/${t.slug}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
-              {t.label} {t.isNew && <NewBadge />}
+              {t.label}
             </NavLink>
           ))}
         </nav>

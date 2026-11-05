@@ -1,6 +1,7 @@
 import type { FormEventHandler, ReactNode } from 'react'
 import { ClipboardCheck, PackageCheck, ShieldCheck } from 'lucide-react'
 import { DefaultLogo } from '../../components/DefaultLogo'
+import { ThemeToggle } from '../../components/ThemeToggle'
 import { useAppearance } from '../../lib/useAppearance'
 
 /** Lo que hace el sistema, en tres tarjetas del panel de marca (como la portada del gestor EGGP). */
@@ -49,6 +50,7 @@ export function AuthLayout({ title, children, onSubmit }: { title: string; child
         <small className="auth-foot">© {year} {look.display_name}{look.footer ? ` · ${look.footer}` : ''}</small>
       </section>
       <main className="auth-main">
+        <ThemeToggle className="btn tf-iconbtn auth-theme" />
         <form className="auth-form" noValidate onSubmit={(e) => {
           e.preventDefault()
           onSubmit?.(e)

@@ -732,6 +732,7 @@ export const ARTICLES: HelpArticle[] = [
       'Escribe tu correo y contraseña; si tienes segundo factor, te pedirá el código.',
       'Tras 5 intentos fallidos el ingreso se bloquea 15 minutos.',
       '«Olvidé mi contraseña» envía un enlace a tu correo que vale por poco tiempo.',
+      'El botón de sol y luna (arriba a la derecha) pasa entre modo claro y oscuro; dentro del sistema se guarda en tu cuenta, igual que Mi cuenta › Tema.',
     ],
     fail: 'si no llega el correo, revisa la carpeta de spam o pide ayuda al administrador.',
   },

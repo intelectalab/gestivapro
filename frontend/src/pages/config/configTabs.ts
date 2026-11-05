@@ -1,5 +1,5 @@
 /** Pestañas de Configuración, en el orden del prototipo. Las que aún no existen dicen en qué sprint llegan. */
-export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?: string; isNew?: boolean }[] = [
+export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?: string }[] = [
   { slug: 'general', label: 'General', perm: 'settings_manage' },
   { slug: 'organizacion', label: 'Organización y apariencia', perm: 'settings_manage' },
   { slug: 'usuarios', label: 'Usuarios', perm: 'users_manage' },
@@ -11,10 +11,10 @@ export const CONFIG_TABS: { slug: string; label: string; perm?: string; sprint?:
   { slug: 'acceso', label: 'Seguridad de acceso', perm: 'settings_manage' },
   { slug: 'copias', label: 'Copias de seguridad', sprint: 'S5' },
   { slug: 'auditoria', label: 'Auditoría', perm: 'audit_log_view' },
-  { slug: 'seguridad', label: 'Seguridad y entrega', perm: 'settings_manage', isNew: true },
-  { slug: 'estandar', label: 'Estándar mínimo', sprint: 'S5', isNew: true },
-  { slug: 'licencias', label: 'Licencias', sprint: 'S10', isNew: true },
-  { slug: 'integraciones', label: 'Integraciones externas', perm: 'settings_manage', isNew: true },
-  { slug: 'asistente-ia', label: 'Asistente con IA', perm: 'settings_manage', isNew: true },
-  { slug: 'normas', label: 'Normas', sprint: 'S11', isNew: true },
+  { slug: 'seguridad', label: 'Seguridad y entrega', perm: 'settings_manage' },
+  { slug: 'estandar', label: 'Estándar mínimo', sprint: 'S5' },
+  { slug: 'licencias', label: 'Licencias', sprint: 'S10' },
+  { slug: 'integraciones', label: 'Integraciones externas', perm: 'settings_manage' },
+  { slug: 'asistente-ia', label: 'Asistente con IA', perm: 'settings_manage' },
+  { slug: 'normas', label: 'Normas', sprint: 'S11' },
 ]

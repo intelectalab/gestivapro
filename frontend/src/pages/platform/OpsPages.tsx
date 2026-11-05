@@ -143,7 +143,7 @@ export function BackupsPage() {
         </Card>
       )}
 
-      <Card title="Estado del sistema" isNew>
+      <Card title="Estado del sistema">
         {data && (failing.length === 0
           ? <Notice tone="ok">Todo funciona. Si algo falla, se avisa por correo a los superadministradores una sola vez por incidente.</Notice>
           : <Notice tone="error">{failing.length === 1 ? 'Hay un problema' : `Hay ${failing.length} problemas`}: se avisó por correo a los superadministradores.</Notice>)}
@@ -166,7 +166,7 @@ export function BackupsPage() {
         )}
       </Card>
 
-      <Card title="Errores recientes" isNew>
+      <Card title="Errores recientes">
         <Table
           columns={[
             { key: 'm', title: 'Error', render: (e: ErrorRow) => <><b style={{ overflowWrap: 'anywhere' }}>{e.message}</b><div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{e.class.split('\\').pop()}{e.file ? ` · ${e.file}:${e.line}` : ''}</div></> },

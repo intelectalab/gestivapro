@@ -15,7 +15,6 @@ type Link = {
   labelKey: string
   to: string
   sprint: string
-  isNew?: boolean
   module?: string
   feature?: string
   show?: (me: Me, look: Appearance) => boolean
@@ -46,15 +45,15 @@ export const GLOBAL_NAV: NavItem[] = [
   { kind: 'link', label: 'Tiempo', labelKey: 'menu.tiempo', to: '/tiempo', sprint: 'S6' },
   { kind: 'link', label: 'Filtros', labelKey: 'menu.filtros', to: '/filtros', sprint: 'S7b' },
   { kind: 'link', label: 'Notificaciones', labelKey: 'menu.notificaciones', to: '/notificaciones', sprint: 'S5 (básico) y S7b' },
-  { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', isNew: true, module: 'delivery' },
-  { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits', feature: 'audits', show: canAudit },
-  { kind: 'link', label: 'Portal del cliente', labelKey: 'menu.portal', to: '/portal', sprint: 'S11', isNew: true, module: 'audits', feature: 'portal', show: canPortal },
-  { kind: 'link', label: 'Proveedores', labelKey: 'menu.proveedores', to: '/proveedores', sprint: 'S12', isNew: true, module: 'audits', show: canVendors },
+  { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', module: 'delivery' },
+  { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', module: 'audits', feature: 'audits', show: canAudit },
+  { kind: 'link', label: 'Portal del cliente', labelKey: 'menu.portal', to: '/portal', sprint: 'S11', module: 'audits', feature: 'portal', show: canPortal },
+  { kind: 'link', label: 'Proveedores', labelKey: 'menu.proveedores', to: '/proveedores', sprint: 'S12', module: 'audits', show: canVendors },
   { kind: 'section', label: 'TABLEROS' },
   { kind: 'link', label: 'Mi dashboard', labelKey: 'menu.mi_dashboard', to: '/dashboards', sprint: 'S8' },
   { kind: 'divider' },
   { kind: 'link', label: 'Configuración', labelKey: 'menu.configuracion', to: '/configuracion', sprint: 'S1', show: canConfigure },
-  { kind: 'link', label: 'Plan y pagos', labelKey: 'menu.plan', to: '/plan-y-pagos', sprint: 'S14', isNew: true, module: 'billing', show: (me, look) => look.org_kind === 'saas' && me.permissions.includes('settings_manage') },
+  { kind: 'link', label: 'Plan y pagos', labelKey: 'menu.plan', to: '/plan-y-pagos', sprint: 'S14', module: 'billing', show: (me, look) => look.org_kind === 'saas' && me.permissions.includes('settings_manage') },
   { kind: 'link', label: 'Plataforma', labelKey: 'menu.plataforma', to: '/plataforma', sprint: 'S1', show: (me) => me.user.is_platform_admin },
   { kind: 'link', label: 'Ayuda', labelKey: 'menu.ayuda', to: '/ayuda', sprint: 'S5' },
   { kind: 'link', label: 'Papelera', labelKey: 'menu.papelera', to: '/papelera', sprint: 'S7b' },
@@ -62,7 +61,7 @@ export const GLOBAL_NAV: NavItem[] = [
 
 /** Menú dentro de un proyecto, en el orden del prototipo. */
 export function projectNav(key: string): NavItem[] {
-  const p = (label: string, slug: string, sprint: string, isNew = false, module?: string): Link => ({ kind: 'link', label, labelKey: `proyecto.menu.${slug}`, to: `/proyectos/${key}/${slug}`, sprint, isNew, module })
+  const p = (label: string, slug: string, sprint: string, module?: string): Link => ({ kind: 'link', label, labelKey: `proyecto.menu.${slug}`, to: `/proyectos/${key}/${slug}`, sprint, module })
   return [
     { kind: 'back', label: '← Todos los proyectos', to: '/proyectos' },
     { kind: 'section', label: 'PROYECTO' },
@@ -79,9 +78,9 @@ export function projectNav(key: string): NavItem[] {
     p('Versiones', 'versiones', 'S3'),
     p('Ciclo de vida', 'ciclo', 'S3'),
     p('Código (GitHub)', 'codigo', 'S3'),
-    p('Seguridad', 'seguridad', 'S4', true, 'security'),
-    p('Entrega', 'entrega', 'S5', true, 'delivery'),
-    p('Modelo de amenazas', 'modelo-amenazas', 'S13', true, 'security'),
+    p('Seguridad', 'seguridad', 'S4', 'security'),
+    p('Entrega', 'entrega', 'S5', 'delivery'),
+    p('Modelo de amenazas', 'modelo-amenazas', 'S13', 'security'),
     p('Documentación', 'documentacion', 'S7a'),
     p('Archivos', 'archivos', 'S7a'),
     p('Riesgos', 'riesgos', 'S6'),
@@ -92,8 +91,8 @@ export function projectNav(key: string): NavItem[] {
     p('Configuración', 'configuracion', 'S2'),
     { kind: 'divider' },
     { kind: 'link', label: 'Dashboard', labelKey: 'menu.dashboard', to: '/', sprint: 'S5' },
-    { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', isNew: true, module: 'delivery' },
-    { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', isNew: true, module: 'audits', feature: 'audits', show: canAudit },
+    { kind: 'link', label: 'Entregas', labelKey: 'menu.entregas', to: '/entregas', sprint: 'S5', module: 'delivery' },
+    { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', module: 'audits', feature: 'audits', show: canAudit },
     { kind: 'link', label: 'Configuración general', labelKey: 'menu.configuracion', to: '/configuracion', sprint: 'S1', show: canConfigure },
     { kind: 'link', label: 'Plataforma', labelKey: 'menu.plataforma', to: '/plataforma', sprint: 'S1', show: (me) => me.user.is_platform_admin },
     { kind: 'link', label: 'Ayuda', labelKey: 'menu.ayuda', to: '/ayuda', sprint: 'S5' },

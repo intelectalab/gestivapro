@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, NewBadge, Table, type Column } from '../../components/ui'
+import { Button, Card, Chip, Table, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { useSubmit } from '../../lib/useSubmit'
@@ -12,7 +12,6 @@ type Invitation = { id: number; email: string; role: string; status: string; exp
 type Role = { id: number; key: string; scope: 'org' | 'project'; name: string; description: string | null; is_system: boolean; locked: boolean; permissions: string[] }
 type Perm = { key: string; name: string; description: string }
 
-const NEW_ROLES = ['revision', 'auditor', 'revisor_auditoria', 'cliente_auditado']
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 
 function useRoles() {
@@ -56,7 +55,7 @@ export function UsersPage() {
       title: 'Rol',
       render: (m) =>
         m.email === me?.user.email ? (
-          <>{m.role.name} {NEW_ROLES.includes(m.role.key) && <NewBadge />}</>
+          m.role.name
         ) : (
           <select className="in" style={{ padding: '5px 8px' }} aria-label={`Rol de ${m.name}`} value={m.role.id} onChange={(e) => void act(() => api.patch(`/org/usuarios/${m.id}`, { role_id: Number(e.target.value) }))}>
             {orgRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -176,7 +175,7 @@ export function RolesPage() {
               <th scope="col">Permiso</th>
               {roles.map((r) => (
                 <th key={r.id} scope="col" title={r.description ?? ''}>
-                  {r.name} {NEW_ROLES.includes(r.key) && <NewBadge />}
+                  {r.name}
                 </th>
               ))}
             </tr>

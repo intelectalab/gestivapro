@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Burndown, Donut, HBars, VBars, type BurnPoint, type Datum } from '../../components/charts/Charts'
 import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
-import { Button, Card, Chip, EmptyState, Kpi, KpiGrid, NewBadge } from '../../components/ui'
+import { Button, Card, Chip, EmptyState, Kpi, KpiGrid } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
@@ -81,7 +81,7 @@ export function ReportsPage() {
           <div className="rp-grid">
             {data.templates.map((t) => (
               <section key={t.key} className="card rp-card">
-                <h2>{t.title} {t.security && <NewBadge />}</h2>
+                <h2>{t.title}</h2>
                 <p className="muted">{t.subtitle}</p>
                 <div className="rp-actions">
                   <ExportButtons report={t.key} filters={{}} formats={['pdf', 'xlsx', 'csv']} />
@@ -91,7 +91,7 @@ export function ReportsPage() {
             ))}
             {data.coming.map((c) => (
               <section key={c.title} className="card rp-card rp-off" aria-disabled="true">
-                <h2>{c.title} <NewBadge /></h2>
+                <h2>{c.title}</h2>
                 <p className="muted">{c.subtitle}</p>
                 <Chip>Llega en {c.sprint}</Chip>
               </section>
@@ -528,7 +528,7 @@ export function ProjectReportsBody({ projectKey }: { projectKey: string }) {
             </div>
           </Card>
           {data.security && (
-            <Card title="Seguridad" isNew>
+            <Card title="Seguridad">
               <Donut data={data.security} title="Hallazgos abiertos por prioridad" />
               <Link className="btn s" to={`/proyectos/${projectKey}/seguridad/hallazgos`}>Ver seguridad</Link>
             </Card>

@@ -137,7 +137,7 @@ export function IntegrationsConfigPage() {
 
   return (
     <ConfigLayout title="Integraciones externas" intro="El análisis siempre corre en tus servidores; el código nunca se envía a terceros. Con el modo sin internet, además, no sale ninguna conexión: las bases se cargan a mano.">
-      <Card title="Modo sin internet" isNew>
+      <Card title="Modo sin internet">
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 14 }}>
           {intel ? (intel.offline ? <Chip tone="media">Activado</Chip> : <Chip tone="gris">Desactivado</Chip>) : '…'}
           {platform && intel && <Button small onClick={() => void act(() => api.put('/plataforma/integraciones', { offline: !intel.offline }))}>{intel.offline ? 'Desactivar' : 'Activar'}</Button>}

@@ -208,7 +208,7 @@ function SummaryTab() {
         ))}
         <span className="muted" style={{ fontSize: 12.5 }}>La prioridad combina la severidad, la probabilidad de explotación (EPSS), el catálogo KEV y la criticidad del activo.</span>
       </Card>
-      <Card title="Entrega de la versión" isNew>
+      <Card title="Entrega de la versión">
         <span className="muted" style={{ fontSize: 13.5 }}>El semáforo de la versión con el Estándar mínimo está en <Link to={`/proyectos/${project.key}/entrega`}>Entrega</Link>.</span>
       </Card>
       <Card title="Último escaneo por activo">

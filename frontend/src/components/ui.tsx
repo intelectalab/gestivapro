@@ -2,21 +2,15 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 /** Componentes base con el aspecto del prototipo (clases de styles/components.css). */
 
-export function Card({ title, children, isNew }: { title?: string; children: ReactNode; isNew?: boolean }) {
+export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="card card-sec">
       {title && (
-        <h2>
-          {title} {isNew && <NewBadge />}
-        </h2>
+        <h2>{title}</h2>
       )}
       {children}
     </section>
   )
-}
-
-export function NewBadge() {
-  return <span className="tf-new">NUEVO</span>
 }
 
 export type ChipTone = 'crit' | 'alta' | 'media' | 'baja' | 'ok' | 'gris' | 'lila'
@@ -88,12 +82,12 @@ export function Table<T>({ columns, rows, rowKey, empty = 'No hay registros.' }:
   )
 }
 
-export function Tabs({ items, current, onChange }: { items: { key: string; label: string; isNew?: boolean }[]; current: string; onChange: (key: string) => void }) {
+export function Tabs({ items, current, onChange }: { items: { key: string; label: string }[]; current: string; onChange: (key: string) => void }) {
   return (
     <div className="tabs" role="tablist">
       {items.map((t) => (
         <button key={t.key} type="button" role="tab" aria-selected={t.key === current} className={`tb${t.key === current ? ' on' : ''}`} onClick={() => onChange(t.key)}>
-          {t.label} {t.isNew && <NewBadge />}
+          {t.label}
         </button>
       ))}
     </div>

@@ -223,7 +223,7 @@ export function MfaPage() {
           </>
         )}
       </Card>
-      <Card title="Firma de entregas" isNew>
+      <Card title="Firma de entregas">
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
           Para registrar un despliegue a Producción se pide el código de tu segundo factor. El registro guarda la huella del paquete (si la indicas) y queda firmado: no se puede borrar ni cambiar.
         </p>

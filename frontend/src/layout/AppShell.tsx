@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
-import { NewBadge } from '../components/ui'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { DefaultLogo } from '../components/DefaultLogo'
 import { HelpButton } from '../help/HelpButton'
 import { GlobalSearch } from '../pages/search/GlobalSearch'
@@ -46,7 +46,6 @@ function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; c
               return Icon ? <Icon aria-hidden="true" /> : null
             })()}
             <span>{label(item.labelKey, item.label)}</span>
-            {item.isNew && <NewBadge />}
           </NavLink>
         )
       })}
@@ -148,6 +147,7 @@ export function AppShell({ crumb, title, actions, search, tabs, nav, navContext,
           {search ?? <GlobalSearch />}
           <span className="tf-actions">{actions ?? <NewProjectButton />}</span>
           <HelpButton />
+          <ThemeToggle />
           <NoticeBell />
           <UserMenu />
         </header>

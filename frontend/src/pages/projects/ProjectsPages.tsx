@@ -114,7 +114,7 @@ export function TemplatesPage() {
         <div><Button onClick={() => setSaveOpen(true)}>Guardar un proyecto como plantilla</Button></div>
         {data ? <Table columns={cols} rows={data.own} rowKey={(t) => t.id} empty="Todavía no hay plantillas propias." /> : <p className="muted">Cargando…</p>}
       </Card>
-      <Card title="Qué cambia con Sello de Software" isNew>
+      <Card title="Qué cambia con Sello de Software">
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
           Al crear un proyecto desde una plantilla propia también se puede aplicar el Estándar mínimo de entrega (casilla marcada por defecto). Las puertas de seguridad no se copian dentro de la plantilla: se crean siempre con la lista vigente de la organización (desde S5).
         </p>
