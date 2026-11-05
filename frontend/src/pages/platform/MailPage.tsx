@@ -75,6 +75,8 @@ export function PlatformMailPage() {
     return <PlatformLayout title="Correo" intro=""><Notice>{error}</Notice></PlatformLayout>
   }
   const status = data?.status
+  // Un error viejo no se muestra si después hubo un envío correcto.
+  const failing = !!status?.last_error && (!status.last_ok_at || new Date(status.last_error_at ?? 0) > new Date(status.last_ok_at))
 
   return (
     <PlatformLayout title="Correo" intro="El servidor de correo general: lo usan los avisos del sistema y las organizaciones que no ponen el suyo. Solo el superadministrador lo cambia, con su segundo factor.">
@@ -83,9 +85,9 @@ export function PlatformMailPage() {
           {data ? (data.source === 'pantalla' ? `Se usa el de esta pantalla (${data.settings.from_address})` : `Se usa el del archivo .env del servidor${data.env.host ? ` (${data.env.host}${data.env.has_password ? '' : ', sin clave'})` : ''}`) : '…'}
         </Chip>
         {status && <Chip tone={status.last_ok_at ? 'ok' : 'gris'}>Último envío correcto: {when(status.last_ok_at)}</Chip>}
-        {status?.last_error && <Chip tone="alta">Último error: {when(status.last_error_at)}</Chip>}
+        {failing && <Chip tone="alta">Último error: {when(status?.last_error_at ?? null)}</Chip>}
       </div>
-      {status?.last_error && <Notice>{status.last_error}</Notice>}
+      {failing && <Notice>{status?.last_error}</Notice>}
 
       <Card title="Servidor de correo (SMTP)">
         <Notice tone="info">

@@ -4,7 +4,7 @@ import { Modal, Notice, Toast } from '../../components/feedback'
 import { TextField } from '../../components/forms'
 import { Button, Card, Chip, Table, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
-import { dateTime, when } from '../../lib/projects'
+import { when } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { PlatformLayout } from './PlatformPages'
 
@@ -31,7 +31,7 @@ function backupDate(iso: string): string {
   const hour = d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false })
   if (d.toDateString() === today.toDateString()) return `Hoy ${hour}`
   if (d.toDateString() === yesterday.toDateString()) return `Ayer ${hour}`
-  return dateTime(iso)
+  return `${d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' })} ${hour}`
 }
 
 /** Lee el mensaje de error aunque la respuesta se pidió como archivo. */
@@ -117,7 +117,7 @@ export function BackupsPage() {
       title: 'Restauración',
       render: (b) =>
         b.status === 'fallo' ? <><Chip tone="crit">La copia falló</Chip><div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{b.error}</div></>
-        : b.restore ? <><Chip tone={b.restore.ok ? 'ok' : 'crit'}>{b.restore.ok ? 'Probada' : 'Falló la prueba'}</Chip><div className="muted" style={{ fontSize: 12 }}>{when(b.restore.at)}</div></>
+        : b.restore ? <><Chip tone={b.restore.ok ? 'ok' : 'crit'}>{b.restore.ok ? 'Probada' : 'Falló la prueba'}</Chip><div className="muted" style={{ fontSize: 12 }}>{backupDate(b.restore.at)}</div></>
         : <span className="muted">Sin probar</span>,
     },
     { key: 'd', title: '', render: (b) => b.status === 'ok' && <Button small onClick={() => setDownload(b)}>Descargar</Button> },

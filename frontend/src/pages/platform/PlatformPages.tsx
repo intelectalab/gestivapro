@@ -28,7 +28,8 @@ export function PlatformLayout({ title, intro, actions, children }: { title: str
     <AppShell
       crumb="Proyectos › Plataforma"
       title={title}
-      actions={actions}
+      // En Plataforma no se crean proyectos: sin acción propia, la barra no muestra «+ Nuevo proyecto».
+      actions={actions ?? <></>}
       tabs={
       <nav className="tabs" aria-label="Secciones de la plataforma">
           {TABS.map((t) => (
