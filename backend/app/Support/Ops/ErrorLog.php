@@ -27,7 +27,7 @@ class ErrorLog
         self::$writing = true;
         try {
             $file = Str::after(str_replace('\\', '/', $e->getFile()), str_replace('\\', '/', base_path()).'/');
-            $hash = sha1($e::class.'|'.$file.'|'.$e->getLine());
+            $hash = self::hash($e);
             $now = now();
             DB::statement(
                 'INSERT INTO error_events (hash, level, class, message, file, line, count, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
@@ -39,6 +39,24 @@ class ErrorLog
         } finally {
             self::$writing = false;
         }
+    }
+
+    /** Código corto que ve la persona cuando algo falla (el mismo que en Errores recientes). */
+    public static function reference(Throwable $e): string
+    {
+        return self::code(self::hash($e));
+    }
+
+    public static function code(string $hash): string
+    {
+        return 'E-'.strtoupper(substr($hash, 0, 6));
+    }
+
+    private static function hash(Throwable $e): string
+    {
+        $file = Str::after(str_replace('\\', '/', $e->getFile()), str_replace('\\', '/', base_path()).'/');
+
+        return sha1($e::class.'|'.$file.'|'.$e->getLine());
     }
 
     public static function message(Throwable $e): string

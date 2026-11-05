@@ -1,5 +1,4 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { isAxiosError } from 'axios'
 import { Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, Table, type ChipTone, type Column } from '../../components/ui'
@@ -203,7 +202,7 @@ export function GlobalAuditPage() {
       a.click()
       URL.revokeObjectURL(a.href)
     } catch (e) {
-      setCsvError(isAxiosError(e) ? 'No se pudo descargar la bitácora.' : readError(e).message)
+      setCsvError(readError(e).message)
     } finally {
       setBusy(false)
     }

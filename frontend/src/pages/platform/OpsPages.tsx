@@ -15,7 +15,7 @@ import { PlatformLayout } from './PlatformPages'
 
 type Backup = { id: number; created_at: string; bytes: number; origin: 'automatica' | 'manual'; weekly: boolean; note: string | null; status: 'ok' | 'fallo'; error: string | null; by: string | null; restore: { at: string; ok: boolean; detail: string } | null }
 type Check = { key: string; label: string; ok: boolean; detail: string }
-type ErrorRow = { id: number; class: string; message: string; file: string | null; line: number | null; count: number; first_at: string; last_at: string }
+type ErrorRow = { id: number; reference: string; class: string; message: string; file: string | null; line: number | null; count: number; first_at: string; last_at: string }
 type OpsData = { backups: Backup[]; health: Check[]; errors: ErrorRow[]; keep: { daily: number; weekly: number; manual: number } }
 
 function size(bytes: number): string {
@@ -38,9 +38,9 @@ function backupDate(iso: string): string {
 async function blobError(e: unknown): Promise<string> {
   if (isAxiosError(e) && e.response?.data instanceof Blob) {
     try {
-      return (JSON.parse(await e.response.data.text()) as { message?: string }).message ?? 'No se pudo descargar.'
+      return (JSON.parse(await e.response.data.text()) as { message?: string }).message ?? readError(e).message
     } catch {
-      return 'No se pudo descargar.'
+      return readError(e).message
     }
   }
   return readError(e).message
@@ -169,7 +169,7 @@ export function BackupsPage() {
       <Card title="Errores recientes">
         <Table
           columns={[
-            { key: 'm', title: 'Error', render: (e: ErrorRow) => <><b style={{ overflowWrap: 'anywhere' }}>{e.message}</b><div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{e.class.split('\\').pop()}{e.file ? ` · ${e.file}:${e.line}` : ''}</div></> },
+            { key: 'm', title: 'Error', render: (e: ErrorRow) => <><b style={{ overflowWrap: 'anywhere' }}>{e.message}</b><div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{e.reference} · {e.class.split('\\').pop()}{e.file ? ` · ${e.file}:${e.line}` : ''}</div></> },
             { key: 'c', title: 'Veces', render: (e: ErrorRow) => e.count },
             { key: 'l', title: 'Última vez', render: (e: ErrorRow) => when(e.last_at) },
           ]}

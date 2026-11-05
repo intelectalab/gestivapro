@@ -8,6 +8,7 @@ use App\Models\ErrorEvent;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\MfaService;
 use App\Support\Ops\Backups;
+use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,7 @@ class OpsController extends Controller
                 'restore' => $b->restore_tested_at ? ['at' => $b->restore_tested_at->toIso8601String(), 'ok' => $b->restore_ok, 'detail' => $b->restore_detail] : null,
             ])->values(),
             'health' => $health->checks(),
-            'errors' => $errors->map(fn (ErrorEvent $e) => $e->only(['id', 'class', 'message', 'file', 'line', 'count']) + ['first_at' => $e->first_at->toIso8601String(), 'last_at' => $e->last_at->toIso8601String()])->values(),
+            'errors' => $errors->map(fn (ErrorEvent $e) => $e->only(['id', 'class', 'message', 'file', 'line', 'count']) + ['reference' => ErrorLog::code($e->hash), 'first_at' => $e->first_at->toIso8601String(), 'last_at' => $e->last_at->toIso8601String()])->values(),
             'keep' => config('backup.keep'),
         ]]);
     }

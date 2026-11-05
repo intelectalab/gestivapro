@@ -45,14 +45,37 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
 
 export type ApiErrors = { message: string; fields: Record<string, string> ; code?: string; status?: number }
 
+/**
+ * Qué decir cuando la respuesta no trae un mensaje propio (por ejemplo, la corta el servidor web o se cae
+ * la conexión). Los mismos textos que da la API en backend/app/Support/Ops/ApiErrors.php.
+ */
+export const STATUS_MESSAGES: Record<number, string> = {
+  401: 'Tu sesión terminó. Vuelve a ingresar.',
+  403: 'No tienes permiso para hacer esto. Pídelo al administrador de tu organización.',
+  404: 'Esa dirección no existe en el sistema.',
+  405: 'Esa acción no está disponible en esta dirección.',
+  413: 'El archivo es demasiado grande para subirlo. Revisa el tamaño máximo indicado junto al campo.',
+  419: 'La página estuvo abierta mucho tiempo. Recárgala e intenta de nuevo.',
+  429: 'Demasiados intentos. Espera un minuto y vuelve a intentar.',
+  500: 'Algo falló en el servidor y ya quedó registrado. Intenta de nuevo en unos minutos.',
+  502: 'El servidor tardó demasiado en responder. Intenta de nuevo en unos minutos.',
+  503: 'El sistema se está actualizando. Vuelve a intentar en un minuto.',
+  504: 'El servidor tardó demasiado en responder. Intenta de nuevo en unos minutos.',
+}
+
+export const NO_CONNECTION = 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.'
+
 /** Convierte un error de la API en un mensaje general y mensajes por campo. */
 export function readError(error: unknown): ApiErrors {
   const e = error as AxiosError<{ message?: string; errors?: Record<string, string[]>; code?: string }>
-  const data = e.response?.data
+  const status = e.response?.status
+  // Si responde el servidor web (una página HTML) en vez de la API, no hay mensaje que leer.
+  const data = typeof e.response?.data === 'object' ? e.response?.data : undefined
   const fields: Record<string, string> = {}
   Object.entries(data?.errors ?? {}).forEach(([k, v]) => {
     fields[k] = v[0]
   })
-  const message = Object.values(fields)[0] ?? data?.message ?? (e.response ? 'No se pudo completar la acción.' : 'No hay conexión con el servidor.')
-  return { message, fields, code: data?.code, status: e.response?.status }
+  const fallback = !e.response ? NO_CONNECTION : (status && STATUS_MESSAGES[status]) || (status && status >= 500 ? STATUS_MESSAGES[500] : 'No se pudo completar la acción. Intenta de nuevo.')
+  const message = Object.values(fields)[0] ?? data?.message ?? fallback
+  return { message, fields, code: data?.code, status }
 }

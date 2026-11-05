@@ -9,6 +9,7 @@ use App\Http\Middleware\RequirePlatformAdmin;
 use App\Http\Middleware\ResetOrgContext;
 use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\Ops\ApiErrors;
 use App\Support\Ops\ErrorLog;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -55,6 +56,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (NotFoundHttpException $e, Request $request) => ($request->is('api/*') || $request->expectsJson()) && $e->getPrevious() instanceof ModelNotFoundException
             ? response()->json(['message' => 'No encontramos lo que buscas.'], 404)
             : null);
+        // Lo demás (sesión vencida, sin permiso, dirección inexistente, fallas del servidor…) en español y con qué hacer.
+        $exceptions->render(fn (Throwable $e, Request $request) => ApiErrors::render($e, $request));
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

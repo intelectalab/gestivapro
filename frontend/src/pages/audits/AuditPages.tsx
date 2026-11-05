@@ -4,7 +4,7 @@ import { Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, EmptyState, Field, Table, Tabs } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
-import { api } from '../../lib/api'
+import { api, readError } from '../../lib/api'
 import {
   DIMENSIONS, dmy, points, REPORT_STATE, RESULT, RETEST, shortStandards, STATUS, VERDICT,
   type AuditRow, type AuditStatus, type Comment, type ControlResult, type Options, type ReportRow, type Retest, type Score, type Standard,
@@ -112,7 +112,7 @@ function StandardsTab() {
       setToast(data.message)
       reload()
     } catch (e) {
-      setToast((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'No se pudo quitar.')
+      setToast(readError(e).message)
     }
   }
 
@@ -551,7 +551,7 @@ function ControlsTab({ d, notify }: { d: Detail; notify: (m: string) => void }) 
       await api.post(`/auditorias/${a.id}/controles/${row.id}`, { result, evidence: row.evidence ?? '' })
       reload()
     } catch (e) {
-      setErr((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'No se pudo guardar.')
+      setErr(readError(e).message)
     }
   }
 
@@ -563,7 +563,7 @@ function ControlsTab({ d, notify }: { d: Detail; notify: (m: string) => void }) 
       reload()
       notify(data.message)
     } catch (e) {
-      setErr((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'No se pudo guardar.')
+      setErr(readError(e).message)
     }
   }
 
@@ -739,7 +739,7 @@ function PentestTab({ d, notify }: { d: Detail; notify: (m: string) => void }) {
       await api.patch(`/auditorias/${a.id}/hallazgos/${f.id}`, { retest: value })
       reload()
     } catch (e) {
-      setErr((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'No se pudo guardar.')
+      setErr(readError(e).message)
     }
   }
 
@@ -811,7 +811,7 @@ function FindingsTab({ d, notify }: { d: Detail; notify: (m: string) => void }) 
       reload()
       notify(f.included ? 'Hallazgo fuera del informe.' : 'Hallazgo incluido en el informe.')
     } catch (e) {
-      setErr((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'No se pudo guardar.')
+      setErr(readError(e).message)
     }
   }
 
@@ -873,8 +873,8 @@ function ReportTab({ d, notify }: { d: Detail; notify: (m: string) => void }) {
     try {
       const { data } = await api.put<{ message: string }>(`/auditorias/${a.id}`, { visible_to_client: !a.visible_to_client })
       notify(data.message)
-    } catch {
-      notify('No se pudo cambiar.')
+    } catch (e) {
+      notify(readError(e).message)
     }
   }
 

@@ -17,9 +17,9 @@ type Mode = 'suscripcion' | 'periodo' | 'transferencia'
 async function blobError(e: unknown): Promise<string> {
   if (isAxiosError(e) && e.response?.data instanceof Blob) {
     try {
-      return (JSON.parse(await e.response.data.text()) as { message?: string }).message ?? 'No se pudo descargar.'
+      return (JSON.parse(await e.response.data.text()) as { message?: string }).message ?? readError(e).message
     } catch {
-      return 'No se pudo descargar.'
+      return readError(e).message
     }
   }
   return readError(e).message
