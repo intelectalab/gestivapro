@@ -14,6 +14,14 @@ use App\Support\Tenancy\OrgContext;
  */
 class Access
 {
+    /**
+     * Membresías ya leídas en este pedido, por persona y organización: una pantalla con muchos
+     * proyectos pregunta lo mismo una vez por proyecto.
+     *
+     * @var array<string, Membership|null>
+     */
+    private array $memberships = [];
+
     public function __construct(private readonly OrgContext $context) {}
 
     /** Membresía activa de la persona en la organización del contexto (o null). */
@@ -22,8 +30,12 @@ class Access
         if (! $this->context->hasOrg()) {
             return null;
         }
+        $key = $user->id.':'.$this->context->orgId();
+        if (array_key_exists($key, $this->memberships)) {
+            return $this->memberships[$key];
+        }
 
-        return Membership::with('role.permissions')
+        return $this->memberships[$key] = Membership::with('role.permissions')
             ->where('user_id', $user->id)
             ->where('status', 'activa')
             ->first();

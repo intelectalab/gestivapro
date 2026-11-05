@@ -34,6 +34,15 @@ class Lifecycle
     /** @var array<int, array<string, mixed>> evaluación del Estándar por proyecto, dentro de una misma evaluación del ciclo */
     private array $standardCache = [];
 
+    /** @var array<string, array{state: string, detail: string}> comprobaciones ya hechas (CI, despliegues, versión) dentro de una misma evaluación */
+    private array $checkCache = [];
+
+    /** @var array<int, Version|false> versión «En curso» de cada proyecto (false: no tiene), la comparten la puerta de versión y el Estándar */
+    private array $versionCache = [];
+
+    /** @var array<string, bool> si cada organización exige el modelo de amenazas (se lee una vez) */
+    private array $requireThreatModel = [];
+
     /** Copia las fases y puertas del modelo elegido (reemplaza las que hubiera). */
     public function initialize(Project $project, ?string $model = null): void
     {
@@ -61,6 +70,7 @@ class Lifecycle
     {
         $phases = LifecyclePhase::with(['gates' => fn ($q) => $q->orderBy('position'), 'gates.approver:id,name', 'approver:id,name'])->where('project_id', $project->id)->orderBy('position')->get();
         $this->standardCache = [];
+        $this->checkCache = [];
         $context = $this->context($project);
         $current = $phases->firstWhere('status', 'en_curso');
 
@@ -197,7 +207,8 @@ class Lifecycle
             return $this->securityGate($gate->check_key, $ctx);
         }
 
-        return match ($gate->check_key) {
+        // La misma comprobación en varias fases del proyecto se calcula una sola vez.
+        return $this->checkCache[$gate->check_key ?? ''] ??= match ($gate->check_key) {
             'ci_green' => $this->ciGreen($ctx),
             'staging_ok' => $this->deployedOk($ctx, 'staging', 'Staging'),
             'production_ok' => $this->deployedOk($ctx, 'produccion', 'Producción'),
@@ -213,7 +224,7 @@ class Lifecycle
         if ($check === 'threat_model') {
             // S13-6: verde si el modelo de amenazas está aprobado; si la organización no lo exige, no bloquea.
             $model = ThreatModel::where('project_id', $project->id)->first();
-            $required = (bool) app(OrgSettings::class)->get('delivery')['require_threat_model'];
+            $required = $this->requireThreatModel[(string) $project->org_id] ??= (bool) app(OrgSettings::class)->get('delivery')['require_threat_model'];
 
             return match (true) {
                 $model?->isApproved() => ['state' => 'cumple', 'detail' => 'Aprobado por '.($model->approver?->name ?? 'alguien').' el '.$model->approved_at->format('d/m')],
@@ -227,7 +238,7 @@ class Lifecycle
         if (! $project->apply_delivery_standard) {
             return ['state' => 'cumple', 'detail' => 'El proyecto no aplica el Estándar mínimo'];
         }
-        $eval = $this->standardCache[$project->id] ??= app(Standard::class)->evaluate($project);
+        $eval = $this->standardCache[$project->id] ??= app(Standard::class)->evaluate($project, $this->inProgressVersion($project));
         $forced = $eval['override'] ? ' · entrega forzada por '.$eval['override']['by'] : '';
 
         if ($check === 'no_critical') {
@@ -247,6 +258,14 @@ class Lifecycle
             $eval['override'] !== null => ['state' => 'cumple', 'detail' => "{$version}{$eval['pass_count']} de {$eval['total']}{$forced}"],
             default => ['state' => $eval['light'] === 'rojo' ? 'falla' : 'pendiente', 'detail' => "{$version}{$eval['pass_count']} de {$eval['total']} puntos cumplen"],
         };
+    }
+
+    /** La versión «En curso» más próxima (la misma que elige el Estándar mínimo antes de mirar las planificadas). */
+    private function inProgressVersion(Project $project): ?Version
+    {
+        $version = $this->versionCache[$project->id] ??= Version::where('project_id', $project->id)->where('status', 'en_curso')->orderByRaw('release_on is null, release_on')->first() ?? false;
+
+        return $version ?: null;
     }
 
     /** Datos que comparten las comprobaciones (se leen una sola vez). */
@@ -287,7 +306,7 @@ class Lifecycle
     /** @return array{state: string, detail: string} */
     private function versionDone(array $ctx): array
     {
-        $version = Version::where('project_id', $ctx['project']->id)->where('status', 'en_curso')->orderByRaw('release_on is null, release_on')->first();
+        $version = $this->inProgressVersion($ctx['project']);
         if (! $version) {
             return ['state' => 'falla', 'detail' => 'No hay una versión «En curso» en Versiones'];
         }

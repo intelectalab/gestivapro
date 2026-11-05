@@ -73,6 +73,23 @@ class CodeAndLifecycleTest extends TestCase
         $this->getJson('/api/proyectos/PCL/ciclo')->assertOk()->assertJsonPath('data.current.name', 'Descubrimiento y requisitos')->assertJsonCount(5, 'data.phases');
     }
 
+    public function test_the_lifecycle_overview_reads_the_person_permissions_once_for_all_projects(): void
+    {
+        foreach (['CRM', 'ERP', 'APP'] as $key) {
+            $this->postJson('/api/proyectos', ['name' => "Proyecto {$key}", 'key' => $key, 'template' => 'kanban', 'lifecycle' => 'agil', 'visibility' => 'privado'])->assertCreated();
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/ciclo-de-vida')->assertOk()->assertJsonCount(4, 'data')->assertJsonPath('data.0.phase', 'Descubrimiento y requisitos');
+        $memberships = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'from "memberships"'))->count();
+        DB::disableQueryLog();
+
+        // Antes se leía la membresía (y su rol y permisos) unas tres veces por proyecto: 12 con 4 proyectos.
+        // Ahora, una vez en la pantalla y las de los filtros de entrada del pedido.
+        $this->assertLessThanOrEqual(3, $memberships);
+    }
+
     public function test_another_organization_cannot_reach_code_versions_or_deployments(): void
     {
         $this->connect();
