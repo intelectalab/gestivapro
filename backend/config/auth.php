@@ -99,6 +99,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+        // Invitación del superadministrador (tfa:superadmin): el enlace para crear la contraseña dura 24 horas.
+        // «¿Olvidaste tu contraseña?» sigue con 60 minutos.
+        'invitaciones' => [
+            'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 1440,
+            'throttle' => 60,
+        ],
     ],
 
     /*

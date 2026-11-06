@@ -141,6 +141,26 @@ class OrgAdministrationTest extends TestCase
         Mail::assertSent(NoticeMail::class, fn (NoticeMail $m) => $m->hasTo('root@gsc.test') && str_contains((string) $m->actionUrl, '/restablecer?token='));
     }
 
+    public function test_the_superadmin_invitation_lasts_24_hours_and_a_normal_reset_60_minutes(): void
+    {
+        $this->artisan('tfa:superadmin', ['email' => 'root@gsc.test', '--org' => ''])->assertSuccessful();
+        $token = null;
+        Mail::assertSent(NoticeMail::class, function (NoticeMail $m) use (&$token) {
+            preg_match('#token=([^&]+)#', (string) $m->actionUrl, $match);
+            $token = $match[1] ?? null;
+
+            return $m->hasTo('root@gsc.test') && str_contains(implode(' ', $m->lines), 'vence en 24 horas');
+        });
+        $reset = fn () => $this->postJson('/api/auth/restablecer', ['token' => $token, 'email' => 'root@gsc.test', 'password' => 'una frase larga y segura 2026', 'password_confirmation' => 'una frase larga y segura 2026']);
+
+        $this->travel(25)->hours();
+        $reset()->assertStatus(422)->assertJsonValidationErrors('token');
+
+        $this->travelBack();
+        $this->travel(23)->hours();
+        $reset()->assertOk();
+    }
+
     private function roleId(string $key): int
     {
         return $this->asSystem(fn () => Role::where('org_id', $this->org->id)->where('key', $key)->value('id'));

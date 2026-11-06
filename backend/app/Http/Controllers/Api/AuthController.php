@@ -158,7 +158,9 @@ class AuthController extends Controller
             throw new ValidationException($validator);
         }
 
-        $status = Password::broker()->reset($data, function (User $user, string $password): void {
+        // Un superadministrador que todavía no ha entrado usa su invitación, que dura 24 horas (el resto, 60 minutos).
+        $broker = $user?->is_platform_admin && $user->last_login_at === null ? 'invitaciones' : null;
+        $status = Password::broker($broker)->reset($data, function (User $user, string $password): void {
             $user->forceFill(['password' => $password, 'password_changed_at' => now(), 'must_change_password' => false, 'failed_logins' => 0, 'locked_until' => null])->save();
             RateLimiter::clear('login-lock|'.sha1($user->email));
             Sessions::closeAll($user->id);
