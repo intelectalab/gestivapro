@@ -731,6 +731,9 @@ class AuditController extends Controller
         }
         $auditor = User::find($auditorId);
         $reviewer = User::find($reviewerId);
+        if ($auditor?->is_platform_admin || $reviewer?->is_platform_admin) {
+            abort(response()->json(['message' => 'Un superadministrador no puede ser auditor ni revisor de una auditoría.', 'errors' => [$auditor?->is_platform_admin ? 'auditor_id' : 'reviewer_id' => ['Elige a alguien de la organización.']]], 422));
+        }
         if (! $auditor || ! $this->projects->can($auditor, $project, 'audit_perform')) {
             abort(response()->json(['message' => 'El auditor debe tener el permiso «Auditar» en el proyecto.', 'errors' => ['auditor_id' => ['Elige a alguien con el rol Auditor.']]], 422));
         }
@@ -799,9 +802,10 @@ class AuditController extends Controller
     /** @return array<string, mixed> */
     private function options(Project $project): array
     {
-        $members = ProjectMember::with('user:id,name')->where('project_id', $project->id)->get()->pluck('user')->filter();
-        $admins = User::whereIn('id', Membership::where('status', 'activa')->whereHas('role', fn ($q) => $q->where('key', 'admin'))->select('user_id'))->get(['id', 'name']);
-        $people = $members->merge($admins)->unique('id')->values();
+        $members = ProjectMember::with('user:id,name,is_platform_admin')->where('project_id', $project->id)->get()->pluck('user')->filter();
+        $admins = User::whereIn('id', Membership::where('status', 'activa')->whereHas('role', fn ($q) => $q->where('key', 'admin'))->select('user_id'))->get(['id', 'name', 'is_platform_admin']);
+        // Los superadministradores administran la instalación: no auditan ni revisan auditorías de las organizaciones.
+        $people = $members->merge($admins)->unique('id')->reject(fn (User $u) => $u->is_platform_admin)->values();
 
         return [
             'auditors' => $people->filter(fn (User $u) => $this->projects->can($u, $project, 'audit_perform'))->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values(),

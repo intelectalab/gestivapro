@@ -178,6 +178,21 @@ class AuditTest extends TestCase
         $this->getJson("/api/auditorias/{$id}/informes/{$v2->id}/pdf")->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 
+    public function test_a_platform_superadmin_is_never_offered_or_accepted_as_auditor_or_reviewer(): void
+    {
+        // El superadministrador también es Administrador de la organización (como en producción).
+        $super = $this->makeMember($this->org, 'admin', ['is_platform_admin' => true, 'name' => 'Súper Admin']);
+        $options = $this->actingInOrg($this->auditor, $this->org)->getJson('/api/auditorias/opciones/PCL')->assertOk();
+        $offered = collect($options->json('data.auditors'))->merge($options->json('data.reviewers'))->pluck('id');
+        $this->assertNotContains($super->id, $offered);
+        $this->assertContains($this->auditor->id, $offered);
+
+        $this->actingInOrg($this->auditor, $this->org)->postJson('/api/auditorias', ['auditor_id' => $super->id] + $this->payload())
+            ->assertStatus(422)->assertJsonValidationErrors('auditor_id');
+        $this->postJson('/api/auditorias', ['reviewer_id' => $super->id] + $this->payload())
+            ->assertStatus(422)->assertJsonPath('message', 'Un superadministrador no puede ser auditor ni revisor de una auditoría.');
+    }
+
     public function test_client_portal_sees_only_visible_audits_without_technical_detail(): void
     {
         $id = $this->createAudit();

@@ -44,6 +44,14 @@ class PlatformOpsTest extends TestCase
             'backup.psql_command' => [PHP_BINARY, $fake, 'psql'],
             'backup.key' => 'clave-de-prueba',
         ]);
+        // El antivirus real (contenedor) no hace falta para probar la salud: aquí siempre responde.
+        $this->app->instance(Antivirus::class, new class extends Antivirus
+        {
+            public function ping(): bool
+            {
+                return true;
+            }
+        });
     }
 
     public function test_the_cipher_round_trips_and_detects_tampering(): void
