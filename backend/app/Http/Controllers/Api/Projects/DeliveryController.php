@@ -150,7 +150,7 @@ class DeliveryController extends ProjectBaseController
             return response()->json(['message' => 'No hace falta forzar: la versión cumple el Estándar mínimo.'], 422);
         }
         $pending = ['puntos' => $eval['blockers']->all(), 'hallazgos' => collect($eval['blocking_findings'])->pluck('id')->all()];
-        $override = DeliveryOverride::create(['project_id' => $project->id, 'version_id' => $version->id, 'reason' => trim($data['reason']), 'pending' => $pending, 'user_id' => $user->id, 'user_name' => $user->name]);
+        $override = DeliveryOverride::create(['project_id' => $project->id, 'version_id' => $version->id, 'reason' => trim($data['reason']), 'pending' => $pending, 'user_id' => $user->id, 'user_name' => $user->publicName()]);
         $summary = "Forzó la entrega de la versión {$version->name} con ".count($pending['puntos']).' puntos pendientes y '.count($pending['hallazgos']).' hallazgos que bloquean';
         $audit->record('delivery.force', "{$summary} ({$project->key})", $override, null, ['motivo' => $override->reason] + $pending);
         Activities::log($project, null, 'lifecycle.force', "{$summary}. Motivo: {$override->reason}", $pending);

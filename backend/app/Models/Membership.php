@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Tenancy\BelongsToOrg;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,6 +17,16 @@ class Membership extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Sin los superadministradores: sus datos no aparecen en listas ni selectores de la organización.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeWithoutPlatformAdmins(Builder $query): void
+    {
+        $query->whereHas('user', fn (Builder $u) => $u->where('is_platform_admin', false));
     }
 
     public function role(): BelongsTo

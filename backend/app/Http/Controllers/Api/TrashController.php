@@ -134,7 +134,7 @@ class TrashController extends Controller
             'id' => $m->id,
             'title' => $title,
             'project' => $projectKey,
-            'deleted_by' => $m->deleted_by ? User::whereKey($m->deleted_by)->value('name') : null,
+            'deleted_by' => $m->deleted_by ? User::find($m->deleted_by, ['id', 'name'])?->name : null,
             'deleted_at' => $m->deleted_at?->toIso8601String(),
             'purge_on' => $m->deleted_at?->copy()->addDays(Trash::DAYS)->toDateString(),
             'can_restore' => $type === 'proyecto' || $this->canRestore($user, $project, $m->deleted_by),

@@ -32,7 +32,7 @@ class AutomationController extends ProjectBaseController
                 'types' => IssueType::where('active', true)->orderBy('id')->get(['id', 'name']),
                 'states' => WorkflowState::where('project_id', $project->id)->orderBy('position')->get(['id', 'name']),
                 'labels' => Label::where('project_id', $project->id)->orderBy('name')->get(['id', 'name']),
-                'people' => ProjectMember::with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values(),
+                'people' => ProjectMember::withoutPlatformAdmins()->with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values(),
                 'priorities' => ['critica', 'alta', 'media', 'baja'],
             ],
             'max' => Automations::MAX_RULES,

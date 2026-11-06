@@ -174,7 +174,7 @@ export function PlatformUsersPage() {
   ]
 
   return (
-    <PlatformLayout title="Usuarios de la plataforma" intro="Todas las personas de todas las organizaciones.">
+    <PlatformLayout title="Usuarios de la plataforma" intro="Todas las personas de todas las organizaciones. Los superadministradores no se listan: sus datos no se muestran.">
       <Card title="Usuarios">
         <input className="in" placeholder="Buscar por nombre o correo…" aria-label="Buscar" value={q} onChange={(e) => setQ(e.target.value)} />
         {users ? <Table columns={cols} rows={users} rowKey={(u) => u.id} /> : <p className="muted">Cargando…</p>}

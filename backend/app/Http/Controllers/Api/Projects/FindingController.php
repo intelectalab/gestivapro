@@ -314,7 +314,7 @@ class FindingController extends ProjectBaseController
     {
         $user = request()->user();
 
-        return User::whereIn('id', DB::table('project_members')->where('project_id', $project->id)->select('user_id'))->orderBy('name')->get(['id', 'name'])
+        return User::withoutPlatformAdmins()->whereIn('id', DB::table('project_members')->where('project_id', $project->id)->select('user_id'))->orderBy('name')->get(['id', 'name'])
             ->filter(fn (User $u) => $this->projects->can($u, $project, 'sec_view'))
             ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all() ?: ($user ? [['id' => $user->id, 'name' => $user->name]] : []);
     }

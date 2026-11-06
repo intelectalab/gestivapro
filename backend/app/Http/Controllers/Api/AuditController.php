@@ -579,7 +579,7 @@ class AuditController extends Controller
             return $this->forbidden();
         }
         $data = $request->validate(['body' => ['required', 'string', 'max:3000']], ['body.required' => 'Escribe el comentario.']);
-        AuditComment::create(['audit_id' => $audit->id, 'user_id' => $user->id, 'user_name' => $user->name, 'body' => trim($data['body']), 'created_at' => now()]);
+        AuditComment::create(['audit_id' => $audit->id, 'user_id' => $user->id, 'user_name' => $user->publicName(), 'body' => trim($data['body']), 'created_at' => now()]);
         $to = $client && ! $team ? [$audit->auditor_id, $audit->reviewer_id] : ($audit->visible_to_client ? $this->clientIds($project) : []);
         $notifier->send(array_diff($to, [$user->id]), 'audit_update', "{$user->name} comentó en la auditoría {$audit->code}", $client && ! $team ? "/auditorias/{$audit->id}" : "/portal/{$audit->id}", $project, false, "audit:{$audit->id}:comment:".now()->timestamp);
 

@@ -210,7 +210,7 @@ class PlanningController extends ProjectBaseController
     /** @return list<array{id: int, name: string}> */
     private function members(Project $project): array
     {
-        return ProjectMember::with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->sortBy('name')->values()->all();
+        return ProjectMember::withoutPlatformAdmins()->with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->sortBy('name')->values()->all();
     }
 
     /** @return array<string, mixed> */

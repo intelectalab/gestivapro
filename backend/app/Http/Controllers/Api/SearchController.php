@@ -70,7 +70,7 @@ class SearchController extends Controller
         foreach ($files->limit(self::PER_TYPE)->get() as $f) {
             $results[] = ['type' => 'archivo', 'title' => $f->name, 'subtitle' => $visible[$f->project_id]->name, 'link' => "/proyectos/{$key($f->project_id)}/archivos"];
         }
-        foreach (User::whereIn('id', Membership::where('status', 'activa')->select('user_id'))->where(fn (Builder $w) => $this->match($w, 'name', $like))->limit(self::PER_TYPE)->get(['id', 'name']) as $u) {
+        foreach (User::withoutPlatformAdmins()->whereIn('id', Membership::where('status', 'activa')->select('user_id'))->where(fn (Builder $w) => $this->match($w, 'name', $like))->limit(self::PER_TYPE)->get(['id', 'name']) as $u) {
             $results[] = ['type' => 'persona', 'title' => $u->name, 'subtitle' => '', 'link' => "/personas/{$u->id}"];
         }
         $comments = IssueComment::with('issue:id,project_id,number')->whereHas('issue', fn ($w) => $w->whereIn('project_id', $ids))->where(fn (Builder $w) => $this->match($w, 'body', $like))->orderByDesc('id')->limit(self::PER_TYPE)->get();

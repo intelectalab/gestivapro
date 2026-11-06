@@ -278,7 +278,7 @@ class Reports
             $out['Periodo'] = $from->format('d/m/Y').' – '.$to->format('d/m/Y');
         }
         if (! empty($f['assignee_id'])) {
-            $out['Responsable'] = (string) User::whereKey($f['assignee_id'])->value('name');
+            $out['Responsable'] = (string) User::find($f['assignee_id'], ['id', 'name'])?->name;
         }
 
         return $out;

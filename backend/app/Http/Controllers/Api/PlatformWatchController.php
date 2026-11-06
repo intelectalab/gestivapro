@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Ops\Incidents;
 use App\Support\Ops\PlatformDb;
@@ -28,7 +29,7 @@ class PlatformWatchController extends Controller
     {
         $since = now()->subDays(30);
         $rows = PlatformDb::read(function (ConnectionInterface $db) use ($since) {
-            $active = $db->table('memberships')->join('users', 'users.id', '=', 'memberships.user_id')->where('memberships.status', 'activa')
+            $active = $db->table('memberships')->join('users', 'users.id', '=', 'memberships.user_id')->where('memberships.status', 'activa')->where('users.is_platform_admin', false)
                 ->selectRaw('memberships.org_id, count(*) filter (where users.last_login_at >= ?) as active, count(*) as members, max(users.last_login_at) as last_login', [$since])->groupBy('memberships.org_id')->get()->keyBy('org_id');
             $issues = $db->table('issues')->where('created_at', '>=', $since)->selectRaw('org_id, count(*) as n')->groupBy('org_id')->pluck('n', 'org_id');
             $scans = $db->table('scan_jobs')->where('queued_at', '>=', $since)->selectRaw('org_id, count(*) as n')->groupBy('org_id')->pluck('n', 'org_id');
@@ -66,7 +67,7 @@ class PlatformWatchController extends Controller
             return [
                 'rows' => $q->get()->map(fn ($i) => ['id' => $i->id, 'kind' => $i->kind, 'kind_name' => Incidents::KINDS[$i->kind] ?? $i->kind, 'severity' => $i->severity, 'ip' => $i->ip, 'organization' => $i->org_id ? ($names[$i->org_id] ?? '—') : null, 'detail' => $i->detail, 'count' => (int) $i->count, 'first_at' => date(DATE_ATOM, strtotime($i->first_at)), 'last_at' => date(DATE_ATOM, strtotime($i->last_at))])->values(),
                 'blocks' => $db->table('ip_blocks')->leftJoin('users', 'users.id', '=', 'ip_blocks.created_by')->whereNull('lifted_at')->where(fn ($w) => $w->whereNull('until')->orWhere('until', '>', now()))->orderByDesc('ip_blocks.id')
-                    ->get(['ip_blocks.id', 'cidr', 'reason', 'until', 'ip_blocks.created_at', 'users.name as by'])->map(fn ($b) => ['id' => $b->id, 'cidr' => $b->cidr, 'reason' => $b->reason, 'until' => $b->until ? date(DATE_ATOM, strtotime($b->until)) : null, 'by' => $b->by, 'at' => date(DATE_ATOM, strtotime($b->created_at))])->values(),
+                    ->select(['ip_blocks.id', 'cidr', 'reason', 'until', 'ip_blocks.created_at'])->selectRaw(User::nameSql().' as by')->get()->map(fn ($b) => ['id' => $b->id, 'cidr' => $b->cidr, 'reason' => $b->reason, 'until' => $b->until ? date(DATE_ATOM, strtotime($b->until)) : null, 'by' => $b->by, 'at' => date(DATE_ATOM, strtotime($b->created_at))])->values(),
             ];
         });
 
@@ -130,7 +131,8 @@ class PlatformWatchController extends Controller
                 $q->where('audit_logs.org_id', $f['org_id']);
             }
             if (! empty($f['user'])) {
-                $q->where(fn ($w) => $w->where('users.name', 'ilike', '%'.$f['user'].'%')->orWhere('users.email', 'ilike', '%'.$f['user'].'%'));
+                // A los superadministradores no se los puede buscar por nombre ni correo.
+                $q->where('users.is_platform_admin', false)->where(fn ($w) => $w->where('users.name', 'ilike', '%'.$f['user'].'%')->orWhere('users.email', 'ilike', '%'.$f['user'].'%'));
             }
             if (! empty($f['action'])) {
                 $q->where(fn ($w) => $w->where('audit_logs.action', 'ilike', '%'.$f['action'].'%')->orWhere('audit_logs.summary', 'ilike', '%'.$f['action'].'%'));
@@ -143,7 +145,8 @@ class PlatformWatchController extends Controller
             }
             $total = (clone $q)->count();
             $rows = $q->orderByDesc('audit_logs.id')->forPage($csv ? 1 : ($f['page'] ?? 1), $csv ? 5000 : 50)
-                ->get(['audit_logs.id', 'audit_logs.created_at', 'organizations.name as organization', 'users.name as user', 'audit_logs.action', 'audit_logs.summary', 'audit_logs.before', 'audit_logs.after', 'audit_logs.ip']);
+                ->select(['audit_logs.id', 'audit_logs.created_at', 'organizations.name as organization', 'audit_logs.action', 'audit_logs.summary', 'audit_logs.before', 'audit_logs.after', 'audit_logs.ip'])
+                ->selectRaw(User::nameSql().' as user')->get();
 
             return ['total' => $total, 'rows' => $rows, 'orgs' => $db->table('organizations')->orderBy('name')->get(['id', 'name'])];
         });

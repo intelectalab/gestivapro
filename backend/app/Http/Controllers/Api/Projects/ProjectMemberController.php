@@ -19,7 +19,7 @@ class ProjectMemberController extends ProjectBaseController
     public function index(Project $project): JsonResponse
     {
         $this->authorizeProject($project);
-        $members = ProjectMember::with(['user:id,name,email', 'role:id,key,name'])->where('project_id', $project->id)->orderBy('created_at')->get();
+        $members = ProjectMember::withoutPlatformAdmins()->with(['user:id,name,email', 'role:id,key,name'])->where('project_id', $project->id)->orderBy('created_at')->get();
 
         return response()->json(['data' => [
             'members' => $members->map(fn (ProjectMember $m) => ['id' => $m->id, 'user_id' => $m->user_id, 'name' => $m->user->name, 'email' => $m->user->email, 'role' => $m->role->only(['id', 'key', 'name']), 'since' => $m->created_at?->toIso8601String(), 'is_lead' => $m->user_id === $project->lead_id])->values(),

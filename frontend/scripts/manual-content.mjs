@@ -430,9 +430,10 @@ export const ROLES = [
       ], 'correoPlataforma'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
+      P('Tus datos no se muestran', ['Aunque seas Administrador de una organización, no apareces en sus listas de usuarios, equipos, menciones ni como posible auditor o revisor. En las bitácoras tus acciones salen como «Superadministrador». Los demás superadministradores tampoco te ven en Plataforma › Usuarios; solo tú ves tu nombre.']),
       ...ADMIN,
     ],
-    coming: [['Monitor externo y copia en otro servidor', 'S15']],
+    coming: [['Monitor externo y copia en otro servidor', 'Pendiente de la empresa']],
   },
   {
     file: 'Manual-Administrador',

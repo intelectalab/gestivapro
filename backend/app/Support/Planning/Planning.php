@@ -121,7 +121,7 @@ class Planning
     {
         $weekEnd = $weekStart->copy()->endOfWeek();
         $ids = $projects->pluck('id');
-        $members = Membership::with('user:id,name')->where('status', 'activa')->get();
+        $members = Membership::withoutPlatformAdmins()->with('user:id,name')->where('status', 'activa')->get();
         $userIds = ProjectMember::whereIn('project_id', $ids)->pluck('user_id')->unique();
         $estimates = Issue::whereIn('project_id', $ids)->whereIn('assignee_id', $userIds)->whereBetween('due_on', [$weekStart->toDateString(), $weekEnd->toDateString()])
             ->whereHas('status', fn ($q) => $q->where('category', '!=', 'terminado'))->selectRaw('assignee_id, sum(coalesce(estimate_hours, 0)) as hours, count(*) as n, sum(case when estimate_hours is null then 1 else 0 end) as missing')->groupBy('assignee_id')->get()->keyBy('assignee_id');
@@ -140,7 +140,7 @@ class Planning
     {
         $sprint = Sprint::where('project_id', $project->id)->where('status', 'activo')->first()
             ?? Sprint::where('project_id', $project->id)->where('status', 'planificado')->orderBy('id')->first();
-        $members = ProjectMember::with('user:id,name', 'role:id,name')->where('project_id', $project->id)->get();
+        $members = ProjectMember::withoutPlatformAdmins()->with('user:id,name', 'role:id,name')->where('project_id', $project->id)->get();
         $points = $sprint ? Issue::where('sprint_id', $sprint->id)->whereNotNull('assignee_id')->selectRaw('assignee_id, sum(coalesce(points, 0)) as p, count(*) as n')->groupBy('assignee_id')->get()->keyBy('assignee_id') : collect();
         $unassigned = $sprint ? (int) Issue::where('sprint_id', $sprint->id)->whereNull('assignee_id')->sum('points') : 0;
 
@@ -214,6 +214,6 @@ class Planning
     /** Usuarios de la organización actual (para elegir responsable). @return list<array{id: int, name: string}> */
     public static function people(): array
     {
-        return User::whereIn('id', Membership::where('status', 'activa')->select('user_id'))->orderBy('name')->get(['id', 'name'])->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->all();
+        return User::withoutPlatformAdmins()->whereIn('id', Membership::where('status', 'activa')->select('user_id'))->orderBy('name')->get(['id', 'name'])->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->all();
     }
 }

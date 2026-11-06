@@ -71,7 +71,7 @@ class ReportBuilder
             return AuditReport::create([
                 'audit_id' => $audit->id, 'version' => $version, 'token' => $token, 'sha256' => $sha, 'path' => $path, 'snapshot' => $snapshot,
                 'score' => $score['total'] ?? 0, 'score_label' => Str::limit($snapshot['standards'], 28, ''), 'verdict' => $verdict,
-                'issued_by' => $reviewer->id, 'issued_by_name' => $reviewer->name, 'issued_at' => $issuedAt, 'valid_until' => $validUntil, 'status' => 'vigente',
+                'issued_by' => $reviewer->id, 'issued_by_name' => $reviewer->publicName(), 'issued_at' => $issuedAt, 'valid_until' => $validUntil, 'status' => 'vigente',
             ]);
         });
     }

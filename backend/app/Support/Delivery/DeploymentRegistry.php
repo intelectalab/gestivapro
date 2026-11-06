@@ -36,7 +36,7 @@ class DeploymentRegistry
             'notes' => $data['notes'] ?? null,
             'mfa_confirmed' => $mfaConfirmed,
             'deployed_by' => $actor?->id,
-            'deployed_by_name' => $actor?->name ?? ($data['deployed_by_name'] ?? null),
+            'deployed_by_name' => $actor?->publicName() ?? ($data['deployed_by_name'] ?? null),
             'deployed_at' => ($data['deployed_at'] ?? now())->copy()->startOfSecond(),
         ]);
         $deployment->org_id = $project->org_id;

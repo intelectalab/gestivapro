@@ -120,7 +120,7 @@ class ReportsController extends Controller
             $mine = collect([Dashboard::create(['user_id' => $user->id, 'name' => 'Mi dashboard', 'widgets' => $this->defaultWidgets($user)])]);
         }
         $shared = Dashboard::where('shared', true)->where('user_id', '!=', $user->id)->orderBy('name')->get();
-        $names = User::whereIn('id', $shared->pluck('user_id'))->pluck('name', 'id');
+        $names = User::whereIn('id', $shared->pluck('user_id'))->get(['id', 'name'])->pluck('name', 'id');
 
         return response()->json(['data' => [
             'mine' => $mine->map(fn (Dashboard $d) => $d->only(['id', 'name', 'shared', 'widgets']))->values(),

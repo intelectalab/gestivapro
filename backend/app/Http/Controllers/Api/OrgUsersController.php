@@ -23,7 +23,7 @@ class OrgUsersController extends Controller
 
     public function index(): JsonResponse
     {
-        $members = Membership::with(['user:id,name,email,last_login_at,locked_until', 'role:id,key,name'])->get()
+        $members = Membership::withoutPlatformAdmins()->with(['user:id,name,email,last_login_at,locked_until', 'role:id,key,name'])->get()
             ->sortBy(fn (Membership $m) => mb_strtolower($m->user->name))
             ->map(fn (Membership $m) => [
                 'id' => $m->id,

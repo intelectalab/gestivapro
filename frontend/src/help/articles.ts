@@ -215,7 +215,7 @@ export const ARTICLES: HelpArticle[] = [
       '«Crear copia» hace una copia manual, por ejemplo antes de actualizar.',
       'Descargar una copia pide el código del segundo factor.',
       'La restauración se hace por comando en el servidor, no desde la web (ver el manual de instalación).',
-      'El panel de salud revisa la base, la cola, el disco y la última copia; si algo falla, avisa por correo al superadministrador.',
+      'El panel de salud revisa la base, la cola, el disco, el antivirus y la última copia; si algo falla, avisa por correo al superadministrador. Cada error recién registrado lleva un código (E-XXXXXX): es el mismo que ve la persona en pantalla, para ubicarlo.',
       'La lista de errores agrupa los errores repetidos con su primera y última vez.',
     ],
     fail: 'si la prueba de restauración sale en rojo, no esperes: revisa el registro y crea una copia manual nueva.',
@@ -916,7 +916,7 @@ export const ARTICLES: HelpArticle[] = [
     show: isPlatform,
     intro: 'Administración de todas las organizaciones y cuentas del sistema.',
     steps: ['Crea una organización e invita a su primer administrador.', 'Suspende una organización si deja de usar el servicio; sus datos se conservan.', 'En Usuarios ves todas las cuentas y su segundo factor.'],
-    fail: 'el superadministrador no entra a los datos de una organización: no existe «ingresar como».',
+    fail: 'el superadministrador no entra a los datos de una organización: no existe «ingresar como». Los datos de los superadministradores tampoco se muestran: no aparecen en Usuarios ni en otras listas y, en las bitácoras, sus acciones salen como «Superadministrador».',
   },
 ]
 

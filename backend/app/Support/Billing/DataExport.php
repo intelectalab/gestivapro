@@ -43,7 +43,7 @@ class DataExport
                 $rows = DB::table($table)->get()->map(fn ($r) => $this->clean((array) $r))->all();
                 $zip->addFromString("datos/{$table}.json", json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
             }
-            $people = Membership::query()->join('users', 'users.id', '=', 'memberships.user_id')->get(['users.id', 'users.name', 'users.email', 'memberships.status', 'memberships.role_id'])->toArray();
+            $people = Membership::query()->join('users', 'users.id', '=', 'memberships.user_id')->where('users.is_platform_admin', false)->get(['users.id', 'users.name', 'users.email', 'memberships.status', 'memberships.role_id'])->toArray();
             $zip->addFromString('datos/personas.json', json_encode($people, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 
             $this->csv($zip, 'csv/incidencias.csv', DB::table('issues')->join('projects', 'projects.id', '=', 'issues.project_id')

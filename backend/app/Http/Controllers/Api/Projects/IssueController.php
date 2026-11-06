@@ -87,7 +87,7 @@ class IssueController extends ProjectBaseController
             'requirement_options' => Issue::where('project_id', $project->id)->whereKeyNot($issue->id)->whereHas('type', fn ($q) => $q->where('key', 'requisito'))->orderBy('number')->get(['id', 'number', 'title'])->map(fn (Issue $r) => ['id' => $r->id, 'key' => $project->key.'-'.$r->number, 'title' => $r->title])->values(),
             'following' => IssueFollower::where('issue_id', $issue->id)->where('user_id', $user->id)->exists(),
             'followers' => IssueFollower::where('issue_id', $issue->id)->count(),
-            'mentionable' => ProjectMember::with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values(),
+            'mentionable' => ProjectMember::withoutPlatformAdmins()->with('user:id,name')->where('project_id', $project->id)->get()->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values(),
             'blocked_by' => Dependencies::forIssue($issue, 'blocked'),
             'blocks' => Dependencies::forIssue($issue, 'blocker'),
             'time' => ['minutes' => (int) TimeEntry::where('issue_id', $issue->id)->sum('minutes'), 'mine_running' => Timer::where('user_id', $user->id)->where('issue_id', $issue->id)->exists(), 'can_log' => $this->projects->can($user, $project, 'time_log')],

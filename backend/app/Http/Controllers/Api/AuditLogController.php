@@ -20,7 +20,7 @@ class AuditLogController extends Controller
             ->orderByDesc('id')
             ->paginate(25);
 
-        $names = User::whereIn('id', $page->pluck('user_id')->filter())->pluck('name', 'id');
+        $names = User::whereIn('id', $page->pluck('user_id')->filter())->get(['id', 'name'])->pluck('name', 'id');
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (AuditLog $l) => [

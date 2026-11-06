@@ -35,8 +35,9 @@ class PeopleController extends Controller
     public function show(Request $request, int $user): JsonResponse
     {
         $viewer = $request->user();
-        $membership = Membership::with('role:id,name', 'user:id,name,email')->where('user_id', $user)->where('status', 'activa')->first();
-        if (! $membership) {
+        $membership = Membership::with('role:id,name', 'user:id,name,email,is_platform_admin')->where('user_id', $user)->where('status', 'activa')->first();
+        // La ficha de un superadministrador solo la ve él mismo.
+        if (! $membership || ($membership->user?->is_platform_admin && $user !== $viewer->id)) {
             return response()->json(['message' => 'No encontramos a esa persona en la organización.'], 404);
         }
         $person = $membership->user;
@@ -96,14 +97,14 @@ class PeopleController extends Controller
         $members = DB::table('team_members')->get()->groupBy('team_id');
         $links = DB::table('project_teams')->get()->groupBy('team_id');
         $visible = $this->projects->visibleQuery($request->user())->get()->keyBy('id');
-        $names = User::whereIn('id', $members->flatten()->pluck('user_id')->unique())->pluck('name', 'id');
+        $names = User::withoutPlatformAdmins()->whereIn('id', $members->flatten()->pluck('user_id')->unique())->get(['id', 'name'])->pluck('name', 'id');
 
         return response()->json(['data' => [
             'teams' => Team::orderBy('name')->get()->map(fn (Team $t) => [
                 'id' => $t->id,
                 'name' => $t->name,
                 'description' => $t->description,
-                'members' => ($members[$t->id] ?? collect())->map(fn ($m) => ['id' => $m->user_id, 'name' => $names[$m->user_id] ?? '—'])->sortBy('name')->values(),
+                'members' => ($members[$t->id] ?? collect())->filter(fn ($m) => $names->has($m->user_id))->map(fn ($m) => ['id' => $m->user_id, 'name' => $names[$m->user_id]])->sortBy('name')->values(),
                 'projects' => ($links[$t->id] ?? collect())->filter(fn ($l) => $visible->has($l->project_id))->map(fn ($l) => ['key' => $visible[$l->project_id]->key, 'name' => $visible[$l->project_id]->name])->values(),
             ])->values(),
             'people' => Planning::people(),

@@ -62,7 +62,7 @@ class PlanLimits
             $bytes = (int) ProjectFile::withTrashed()->sum('bytes') + (int) SecAsset::sum('file_bytes');
 
             return [
-                'users' => Membership::where('status', 'activa')->count(),
+                'users' => Membership::withoutPlatformAdmins()->where('status', 'activa')->count(),
                 'projects' => Project::count(),
                 'assets' => SecAsset::where('active', true)->count(),
                 'scan_minutes' => (int) ceil($seconds / 60),

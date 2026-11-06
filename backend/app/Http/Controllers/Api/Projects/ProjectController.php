@@ -231,7 +231,7 @@ class ProjectController extends ProjectBaseController
     {
         $this->authorizeProject($project, 'manage');
         $q = trim((string) $request->query('q', ''));
-        $users = User::whereIn('id', Membership::where('status', 'activa')->select('user_id'))
+        $users = User::withoutPlatformAdmins()->whereIn('id', Membership::where('status', 'activa')->select('user_id'))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'ilike', '%'.addcslashes($q, '%_\\').'%')->orWhere('email', 'ilike', '%'.addcslashes($q, '%_\\').'%')))
             ->orderBy('name')->limit(20)->get(['id', 'name', 'email']);
 

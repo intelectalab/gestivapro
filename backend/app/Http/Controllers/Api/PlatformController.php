@@ -27,7 +27,7 @@ class PlatformController extends Controller
     public function organizations(): JsonResponse
     {
         $plans = Plan::pluck('name', 'key');
-        $orgs = Organization::withCount(['memberships as users_count' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'activa')])
+        $orgs = Organization::withCount(['memberships as users_count' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'activa')->withoutPlatformAdmins()])
             ->orderByRaw("CASE kind WHEN 'interna' THEN 0 ELSE 1 END")->orderBy('name')->get()
             ->map(fn (Organization $o) => [
                 'id' => $o->id, 'name' => $o->name, 'slug' => $o->slug, 'kind' => $o->kind, 'status' => $o->status, 'users' => $o->users_count, 'created_at' => $o->created_at?->toIso8601String(),
@@ -73,7 +73,8 @@ class PlatformController extends Controller
     public function users(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
-        $users = User::with(['memberships.organization:id,name', 'memberships.role:id,name'])
+        // Los superadministradores no se listan: ni los demás ni uno mismo.
+        $users = User::withoutPlatformAdmins()->with(['memberships.organization:id,name', 'memberships.role:id,name'])
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'ilike', "%{$q}%")->orWhere('email', 'ilike', "%{$q}%")))
             ->orderBy('name')->limit(200)->get()
             ->map(fn (User $u) => [

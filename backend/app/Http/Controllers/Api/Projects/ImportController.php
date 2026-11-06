@@ -193,7 +193,7 @@ class ImportController extends ProjectBaseController
             'types' => IssueType::where('active', true)->get()->mapWithKeys(fn ($t) => [Str::lower(Str::ascii($t->name)) => $t->id, $t->key => $t->id])->all(),
             'default_type' => IssueType::where('key', 'tarea')->value('id') ?? IssueType::orderBy('id')->value('id'),
             'states' => WorkflowState::where('project_id', $project->id)->get()->mapWithKeys(fn ($s) => [Str::lower(Str::ascii($s->name)) => $s->id])->all(),
-            'users' => User::whereIn('id', DB::table('project_members')->where('project_id', $project->id)->select('user_id'))->pluck('id', 'email')->mapWithKeys(fn ($id, $email) => [Str::lower($email) => $id])->all(),
+            'users' => User::withoutPlatformAdmins()->whereIn('id', DB::table('project_members')->where('project_id', $project->id)->select('user_id'))->pluck('id', 'email')->mapWithKeys(fn ($id, $email) => [Str::lower($email) => $id])->all(),
             'labels' => Label::where('project_id', $project->id)->get()->mapWithKeys(fn ($l) => [Str::lower($l->name) => $l->id])->all(),
             'sprints' => Sprint::where('project_id', $project->id)->get()->mapWithKeys(fn ($s) => [Str::lower($s->name) => $s->id])->all(),
             'versions' => Version::where('project_id', $project->id)->pluck('id', 'name')->all(),
