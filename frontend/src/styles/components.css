@@ -222,3 +222,27 @@ pre.code-block { margin: 0; padding: 14px 16px; background: #0f1b2d; color: #d7e
 .ev-row { display: flex; gap: 10px; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .kpi-link { color: inherit; text-decoration: none; display: grid; }
 .kpi-link:hover .kpi { border-color: var(--border-strong); }
+
+/*
+ * Color (06/11/2026): menú lateral con el degradado del color principal (como el panel del ingreso),
+ * franja de marca bajo la barra superior y tarjetas de métricas con un tinte suave de su color.
+ * Todo sale de --brand y --accent: cada organización lo ve con sus propios colores.
+ */
+.tf-side { border-right: 0; box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.08); }
+.tf-side .tf-brand { color: #fff; border-bottom-color: rgba(255, 255, 255, 0.14); }
+.tf-side .tf-brand:hover { color: #fff; }
+.tf-side .tf-brand img { background: #fff; padding: 2px 4px; }
+.tf-side .tf-ctx { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.16); color: #fff; }
+.tf-side .tf-ctx:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.tf-side .tf-ctx small { color: rgba(255, 255, 255, 0.72); }
+.tf-side .tf-ctx .av { background: rgba(255, 255, 255, 0.18); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+.tf-side a.nv:hover { background: var(--side-hover); color: #fff; }
+.tf-side a.nv:hover svg { color: #fff; }
+.tf-side .nv.on { background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+.tf-side .nv.on svg { color: #fff; }
+.tf-side :focus-visible { outline-color: #fff; }
+
+.tf-top { background-image: linear-gradient(90deg, var(--brand), var(--accent)); background-size: 100% 3px; background-repeat: no-repeat; background-position: bottom; }
+
+.kpi { background: color-mix(in srgb, var(--brand) 6%, var(--surface)); }
+.home-kpi:not(.nw) { background: color-mix(in srgb, var(--info) 6%, var(--surface)); }

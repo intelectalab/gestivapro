@@ -16,7 +16,8 @@
   --brand-link: var(--brand);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
 
-  --bg: #f8fafc;
+  /* Fondo general con un tinte muy suave del principal (06/11/2026). */
+  --bg: color-mix(in srgb, var(--brand) 5%, #f8fafc);
   --surface: #ffffff;
   --surface-alt: #f8fafc;
   --border: #e2e8f0;
@@ -27,11 +28,11 @@
   --text-muted: #64748b;
   --text-soft: #475569;
 
-  /* Menú lateral blanco (R-1). */
-  --side-bg: var(--surface);
-  --side-text: #334155;
-  --side-muted: #94a3b8;
-  --side-hover: #f1f5f9;
+  /* Menú lateral con el degradado del principal y texto claro (06/11/2026; antes blanco, R-1). */
+  --side-bg: linear-gradient(180deg, var(--brand) 0%, var(--brand-dark) 100%);
+  --side-text: rgba(255, 255, 255, 0.88);
+  --side-muted: rgba(255, 255, 255, 0.62);
+  --side-hover: rgba(255, 255, 255, 0.1);
 
   --info: #2f80d1;
   --danger: #e5484d;
@@ -72,9 +73,10 @@
   --text-2: #cbd5e1;
   --text-muted: #94a3b8;
   --text-soft: #a5b4c8;
-  --side-text: #cbd5e1;
-  --side-muted: #64748b;
-  --side-hover: #1e293b;
+  --side-bg: linear-gradient(180deg, color-mix(in srgb, var(--brand) 55%, #020617) 0%, #0b1220 100%);
+  --side-text: rgba(255, 255, 255, 0.84);
+  --side-muted: rgba(255, 255, 255, 0.55);
+  --side-hover: rgba(255, 255, 255, 0.08);
   --chip-crit-bg: #4a1d1d; --chip-crit: #ffb4ab;
   --chip-alta-bg: #4a2e12; --chip-alta: #ffc58a;
   --chip-media-bg: #43391a; --chip-media: #f5d77a;
