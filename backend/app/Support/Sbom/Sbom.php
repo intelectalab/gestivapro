@@ -174,7 +174,7 @@ class Sbom
         if ($format === 'cyclonedx') {
             return [
                 'bomFormat' => 'CycloneDX', 'specVersion' => '1.5', 'serialNumber' => $serial, 'version' => 1,
-                'metadata' => ['timestamp' => now()->toIso8601ZuluString(), 'tools' => ['components' => [['type' => 'application', 'name' => 'Sello de Software']]], 'component' => ['type' => 'application', 'name' => $asset->name, 'bom-ref' => 'asset-'.$asset->id]],
+                'metadata' => ['timestamp' => now()->toIso8601ZuluString(), 'tools' => ['components' => [['type' => 'application', 'name' => 'GestivaPro']]], 'component' => ['type' => 'application', 'name' => $asset->name, 'bom-ref' => 'asset-'.$asset->id]],
                 'components' => $components->map(fn (SbomComponent $c) => array_filter(['type' => 'library', 'bom-ref' => 'c-'.$c->id, 'name' => $c->name, 'version' => $c->version, 'purl' => $c->purl, 'licenses' => $c->license ? [['expression' => $c->license]] : null]))->values()->all(),
             ];
         }
@@ -182,7 +182,7 @@ class Sbom
         return [
             'spdxVersion' => 'SPDX-2.3', 'dataLicense' => 'CC0-1.0', 'SPDXID' => 'SPDXRef-DOCUMENT', 'name' => "{$project->key} · {$asset->name}",
             'documentNamespace' => 'https://taskflow.local/spdx/'.$asset->id.'/'.Str::uuid(),
-            'creationInfo' => ['created' => now()->toIso8601ZuluString(), 'creators' => ['Tool: Sello de Software']],
+            'creationInfo' => ['created' => now()->toIso8601ZuluString(), 'creators' => ['Tool: GestivaPro']],
             'packages' => $components->map(fn (SbomComponent $c) => array_filter(['SPDXID' => 'SPDXRef-Package-'.$c->id, 'name' => $c->name, 'versionInfo' => $c->version, 'downloadLocation' => 'NOASSERTION', 'licenseConcluded' => $c->license ?: 'NOASSERTION', 'licenseDeclared' => $c->license ?: 'NOASSERTION', 'externalRefs' => $c->purl ? [['referenceCategory' => 'PACKAGE-MANAGER', 'referenceType' => 'purl', 'referenceLocator' => $c->purl]] : null]))->values()->all(),
         ];
     }

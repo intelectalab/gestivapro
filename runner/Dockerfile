@@ -1,4 +1,4 @@
-# Runner de código de Sello de Software: Opengrep (con las reglas propias que entrega Sello de Software), Gitleaks, Trivy y Syft.
+# Runner de código de GestivaPro: Opengrep (con las reglas propias que entrega GestivaPro), Gitleaks, Trivy y Syft.
 # Cada motor se descarga en una versión fija y se comprueba con su huella SHA-256 oficial
 # (desde el ataque a Trivy de 2026 nunca se usan etiquetas «latest» ni versiones sin huella).
 FROM python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337

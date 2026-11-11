@@ -47,7 +47,7 @@ class Invoices
                 'customer_name' => $org->billing_name ?: $org->name,
                 'customer_address' => $org->billing_address,
                 'customer_email' => $org->billing_email,
-                'description' => "Sello de Software · Plan {$payment->plan_name} ({$payment->cycle})".($payment->period_start ? ' del '.$payment->period_start->format('d/m/Y').' al '.$payment->period_end?->format('d/m/Y') : ''),
+                'description' => "GestivaPro · Plan {$payment->plan_name} ({$payment->cycle})".($payment->period_start ? ' del '.$payment->period_start->format('d/m/Y').' al '.$payment->period_end?->format('d/m/Y') : ''),
                 'subtotal' => $subtotal, 'igv' => $igv, 'total' => $payment->amount,
             ]);
         });
@@ -182,7 +182,7 @@ class Invoices
         $file = $invoice->pdf_path && Storage::disk('local')->exists($invoice->pdf_path)
             ? ['data' => Storage::disk('local')->get($invoice->pdf_path), 'name' => $invoice->code().'.pdf', 'mime' => 'application/pdf'] : null;
         try {
-            Mail::to($to)->send(new NoticeMail("{$type} {$invoice->code()} · Sello de Software", "Tu {$type} electrónica", $lines, 'Ver Plan y pagos', rtrim((string) config('app.frontend_url'), '/').'/plan-y-pagos', file: $file));
+            Mail::to($to)->send(new NoticeMail("{$type} {$invoice->code()} · GestivaPro", "Tu {$type} electrónica", $lines, 'Ver Plan y pagos', rtrim((string) config('app.frontend_url'), '/').'/plan-y-pagos', file: $file));
             $invoice->forceFill(['emailed_at' => now()])->save();
         } catch (Throwable $e) {
             Log::warning('No se pudo enviar el comprobante por correo', ['comprobante' => $invoice->code(), 'error' => $e->getMessage()]);

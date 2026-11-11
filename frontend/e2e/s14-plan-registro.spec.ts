@@ -25,7 +25,7 @@ test('la administradora de Andina ve su plan Profesional, el uso y sus pagos (si
     await expect(dialog.getByText('Pagar este periodo con Mercado Pago')).toBeVisible()
     await expect(dialog.getByText('Transferencia bancaria')).toBeVisible()
     await expect(dialog.getByText(/Factura \(RUC 20601847834\)/)).toBeVisible()
-    await expect(dialog.getByText(/Sello de Software nunca ve los datos de la tarjeta/)).toBeVisible()
+    await expect(dialog.getByText(/GestivaPro nunca ve los datos de la tarjeta/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Cancelar' }).click()
     await expect(dialog).toBeHidden()
   }

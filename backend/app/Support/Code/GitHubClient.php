@@ -132,7 +132,7 @@ class GitHubClient
     private function send(callable $call): Response
     {
         $http = Http::withToken($this->token)
-            ->withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => 'TaskFlow-Audit'])
+            ->withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => 'GestivaPro'])
             ->withOptions(['allow_redirects' => false])
             ->timeout(15)
             ->connectTimeout(5);

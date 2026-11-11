@@ -12,7 +12,8 @@ use Throwable;
 
 /**
  * Webhooks de salida: avisan de un evento del proyecto a otro sistema.
- *  - genérico: JSON firmado con HMAC-SHA256 en la cabecera X-TaskFlow-Signature (sha256=…);
+ *  - genérico: JSON firmado con HMAC-SHA256 en la cabecera X-GestivaPro-Signature (sha256=…;
+ *    también llega como X-TaskFlow-Signature, el nombre anterior);
  *  - Slack: el texto del aviso, en el formato de los «Incoming Webhooks».
  * Se envían después de responder al navegador, sin seguir redirecciones y solo a direcciones públicas.
  */
@@ -53,12 +54,17 @@ class Webhooks
                 ? json_encode(['text' => "[{$data['project']}] {$summary}"], JSON_UNESCAPED_UNICODE)
                 : json_encode(['event' => $event, 'summary' => $summary, 'data' => $data, 'sent_at' => $at], JSON_UNESCAPED_UNICODE);
 
+            $signature = 'sha256='.hash_hmac('sha256', (string) $body, (string) $hook->secret_encrypted);
+
             try {
                 $response = Http::withBody((string) $body, 'application/json')
                     ->withHeaders([
-                        'User-Agent' => 'TaskFlow-Audit-Webhook',
+                        'User-Agent' => 'GestivaPro-Webhook',
+                        'X-GestivaPro-Event' => $event,
+                        'X-GestivaPro-Signature' => $signature,
+                        // Las cabeceras con el nombre anterior siguen llegando, para quien ya las valida.
                         'X-TaskFlow-Event' => $event,
-                        'X-TaskFlow-Signature' => 'sha256='.hash_hmac('sha256', (string) $body, (string) $hook->secret_encrypted),
+                        'X-TaskFlow-Signature' => $signature,
                     ])
                     ->withOptions(['allow_redirects' => false])
                     ->timeout(5)->connectTimeout(3)

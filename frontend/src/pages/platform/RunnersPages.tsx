@@ -76,7 +76,7 @@ export function RunnersPage() {
     }
   }
   return (
-    <PlatformLayout title="Runners" intro="Los runners ejecutan los escáneres en contenedores aislados: no llegan a la base de datos y solo hablan con Sello de Software por la API. El de código se puede multiplicar; el de DAST va siempre con su propio ZAP." actions={<Button variant="accent" onClick={() => setOpen(!open)}>+ Nuevo runner</Button>}>
+    <PlatformLayout title="Runners" intro="Los runners ejecutan los escáneres en contenedores aislados: no llegan a la base de datos y solo hablan con GestivaPro por la API. El de código se puede multiplicar; el de DAST va siempre con su propio ZAP." actions={<Button variant="accent" onClick={() => setOpen(!open)}>+ Nuevo runner</Button>}>
       {open && <Card title="Nuevo runner"><NewRunner endpoint="/plataforma/runners" onCreated={() => void reload()} /></Card>}
       <Card title="Runners">
         <Table columns={runnerColumns((r) => void revoke(r))} rows={data?.runners ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay runners. Sin runners, los escaneos quedan en cola (el CI igual puede enviar resultados).' : 'Cargando…'} />

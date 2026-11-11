@@ -52,7 +52,7 @@ const FILE_LABEL: Partial<Record<Kind, { title: string; field: string; accept: s
 const LEVEL: Record<string, [string, ChipTone]> = { critica: ['Crítica', 'crit'], alta: ['Alta', 'alta'], media: ['Media', 'media'], baja: ['Baja', 'baja'] }
 const ENV: Record<string, string> = { desarrollo: 'Desarrollo', qa: 'QA', preproduccion: 'Preproducción', produccion: 'Producción' }
 const ENGINES: Record<string, string> = {
-  opengrep: 'Opengrep · código: inyección, XSS, criptografía débil (reglas propias de Sello de Software)',
+  opengrep: 'Opengrep · código: inyección, XSS, criptografía débil (reglas propias de GestivaPro)',
   gitleaks: 'Gitleaks · claves y contraseñas escritas en el código (se guardan ocultas)',
   trivy: 'Trivy · librerías con vulnerabilidades conocidas y configuración de Docker',
   syft: 'Syft · inventario de componentes (SBOM) y licencias',
@@ -605,8 +605,8 @@ function CiTab() {
       </Step>
       <Step n={2} title="Guárdalo como secreto del repositorio">
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, max-content) 1fr', gap: '6px 12px', fontSize: 13.5 }}>
-          <code>TASKFLOW_URL</code><code style={{ overflowWrap: 'anywhere' }}>{data?.url ?? '…'}</code>
-          <code>TASKFLOW_TOKEN</code><span>el token del paso 1</span>
+          <code>GESTIVAPRO_URL</code><code style={{ overflowWrap: 'anywhere' }}>{data?.url ?? '…'}</code>
+          <code>GESTIVAPRO_TOKEN</code><span>el token del paso 1</span>
         </div>
         <span className="muted" style={{ fontSize: 12.5 }}>La plantilla ya indica el proyecto ({project.key}).</span>
       </Step>
@@ -615,7 +615,7 @@ function CiTab() {
           <button type="button" role="tab" aria-selected={ci === 'gh'} className={`tb${ci === 'gh' ? ' on' : ''}`} onClick={() => setCi('gh')}>GitHub Actions</button>
           <button type="button" role="tab" aria-selected={ci === 'gl'} className={`tb${ci === 'gl' ? ' on' : ''}`} onClick={() => setCi('gl')}>GitLab CI</button>
         </div>
-        <span style={{ fontSize: 13.5 }}>Archivo: <code>{ci === 'gh' ? '.github/workflows/taskflow-audit.yml' : '.gitlab-ci.yml (agrega este trabajo)'}</code></span>
+        <span style={{ fontSize: 13.5 }}>Archivo: <code>{ci === 'gh' ? '.github/workflows/gestivapro.yml' : '.gitlab-ci.yml (agrega este trabajo)'}</code></span>
         <pre style={{ margin: 0, padding: 12, background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 12, overflowX: 'auto', maxHeight: 360 }}>{template}</pre>
         <span className="muted" style={{ fontSize: 12.5 }}>Cada motor va fijado por versión y huella SHA-256, y la acción de checkout por su commit (después del ataque a Trivy de 2026 no se usan etiquetas sueltas).</span>
         <div><Button small onClick={() => void navigator.clipboard.writeText(template).then(() => setToast('Plantilla copiada.'))}>Copiar plantilla completa</Button></div>

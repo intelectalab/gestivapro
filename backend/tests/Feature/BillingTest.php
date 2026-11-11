@@ -49,7 +49,7 @@ class BillingTest extends TestCase
         Storage::fake('local');
         // Las cuentas se conectan como lo haría el superadministrador (cifradas en la base).
         BillingConfig::save(BillingConfig::MP, ['enabled' => true, 'access_token' => 'TEST-123', 'webhook_secret' => self::SECRET], null);
-        BillingConfig::save(BillingConfig::MIFACT, ['enabled' => true, 'token' => 'token-mifact-prueba', 'base_url' => self::MIFACT, 'issuer_ruc' => '20100100101', 'issuer_name' => 'Sello de Software SAC', 'issuer_address' => 'Lima'], null);
+        BillingConfig::save(BillingConfig::MIFACT, ['enabled' => true, 'token' => 'token-mifact-prueba', 'base_url' => self::MIFACT, 'issuer_ruc' => '20100100101', 'issuer_name' => 'GestivaPro SAC', 'issuer_address' => 'Lima'], null);
     }
 
     // ───────────────────────── Registro y prueba ─────────────────────────
@@ -387,7 +387,7 @@ class BillingTest extends TestCase
         // Mifact: no se activa sin emisor completo ni con un token que Mifact no reconoce.
         $mifact = ['enabled' => true, 'base_url' => self::MIFACT, 'series_factura' => 'F001', 'series_boleta' => 'B001', 'series_nota_factura' => 'FC01', 'series_nota_boleta' => 'BC01', 'first_number' => 1];
         $this->putJson('/api/plataforma/cobros/mifact', $mifact + ['token' => 'token-bueno', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('issuer_ruc');
-        $issuer = ['issuer_ruc' => '20100100101', 'issuer_name' => 'Sello de Software SAC', 'issuer_address' => 'Lima', 'issuer_ubigeo' => '150101'];
+        $issuer = ['issuer_ruc' => '20100100101', 'issuer_name' => 'GestivaPro SAC', 'issuer_address' => 'Lima', 'issuer_ubigeo' => '150101'];
         $this->putJson('/api/plataforma/cobros/mifact', $mifact + $issuer + ['token' => 'token-malo', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('token');
         $this->putJson('/api/plataforma/cobros/mifact', ['series_boleta' => 'F002'] + $mifact + $issuer + ['token' => 'token-bueno', 'code' => $this->totp($super)])->assertStatus(422)->assertJsonValidationErrors('series_boleta');
         $this->assertFalse(BillingConfig::invoicingOn());

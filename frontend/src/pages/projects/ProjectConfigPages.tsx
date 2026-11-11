@@ -408,7 +408,7 @@ function IntegrationsConfig() {
       </Card>
       {secret && (
         <Notice tone="info">
-          Secreto del webhook (cópialo ahora, no se vuelve a mostrar): <code style={{ overflowWrap: 'anywhere' }}>{secret}</code>. Cada aviso llega con la cabecera <code>X-TaskFlow-Signature: sha256=…</code> (HMAC del cuerpo con este secreto).
+          Secreto del webhook (cópialo ahora, no se vuelve a mostrar): <code style={{ overflowWrap: 'anywhere' }}>{secret}</code>. Cada aviso llega con la cabecera <code>X-GestivaPro-Signature: sha256=…</code> (HMAC del cuerpo con este secreto).
         </Notice>
       )}
       {open && data && <WebhookModal events={data.events} onClose={() => setOpen(false)} onDone={(m, sec) => { setOpen(false); setToast(m); setSecret(sec); void reload() }} />}

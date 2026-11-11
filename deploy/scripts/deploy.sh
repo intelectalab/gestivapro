@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publica una versión de Sello de Software en el servidor (S15). Se ejecuta como root, desde cualquier carpeta:
+# Publica una versión de GestivaPro en el servidor (S15). Se ejecuta como root, desde cualquier carpeta:
 #   /var/www/taskflow-audit/deploy/scripts/deploy.sh [rama]      (por defecto, main)
 # Todo lo de la aplicación corre con el usuario «taskflow»; las migraciones, con tfa_migrate (dueño de las
 # tablas). Si un paso falla, el script se detiene y el sitio vuelve a estar arriba con la versión anterior
@@ -42,5 +42,5 @@ systemctl reload php8.4-fpm
 
 echo "== Comprobación"
 URL="$(grep -E '^APP_URL=' "$APP_DIR/backend/.env" | cut -d= -f2-)"
-curl --silent --show-error --fail --output /dev/null "$URL/up" && echo "Sello de Software responde en $URL"
+curl --silent --show-error --fail --output /dev/null "$URL/up" && echo "GestivaPro responde en $URL"
 curl --silent --fail "$URL/api/salud" && echo

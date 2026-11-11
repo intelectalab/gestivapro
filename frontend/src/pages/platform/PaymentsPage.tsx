@@ -134,7 +134,7 @@ export function PaymentsPage() {
       <Card title="Mercado Pago (pagos en línea)">
         <Notice tone="info">
           Es la cuenta de la plataforma: aquí llegan los pagos de los planes de todas las organizaciones. Se crea en Mercado Pago › Tus integraciones, con una
-          aplicación «Sello de Software»: las claves que empiezan con TEST- son de prueba (no mueven dinero) y las que empiezan con APP_USR- son reales.
+          aplicación «GestivaPro»: las claves que empiezan con TEST- son de prueba (no mueven dinero) y las que empiezan con APP_USR- son reales.
           Con los pagos en línea apagados, «Plan y pagos» ofrece solo la transferencia.
         </Notice>
         {account && (

@@ -26,7 +26,7 @@ class PlatformMailTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const FORM = ['host' => 'smtp.elasticemail.com', 'port' => 2525, 'encryption' => 'tls', 'username' => 'avisos@epsoftware.test', 'from_address' => 'no-responder@epsoftware.test', 'from_name' => 'Sello de Software'];
+    private const FORM = ['host' => 'smtp.elasticemail.com', 'port' => 2525, 'encryption' => 'tls', 'username' => 'avisos@epsoftware.test', 'from_address' => 'no-responder@epsoftware.test', 'from_name' => 'GestivaPro'];
 
     protected function setUp(): void
     {

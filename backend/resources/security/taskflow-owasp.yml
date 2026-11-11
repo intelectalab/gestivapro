@@ -1,4 +1,4 @@
-# Reglas propias de Sello de Software para Opengrep (basadas en OWASP Top 10 y CWE).
+# Reglas propias de GestivaPro para Opengrep (basadas en OWASP Top 10 y CWE).
 # Escritas por el equipo: no usan las reglas de Semgrep ni de opengrep-rules, cuya licencia
 # no permite ofrecerlas como servicio (ver D-07).
 rules:

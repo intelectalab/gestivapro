@@ -1,7 +1,7 @@
 {
   "name": "taskflow-audit",
   "private": true,
-  "description": "Sello de Software: gestor de proyectos de software con control de calidad y seguridad",
+  "description": "GestivaPro: gestor de proyectos de software con control de calidad y seguridad",
   "scripts": {
     "servicios": "docker compose up -d",
     "test": "npm run test:backend && npm run test:frontend && npm run test:navegador",

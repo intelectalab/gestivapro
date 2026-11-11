@@ -70,7 +70,7 @@ class Mifact
             'NUM_SERIE_CPE' => $invoice->series,
             'NUM_CORRE_CPE' => str_pad((string) $invoice->number, 8, '0', STR_PAD_LEFT),
             'COD_MND' => $invoice->currency,
-            'TXT_CORREO_ENVIO' => '', // el correo lo envía Sello de Software con los archivos
+            'TXT_CORREO_ENVIO' => '', // el correo lo envía GestivaPro con los archivos
             'COD_PRCD_CARGA' => '001',
             'MNT_TOT_GRAVADO' => $this->money($invoice->subtotal),
             'MNT_TOT_TRIB_IGV' => $this->money($invoice->igv),

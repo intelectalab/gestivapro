@@ -279,9 +279,9 @@ return new class extends Migration
     private function seedLegal(): void
     {
         $texts = [
-            'terminos' => "TEXTO DE EJEMPLO, pendiente de aprobación por asesoría legal.\nTérminos y condiciones de uso de Sello de Software: servicio por suscripción para gestionar proyectos de software, revisar su seguridad y emitir informes de auditoría.",
+            'terminos' => "TEXTO DE EJEMPLO, pendiente de aprobación por asesoría legal.\nTérminos y condiciones de uso de GestivaPro: servicio por suscripción para gestionar proyectos de software, revisar su seguridad y emitir informes de auditoría.",
             'privacidad' => "TEXTO DE EJEMPLO, pendiente de aprobación por asesoría legal.\nPolítica de privacidad: qué datos personales se recogen, para qué se usan, cuánto tiempo se guardan y cómo ejercer los derechos de acceso, rectificación, cancelación y oposición.",
-            'tratamiento' => "TEXTO DE EJEMPLO, pendiente de aprobación por asesoría legal.\nAcuerdo de tratamiento de datos personales (Ley 29733 y su reglamento): la organización cliente es titular del banco de datos y Sello de Software actúa como encargado del tratamiento.",
+            'tratamiento' => "TEXTO DE EJEMPLO, pendiente de aprobación por asesoría legal.\nAcuerdo de tratamiento de datos personales (Ley 29733 y su reglamento): la organización cliente es titular del banco de datos y GestivaPro actúa como encargado del tratamiento.",
         ];
         foreach ($texts as $kind => $body) {
             DB::table('legal_documents')->insert(['kind' => $kind, 'version' => '1.0', 'body' => $body, 'created_at' => now(), 'updated_at' => now()]);

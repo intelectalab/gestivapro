@@ -25,7 +25,7 @@ class NoticeMail extends Mailable
         public array $lines,
         public ?string $actionText = null,
         public ?string $actionUrl = null,
-        public string $brandName = 'Sello de Software',
+        public string $brandName = 'GestivaPro',
         public string $brandColor = '#1D4F91',
         public ?string $code = null,
         /** @var array{name: string, data: string, mime: string}|null adjunto opcional (reportes programados, S8-5) */

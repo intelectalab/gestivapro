@@ -862,7 +862,7 @@ export const ARTICLES: HelpArticle[] = [
     show: isPlatform,
     intro: 'La cuenta de Mercado Pago donde llegan los pagos de los planes y la facturación electrónica con Mifact (apagada de fábrica).',
     steps: [
-      'En Mercado Pago › Tus integraciones crea una aplicación «Sello de Software» y copia su Access Token (TEST- para probar, APP_USR- real), su clave pública y la clave secreta de los avisos.',
+      'En Mercado Pago › Tus integraciones crea una aplicación «GestivaPro» y copia su Access Token (TEST- para probar, APP_USR- real), su clave pública y la clave secreta de los avisos.',
       'Pégalas aquí y pulsa Guardar: te pide el código del segundo factor y Mercado Pago confirma de quién es la cuenta. Las claves se guardan cifradas y nunca se vuelven a mostrar.',
       'En Mercado Pago, configura la dirección de avisos que aparece aquí con los eventos «Pagos» y «Planes y suscripciones».',
       'Escribe los datos para transferencia: el cliente los ve al elegir esa forma de pago.',

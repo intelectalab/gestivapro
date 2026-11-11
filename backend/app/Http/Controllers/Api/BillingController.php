@@ -175,7 +175,7 @@ class BillingController extends Controller
         $path = $export->build($org->id);
         $this->audit->record('billing.export', 'Exportó todos los datos de la organización', $org, null, ['bytes' => filesize($path)]);
 
-        return response()->download($path, 'sello-de-software-'.$org->slug.'-'.now()->format('Ymd-His').'.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
+        return response()->download($path, 'gestivapro-'.$org->slug.'-'.now()->format('Ymd-His').'.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
     }
 
     /** S14-6: cerrar la cuenta (segundo factor y motivo). */

@@ -26,8 +26,8 @@ describe('armazón de la aplicación', () => {
       </MemoryRouter>,
     )
 
-    const brand = screen.getByRole('link', { name: 'Inicio de Sello de Software' })
-    expect(brand).toHaveTextContent('Sello de Software')
+    const brand = screen.getByRole('link', { name: 'Inicio de GestivaPro' })
+    expect(brand).toHaveTextContent('GestivaPro')
     expect(brand.querySelector('svg.default-logo')).not.toBeNull()
     expect(screen.getByRole('button', { name: /Cambiar a modo (oscuro|claro)/ })).toBeInTheDocument()
   })

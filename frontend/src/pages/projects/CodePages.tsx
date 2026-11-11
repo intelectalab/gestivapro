@@ -416,7 +416,7 @@ function ConnectionEditor({ data, reload }: { data: Connection; reload: () => Pr
       {repo && (
         <Card title="Aviso instantáneo de GitHub (webhook)">
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Con el webhook, GitHub avisa al instante y no hay que esperar 5 minutos. Necesita que Sello de Software tenga una dirección pública: se activa cuando haya dominio (D-01). Hasta entonces funciona la sincronización periódica.
+            Con el webhook, GitHub avisa al instante y no hay que esperar 5 minutos. Necesita que GestivaPro tenga una dirección pública: se activa cuando haya dominio (D-01). Hasta entonces funciona la sincronización periódica.
           </p>
           <div style={{ fontSize: 13.5 }}>Dirección: <code style={{ overflowWrap: 'anywhere' }}>{repo.hook_url}</code></div>
           <div style={{ fontSize: 13.5 }}>{repo.has_hook_secret ? 'Secreto guardado.' : 'Sin secreto todavía.'} {repo.last_hook_at && `Último aviso: ${dateTime(repo.last_hook_at)}.`}</div>

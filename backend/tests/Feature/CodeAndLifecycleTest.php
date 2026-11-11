@@ -388,6 +388,8 @@ class CodeAndLifecycleTest extends TestCase
             return $request->url() === 'https://hooks.ejemplo.com/tfa'
                 && $request->header('X-TaskFlow-Event')[0] === 'issue.moved'
                 && $request->header('X-TaskFlow-Signature')[0] === 'sha256='.hash_hmac('sha256', $request->body(), $secret)
+                && $request->header('X-GestivaPro-Event')[0] === 'issue.moved'
+                && $request->header('X-GestivaPro-Signature')[0] === $request->header('X-TaskFlow-Signature')[0]
                 && str_contains($request->body(), 'PCL-1');
         });
     }

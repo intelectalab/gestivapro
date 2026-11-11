@@ -1,4 +1,4 @@
-# Servicios de desarrollo de Sello de Software: base de datos, correo de pruebas y antivirus.
+# Servicios de desarrollo de GestivaPro: base de datos, correo de pruebas y antivirus.
 # Las claves se leen de .env (copiar .env.example y completar; .env no se sube al repositorio).
 services:
   postgres:
@@ -31,7 +31,7 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
-  # S7a: antivirus para los archivos que se suben (Sello de Software le envía cada archivo por el puerto 3310).
+  # S7a: antivirus para los archivos que se suben (GestivaPro le envía cada archivo por el puerto 3310).
   # La primera vez descarga sus firmas (unos minutos); después se actualizan solas.
   clamav:
     image: clamav/clamav:1.4

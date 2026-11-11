@@ -34,7 +34,7 @@ class DataExport
 
         $this->context->runForOrg($orgId, function () use ($zip): void {
             $zip->addFromString('LEEME.txt', implode("\n", [
-                'Exportación completa de la organización en Sello de Software ('.now()->format('d/m/Y H:i').').',
+                'Exportación completa de la organización en GestivaPro ('.now()->format('d/m/Y H:i').').',
                 'datos/*.json: una tabla por archivo, tal como está guardada (sin claves ni contraseñas).',
                 'csv/: incidencias y hallazgos para abrir en Excel.',
                 'adjuntos/: archivos subidos a los proyectos que pasaron el antivirus.',

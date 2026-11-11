@@ -82,7 +82,7 @@ class Signups
     {
         $email = Str::lower(trim($data['email']));
         if (User::where('email', $email)->exists()) {
-            $this->send($email, 'Ya tienes una cuenta en Sello de Software', 'Ya tienes una cuenta', [
+            $this->send($email, 'Ya tienes una cuenta en GestivaPro', 'Ya tienes una cuenta', [
                 'Alguien intentó registrar una empresa nueva con este correo, que ya tiene una cuenta.',
                 'Si fuiste tú, ingresa con tu cuenta. Para crear otra organización escríbenos y te ayudamos.',
                 'Si no fuiste tú, ignora este correo.',
@@ -96,7 +96,7 @@ class Signups
             'name' => trim($data['name']), 'email' => $email, 'password_hash' => Hash::make($data['password']),
             'accepted' => $accepted, 'ip' => $ip, 'expires_at' => now()->addHours(self::HOURS),
         ]);
-        $this->send($email, 'Confirma tu cuenta de Sello de Software', 'Confirma tu correo', [
+        $this->send($email, 'Confirma tu cuenta de GestivaPro', 'Confirma tu correo', [
             "Hola, {$data['name']}. Para crear la cuenta de {$data['business_name']} confirma tu correo.",
             'El enlace vale '.self::HOURS.' horas y sirve una sola vez. Tu prueba gratuita de '.config('billing.trial_days').' días empieza al confirmar.',
         ], 'Confirmar mi correo', '/registro/confirmar?token='.$token);

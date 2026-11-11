@@ -202,7 +202,7 @@ class PlatformOpsTest extends TestCase
         $this->assertTrue($state['ok']);
         $this->assertTrue($state['notified']);
         Mail::assertSent(NoticeMail::class, 2);
-        Mail::assertSent(NoticeMail::class, fn (NoticeMail $m) => $m->subjectLine === 'Sello de Software se recuperó');
+        Mail::assertSent(NoticeMail::class, fn (NoticeMail $m) => $m->subjectLine === 'GestivaPro se recuperó');
 
         // Una copia de hace más de 26 horas vuelve a fallar.
         Backup::query()->update(['created_at' => now()->subHours(30)]);

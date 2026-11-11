@@ -1,5 +1,5 @@
 /**
- * Plantillas para que el CI del equipo escanee y envíe los resultados a Sello de Software (S4 · paso 1).
+ * Plantillas para que el CI del equipo escanee y envíe los resultados a GestivaPro (S4 · paso 1).
  * Todo va fijado por versión y huella SHA-256 (las mismas que el runner, runner/Dockerfile):
  * desde el ataque a Trivy de 2026 no se usan etiquetas «latest» ni acciones sin fijar por commit.
  */
@@ -26,20 +26,20 @@ function install(indent: string): string {
 function scan(indent: string, project: string, commitVar: string, branchVar: string): string {
   return [
     'export LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONUTF8=1  # las reglas llevan tildes',
-    'curl -fsS -H "Authorization: Bearer $TASKFLOW_TOKEN" "$TASKFLOW_URL/api/v1/reglas" -o /tmp/tfa/taskflow-owasp.yml',
-    '/tmp/tfa/opengrep scan --config /tmp/tfa/taskflow-owasp.yml --sarif --output /tmp/tfa/out/opengrep.sarif . || true',
+    'curl -fsS -H "Authorization: Bearer $GESTIVAPRO_TOKEN" "$GESTIVAPRO_URL/api/v1/reglas" -o /tmp/tfa/gestivapro-owasp.yml',
+    '/tmp/tfa/opengrep scan --config /tmp/tfa/gestivapro-owasp.yml --sarif --output /tmp/tfa/out/opengrep.sarif . || true',
     '/tmp/tfa/gitleaks git . --redact --no-banner --exit-code 0 --report-format sarif --report-path /tmp/tfa/out/gitleaks.sarif || true',
     '/tmp/tfa/trivy fs --scanners vuln,misconfig,secret --skip-version-check --format json --output /tmp/tfa/out/trivy.json --exit-code 0 . || true',
     '/tmp/tfa/syft dir:. -q -o cyclonedx-json=/tmp/tfa/out/sbom.cdx.json || true',
     '# Se envían los archivos que cada motor haya dejado (si uno falla, llegan los demás).',
     'set --; for f in /tmp/tfa/out/*; do [ -s "$f" ] && set -- "$@" -F "files[]=@$f"; done',
-    `curl -fsS -X POST "$TASKFLOW_URL/api/v1/escaneos" -H "Authorization: Bearer $TASKFLOW_TOKEN" \\`,
+    `curl -fsS -X POST "$GESTIVAPRO_URL/api/v1/escaneos" -H "Authorization: Bearer $GESTIVAPRO_TOKEN" \\`,
     `  -F project=${project} -F commit=${commitVar} -F branch=${branchVar} "$@"`,
   ].map((l) => indent + l).join('\n')
 }
 
 export function githubActions(project: string): string {
-  return `name: Sello de Software
+  return `name: GestivaPro
 on: [push, pull_request]
 permissions:
   contents: read
@@ -53,17 +53,17 @@ jobs:
       - name: Instalar motores (versiones fijas, comprobadas por huella)
         run: |
 ${install('          ')}
-      - name: Escanear y enviar los resultados a Sello de Software
+      - name: Escanear y enviar los resultados a GestivaPro
         env:
-          TASKFLOW_URL: \${{ secrets.TASKFLOW_URL }}
-          TASKFLOW_TOKEN: \${{ secrets.TASKFLOW_TOKEN }}
+          GESTIVAPRO_URL: \${{ secrets.GESTIVAPRO_URL }}
+          GESTIVAPRO_TOKEN: \${{ secrets.GESTIVAPRO_TOKEN }}
         run: |
 ${scan('          ', project, '$GITHUB_SHA', '$GITHUB_REF_NAME')}
 `
 }
 
 export function gitlabCi(project: string): string {
-  return `taskflow-audit:
+  return `gestivapro:
   stage: test
   image: debian:bookworm-slim
   variables:

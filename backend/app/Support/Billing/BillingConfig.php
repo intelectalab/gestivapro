@@ -30,7 +30,7 @@ class BillingConfig
         'enabled' => false,
         'token' => null,
         'base_url' => 'https://demo.mifact.net.pe/api/invoiceService.svc/',
-        'issuer_ruc' => null, 'issuer_name' => null, 'issuer_trade_name' => 'Sello de Software', 'issuer_address' => null, 'issuer_ubigeo' => '150101',
+        'issuer_ruc' => null, 'issuer_name' => null, 'issuer_trade_name' => 'GestivaPro', 'issuer_address' => null, 'issuer_ubigeo' => '150101',
         'series_factura' => 'F001', 'series_boleta' => 'B001', 'series_nota_factura' => 'FC01', 'series_nota_boleta' => 'BC01',
         'first_number' => 1,
     ];

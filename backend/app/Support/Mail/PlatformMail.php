@@ -22,7 +22,7 @@ class PlatformMail
     /** Valores que llena el botón «Elastic Email» (como el ERP de cursos). */
     public const ELASTIC = ['host' => 'smtp.elasticemail.com', 'port' => 2525, 'encryption' => 'tls'];
 
-    public const DEFAULTS = ['host' => null, 'port' => 2525, 'encryption' => 'tls', 'username' => null, 'password' => null, 'from_address' => null, 'from_name' => 'Sello de Software'];
+    public const DEFAULTS = ['host' => null, 'port' => 2525, 'encryption' => 'tls', 'username' => null, 'password' => null, 'from_address' => null, 'from_name' => 'GestivaPro'];
 
     /** @return array<string, mixed> con la clave ya descifrada (solo para el servidor) */
     public static function settings(): array

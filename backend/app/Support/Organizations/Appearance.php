@@ -14,14 +14,14 @@ use App\Support\Tenancy\OrgContext;
 class Appearance
 {
     public const DEFAULTS = [
-        'product_name' => 'Sello de Software',
-        'display_name' => 'Sello de Software',
+        'product_name' => 'GestivaPro',
+        'display_name' => 'GestivaPro',
         'primary' => '#1D4F91',
         'accent' => '#D97706',
         'theme' => 'claro',
         'logo_url' => null,
         'favicon_url' => null,
-        'login_title' => 'Sello de Software',
+        'login_title' => 'GestivaPro',
         'login_text' => 'Gestión de proyectos de software con seguridad, Estándar mínimo de entrega y auditorías.',
         'login_background_url' => null,
         'footer' => null,

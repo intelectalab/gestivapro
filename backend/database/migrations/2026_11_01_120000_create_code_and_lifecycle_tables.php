@@ -151,7 +151,7 @@ return new class extends Migration
             $table->unique(['project_id', 'name']);
         });
 
-        // Lo que se instaló en cada entorno. Sello de Software registra; no despliega.
+        // Lo que se instaló en cada entorno. GestivaPro registra; no despliega.
         Schema::create('deployments', function (Blueprint $table) {
             $table->id();
             $table->foreignUuid('org_id')->constrained('organizations')->cascadeOnDelete();

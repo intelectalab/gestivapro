@@ -50,7 +50,7 @@ class CreateSuperadmin extends Command
 
         $token = Password::broker('invitaciones')->createToken($user);
         $url = rtrim(config('app.frontend_url'), '/').'/restablecer?token='.$token.'&email='.urlencode($user->email);
-        $mailer->send($user->email, 'Crea tu contraseña de superadministrador', 'Bienvenido a Sello de Software', [
+        $mailer->send($user->email, 'Crea tu contraseña de superadministrador', 'Bienvenido a GestivaPro', [
             'Te dieron acceso como superadministrador de la instalación.',
             'Crea tu contraseña con el botón. El enlace vence en 24 horas. Al ingresar, tendrás que activar el segundo factor.',
         ], 'Crear mi contraseña', $url);

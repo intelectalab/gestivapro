@@ -1,8 +1,8 @@
-# Reglas propias de Sello de Software para datos personales (S13-4, Ley 29733). Se corren aparte, también
+# Reglas propias de GestivaPro para datos personales (S13-4, Ley 29733). Se corren aparte, también
 # sobre carpetas de pruebas y registros, que las reglas de código ignoran.
 rules:
   # ---------- S13-4 · Datos personales (Ley 29733) ----------
-  # Buscan en cualquier archivo (código, datos de prueba, registros). Sello de Software enmascara el valor
+  # Buscan en cualquier archivo (código, datos de prueba, registros). GestivaPro enmascara el valor
   # al recibir el resultado y descarta los números de tarjeta que no pasan la verificación Luhn.
   - id: tfa.pii.tarjeta
     languages: [generic]

@@ -204,7 +204,7 @@ function EnvironmentsTab() {
   ]
 
   return (
-    <CycleShell slug="entornos" intro="Qué versión está en cada entorno. Sello de Software registra los despliegues; no instala nada en los servidores.">
+    <CycleShell slug="entornos" intro="Qué versión está en cada entorno. GestivaPro registra los despliegues; no instala nada en los servidores.">
       <Card title="Entornos">
         <Table columns={envCols} rows={data?.environments ?? []} rowKey={(e) => e.id} empty={data ? 'Sin entornos.' : 'Cargando…'} />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

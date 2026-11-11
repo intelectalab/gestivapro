@@ -14,7 +14,7 @@ class OrgSettings
 {
     public const DEFAULTS = [
         'general' => [
-            'app_name' => 'Sello de Software',
+            'app_name' => 'GestivaPro',
             'public_url' => null,
             'timezone' => 'America/Lima',
         ],

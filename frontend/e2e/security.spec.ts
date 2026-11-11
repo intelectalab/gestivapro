@@ -46,7 +46,7 @@ test('la líder registra un sitio web, ZAP queda bloqueado sin carta, sube resul
   await page.getByLabel('Nombre del token').fill(`CI ${Date.now()}`)
   await page.getByRole('button', { name: 'Crear token' }).click()
   await expect(page.getByText(/Token \(cópialo ahora, no se vuelve a mostrar\): tfc_/)).toBeVisible()
-  await expect(page.getByText('.github/workflows/taskflow-audit.yml')).toBeVisible()
+  await expect(page.getByText('.github/workflows/gestivapro.yml')).toBeVisible()
 })
 
 test('un desarrollador ve la seguridad de PCL pero no administra activos ni tokens', async ({ page }) => {
