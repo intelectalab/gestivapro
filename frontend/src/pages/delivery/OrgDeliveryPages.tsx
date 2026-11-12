@@ -151,7 +151,7 @@ export function HomeDashboard() {
   )
 }
 
-type DeliverySettings = { sla_critica: number; sla_alta: number; sla_media: number; sla_baja: number; cvss_critical: number; cvss_high: number; epss_high: number; block_from: 'critica' | 'alta' | 'media'; warn_days: number; require_threat_model: boolean; scan_timeout: number }
+type DeliverySettings = { sla_critica: number; sla_alta: number; sla_media: number; sla_baja: number; cvss_critical: number; cvss_high: number; epss_high: number; block_from: 'critica' | 'alta' | 'media'; warn_days: number; require_threat_model: boolean; scan_timeout: number; snippet_days?: number }
 
 /** Configuración · Seguridad y entrega (S5): plazos, prioridad, bloqueo de Producción y avisos. */
 export function DeliverySettingsPage() {
@@ -212,6 +212,7 @@ function DeliverySettingsForm({ initial }: { initial: DeliverySettings }) {
             {[15, 30, 60].map((m) => <option key={m} value={m}>{m} minutos</option>)}
           </SelectField>
           <TextField label="Guardar archivos crudos" value="180 días" readOnly disabled hint="los hallazgos se conservan" />
+          <TextField label="Guardar el fragmento de código de los hallazgos cerrados" type="number" min={90} max={1825} value={v.snippet_days ?? 365} onChange={num('snippet_days')} hint="días (de 90 a 1825); después se borra el fragmento y el hallazgo queda" error={form.field('snippet_days')} />
           <TextField label="Tamaño máximo de un resultado" value="20 MB" readOnly disabled />
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>El tiempo máximo se aplica a los perfiles de escaneo nuevos. El segundo factor de los administradores se cambia en Seguridad de acceso.</p>

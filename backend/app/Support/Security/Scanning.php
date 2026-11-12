@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Models\Finding;
 use App\Models\Organization;
 use App\Models\Repository;
 use App\Models\ScanArtifact;
@@ -11,6 +12,8 @@ use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Billing\PlanLimits;
+use App\Support\Delivery\DeliverySettings;
+use App\Support\Network\PublicAddress;
 use App\Support\Projects\Activities;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\Crypt;
@@ -58,6 +61,7 @@ class Scanning
             ! $asset->active => 'Ese activo está retirado.',
             $engines === [] => 'El perfil del activo no tiene motores.',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
+            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($asset->ref)) !== null => $internal,
             $asset->kind === 'zip' && ! $asset->file_path => 'Primero sube el archivo ZIP del activo.',
             $asset->kind === 'api' && ! $asset->file_path => 'Primero sube la definición OpenAPI de la API.',
             $asset->kind === 'movil' && ! $asset->file_path => 'Primero sube el archivo de la app (APK o IPA).',
@@ -119,6 +123,13 @@ class Scanning
 
                     return null;
                 }
+                // S25 (SEC-16): el nombre pudo pasar a apuntar a una red interna mientras esperaba.
+                if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($job->asset->ref)) !== null) {
+                    $job->appendLog('No se ejecutó: '.$internal);
+                    $job->forceFill(['status' => 'fallo', 'error' => 'La dirección es interna: no se escanea.', 'finished_at' => now()])->save();
+
+                    return null;
+                }
 
                 $job->appendLog("Trabajo {$job->id} tomado por {$runner->name}");
                 $job->forceFill(['status' => 'corriendo', 'runner_id' => $runner->id, 'started_at' => now(), 'attempts' => $job->attempts + 1])->save();
@@ -139,6 +150,26 @@ class Scanning
                     $job->forceFill(['status' => 'fallo', 'error' => 'Tiempo máximo excedido.', 'finished_at' => now()])->save();
                     $count++;
                 }
+            }
+
+            return $count;
+        });
+    }
+
+    /**
+     * S25 (SEC-20): vacía el fragmento de código de los hallazgos cerrados (cerrado, falso positivo o
+     * riesgo aceptado) que llevan más días sin cambios que los que fijó su organización (365 de fábrica).
+     */
+    public function purgeSnippets(): int
+    {
+        return $this->context->runAsSystem(function (): int {
+            $count = 0;
+            $orgIds = Finding::whereNotIn('status', Finding::OPEN)->whereNotNull('snippet')->distinct()->pluck('org_id');
+            foreach ($orgIds as $orgId) {
+                $days = (int) (DeliverySettings::forOrg($orgId)['snippet_days'] ?? 365);
+                $count += Finding::where('org_id', $orgId)->whereNotIn('status', Finding::OPEN)->whereNotNull('snippet')
+                    ->where('updated_at', '<', now()->subDays($days))
+                    ->update(['snippet' => null, 'snippet_purged_at' => now()]);
             }
 
             return $count;

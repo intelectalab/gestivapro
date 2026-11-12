@@ -65,6 +65,7 @@ class OrgSettings
             'warn_days' => 3,
             'require_threat_model' => false, // llega en S13
             'scan_timeout' => 30,
+            'snippet_days' => 365, // S25 (SEC-20): días que se guarda el fragmento de un hallazgo cerrado
         ],
         // S12-5: asistente con IA, apagado de fábrica; la organización pone su propia clave.
         'ai' => [

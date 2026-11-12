@@ -22,6 +22,7 @@ class ScheduleScans extends Command
     {
         $expired = $scanning->expire();
         $purged = $scanning->purgeArtifacts();
+        $scanning->purgeSnippets();
         $now = now();
         $due = $context->runAsSystem(fn () => ScanProfile::with('asset')->whereIn('schedule', ['diario', 'semanal'])->where('run_hour', $now->hour)->get()
             ->filter(fn (ScanProfile $p) => ($p->schedule === 'diario' || $p->run_weekday === $now->dayOfWeekIso) && (! $p->last_run_at || $p->last_run_at->lt($now->copy()->subHours(20)))));

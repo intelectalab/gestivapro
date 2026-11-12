@@ -20,11 +20,11 @@ class Finding extends Model
 
     public const LEVELS_NAMES = ['critica' => 'Crítica', 'alta' => 'Alta', 'media' => 'Media', 'baja' => 'Baja'];
 
-    protected $fillable = ['project_id', 'asset_id', 'fingerprint', 'title', 'category', 'engine', 'rule_id', 'cwe', 'cve', 'package', 'package_version', 'fixed_version', 'cvss', 'severity', 'priority', 'priority_reason', 'status', 'file', 'line', 'location', 'snippet', 'description', 'first_seen_job_id', 'last_seen_job_id', 'first_seen_at', 'last_seen_at', 'closed_at', 'reopened_count', 'assignee_id', 'due_on', 'issue_id', 'decision_reason', 'decision_expires_on', 'decided_by', 'decided_at', 'fixed_at'];
+    protected $fillable = ['project_id', 'asset_id', 'fingerprint', 'title', 'category', 'engine', 'rule_id', 'cwe', 'cve', 'package', 'package_version', 'fixed_version', 'cvss', 'severity', 'priority', 'priority_reason', 'status', 'file', 'line', 'location', 'snippet', 'description', 'first_seen_job_id', 'last_seen_job_id', 'first_seen_at', 'last_seen_at', 'closed_at', 'reopened_count', 'assignee_id', 'due_on', 'issue_id', 'decision_reason', 'decision_expires_on', 'decided_by', 'decided_at', 'fixed_at', 'snippet_purged_at'];
 
     protected function casts(): array
     {
-        return ['cvss' => 'float', 'first_seen_at' => 'datetime', 'last_seen_at' => 'datetime', 'closed_at' => 'datetime', 'due_on' => 'date', 'decision_expires_on' => 'date', 'decided_at' => 'datetime', 'fixed_at' => 'datetime'];
+        return ['cvss' => 'float', 'first_seen_at' => 'datetime', 'last_seen_at' => 'datetime', 'closed_at' => 'datetime', 'due_on' => 'date', 'decision_expires_on' => 'date', 'decided_at' => 'datetime', 'fixed_at' => 'datetime', 'snippet_purged_at' => 'datetime'];
     }
 
     public function project(): BelongsTo

@@ -77,6 +77,21 @@ class IntegrationController extends ProjectBaseController
         return response()->json(['message' => 'Webhook guardado.']);
     }
 
+    /** S25 (SEC-18): cambia el secreto de un webhook genérico. El nuevo se muestra una sola vez. */
+    public function rotate(Project $project, int $webhook, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'manage');
+        $hook = Webhook::where('project_id', $project->id)->findOrFail($webhook);
+        if ($hook->format !== 'generico') {
+            return response()->json(['message' => 'Los webhooks de Slack no usan secreto.'], 422);
+        }
+        $secret = Str::random(40);
+        $hook->forceFill(['secret_encrypted' => $secret])->save();
+        $audit->record('webhook.rotate', "Cambió el secreto del webhook «{$hook->name}» en {$project->key}", $hook);
+
+        return response()->json(['data' => ['secret' => $secret], 'message' => 'Secreto cambiado. Cópialo ahora y actualízalo en el sistema que recibe los avisos: el anterior ya no sirve.']);
+    }
+
     public function destroy(Project $project, int $webhook, AuditLogger $audit): JsonResponse
     {
         $this->authorizeChange($project, 'manage');

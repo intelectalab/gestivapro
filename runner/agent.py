@@ -15,15 +15,18 @@ S13: el runner DAST también prueba API con su definición OpenAPI; el de códig
 """
 
 import base64
+import ipaddress
 import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import zipfile
@@ -120,10 +123,36 @@ def run(cmd, job, cwd, env=None, ok_codes=(0,)):
     return True
 
 
+MAX_ZIP_FILES = 20000
+
+
+def public_target(url):
+    """S25 (SEC-16): None si la dirección resuelve solo a IP públicas; si no, el motivo.
+    Se revisa justo antes de ZAP, por si el nombre cambió de IP después de ponerlo en cola."""
+    host = (urllib.parse.urlsplit(url).hostname or "").strip("[]")
+    if not host:
+        return "la dirección no tiene nombre de servidor"
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        return f"no se encontró la dirección de {host}"
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        # is_global descarta redes privadas, la propia máquina, enlace local (metadata de la nube) y CGNAT.
+        if not ip.is_global or ip in ipaddress.ip_network("100.64.0.0/10"):
+            return f"{host} apunta a una dirección interna ({ip}): no se escanea"
+    return None
+
+
 def safe_extract(zip_path, dest):
-    """Descomprime sin dejar que un archivo escape de la carpeta (zip slip) ni pase del tamaño máximo."""
+    """Descomprime sin dejar que un archivo escape de la carpeta (zip slip) ni pase del tamaño
+    ni de la cantidad de archivos máximos (S25: 20 000)."""
     total = 0
     with zipfile.ZipFile(zip_path) as zf:
+        if len(zf.infolist()) > MAX_ZIP_FILES:
+            raise ValueError(f"el ZIP tiene más de {MAX_ZIP_FILES} archivos")
         for info in zf.infolist():
             target = os.path.realpath(os.path.join(dest, info.filename))
             if not target.startswith(os.path.realpath(dest) + os.sep):
@@ -138,15 +167,19 @@ def prepare(job, work, config):
     src = job.source
     target = os.path.join(work, "src")
     if src["type"] == "git":
-        args = ["git", "-c", "credential.helper=", "-c", "core.askPass=true"]
+        # S25 (SEC-03): solo https, y la dirección va después de «--» para que no se lea como opción.
+        if not str(src.get("url", "")).startswith("https://"):
+            raise RuntimeError("solo se clonan repositorios por https")
+        args = ["git", "-c", "credential.helper=", "-c", "core.askPass=true", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always"]
         if src.get("token"):
             basic = base64.b64encode(f"x-access-token:{src['token']}".encode()).decode()
             args += ["-c", f"http.extraHeader=Authorization: Basic {basic}"]
-        args += ["clone", "--depth", "1", "--quiet"]
+        # Historial completo (no solo el último commit): Gitleaks busca claves en todos los commits.
+        args += ["clone", "--quiet", "--no-tags"]
         if src.get("branch"):
             args += ["--branch", src["branch"]]
-        args += [src["url"], target]
-        job.log("Clonando el repositorio" + (f" (rama {src['branch']})" if src.get("branch") else ""))
+        args += ["--", src["url"], target]
+        job.log("Clonando el repositorio con su historial" + (f" (rama {src['branch']})" if src.get("branch") else ""))
         if not run(args, job, work, env={"GIT_TERMINAL_PROMPT": "0"}):
             raise RuntimeError("no se pudo clonar el repositorio (¿privado y sin token en Código › Conexión?)")
         src["token"] = None  # ya no hace falta
@@ -232,6 +265,9 @@ def scan_code(job, work, target, config):
 
 
 def scan_web(job, work):
+    problem = public_target(job.source["url"])
+    if problem:
+        raise RuntimeError(problem)
     out = os.path.join(work, "out")
     os.makedirs(out, mode=0o777)
     os.chmod(out, 0o777)
@@ -259,6 +295,9 @@ def download(job, work, name):
 
 def scan_api(job, work):
     """S13-1: ZAP prueba cada ruta de la definición OpenAPI contra la dirección del activo."""
+    problem = public_target(job.source["url"])
+    if problem:
+        raise RuntimeError(problem)
     out = os.path.join(work, "out")
     os.makedirs(out, mode=0o777)
     spec = download(job, "/zap/wrk", "openapi-spec")

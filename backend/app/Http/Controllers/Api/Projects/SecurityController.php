@@ -13,6 +13,7 @@ use App\Models\SecAsset;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\PlanLimits;
 use App\Support\Delivery\DeliverySettings;
+use App\Support\Network\PublicAddress;
 use App\Support\Projects\Activities;
 use App\Support\Security\Coverage;
 use App\Support\Security\ScanIngest;
@@ -271,6 +272,18 @@ class SecurityController extends ProjectBaseController
         ]]);
     }
 
+    /** S25 (SEC-17): comparación de un escaneo de rama o de pull request con la rama principal. */
+    public function job(Project $project, int $job): JsonResponse
+    {
+        $this->authorizeProject($project, 'sec_view');
+        $model = ScanJob::with('asset:id,name,kind,branch')->where('project_id', $project->id)->findOrFail($job);
+
+        return response()->json(['data' => $this->jobSummary($model) + [
+            'asset' => $model->asset?->only(['id', 'name', 'kind', 'branch']),
+            'diff' => $model->branch_diff,
+        ]]);
+    }
+
     /** «Escanear ahora»: deja el trabajo en cola para un runner. */
     public function scanNow(Request $request, Project $project, Scanning $scanning): JsonResponse
     {
@@ -405,6 +418,7 @@ class SecurityController extends ProjectBaseController
             'criticality' => $a->criticality,
             'environment' => $a->environment,
             'active' => $a->active,
+            'internal' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) && PublicAddress::scanTargetProblem($a->ref, false, false) !== null,
             'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
             'file' => in_array($a->kind, SecAsset::WITH_FILE, true) ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256, 'name' => $a->meta['file_name'] ?? null] : null,
             'credentials' => in_array($a->kind, ['nube', 'api'], true) ? ['has' => $a->secret_encrypted !== null, 'provider' => $a->meta['provider'] ?? null] : null,
@@ -424,6 +438,9 @@ class SecurityController extends ProjectBaseController
             'error' => $j->error,
             'commit' => $j->commit_sha ? substr($j->commit_sha, 0, 7) : null,
             'branch' => $j->branch,
+            'scope' => $j->scope,
+            'pr' => $j->pr_number,
+            'source_branch' => $j->source_branch,
             'queued_at' => $j->queued_at?->toIso8601String(),
             'started_at' => $j->started_at?->toIso8601String(),
             'finished_at' => $j->finished_at?->toIso8601String(),
@@ -470,6 +487,10 @@ class SecurityController extends ProjectBaseController
             'movil' => preg_match('/^[\w .()-]{1,150}\.(apk|ipa)$/i', $ref) === 1,
             'nube' => preg_match('/^(aws|azure|gcp):[\w .:@-]{1,120}$/', $ref) === 1,
         };
+        // S25 (SEC-16): los sitios y API a escanear deben ser públicos (nada de redes internas ni la metadata de la nube).
+        if ($ok && in_array($kind, SecAsset::NEEDS_LETTER, true) && ($problem = PublicAddress::scanTargetProblem($ref))) {
+            $this->fieldError('ref', $problem, true);
+        }
         if (! $ok) {
             $this->fieldError('ref', match ($kind) {
                 'repo' => 'Escribe la dirección del repositorio, por ejemplo https://github.com/pcl/portal-pagos',

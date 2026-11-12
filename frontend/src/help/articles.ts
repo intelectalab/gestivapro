@@ -167,6 +167,7 @@ export const ARTICLES: HelpArticle[] = [
       'Umbrales de prioridad: CVSS y EPSS. Lo que está en el catálogo KEV siempre es crítico.',
       'Desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes se avisa de una entrega.',
       'Tiempo máximo de escaneo, días que se guardan los archivos crudos y tamaño máximo de un resultado.',
+      'Días que se guarda el fragmento de código de los hallazgos cerrados (365 de fábrica, de 90 a 1825): después se borra el fragmento y el hallazgo queda, con el aviso «Fragmento borrado por retención».',
       'Cada cambio queda en la auditoría con el valor anterior y el nuevo.',
     ],
     fail: 'los cambios se aplican a los hallazgos nuevos; los que ya existen conservan su plazo.',
@@ -522,8 +523,11 @@ export const ARTICLES: HelpArticle[] = [
       'Guárdalo como secreto del repositorio (no lo pegues en el código).',
       'Copia la plantilla de GitHub Actions o GitLab CI y súbela al repositorio.',
       'Haz un cambio y revisa que el escaneo aparezca en «Perfiles y escaneos».',
+      'En un pull request la plantilla envía el commit real del PR, su número y la rama de origen. Ese escaneo se compara con la rama principal («N nuevos respecto a main») y no cierra, reabre ni cuenta para plazos, Estándar o puertas: lo ves con el botón «Comparación».',
+      'Un push a otra rama también es un escaneo de rama. Solo el escaneo de la rama del activo (o sin rama) cambia los hallazgos.',
+      'Para que el CI espere el resultado, consulta GET /api/v1/escaneos/NÚMERO con el mismo token (el número llega al enviar).',
     ],
-    fail: 'si no llega nada, revisa que el token no esté revocado ni vencido y que la dirección del sistema sea la correcta.',
+    fail: 'si no llega nada, revisa que el token no esté revocado ni vencido y que la dirección del sistema sea la correcta. Si un CI viejo usa TASKFLOW_URL y TASKFLOW_TOKEN, sigue funcionando.',
   },
   {
     slug: 'activos-y-escaneos',
@@ -536,6 +540,7 @@ export const ARTICLES: HelpArticle[] = [
     steps: [
       'Registra el activo con su criticidad y entorno: la criticidad sube la prioridad de sus hallazgos.',
       'Para escanear una dirección web con ZAP, sube la carta de autorización en PDF con su vigencia.',
+      'Solo se escanean sitios públicos: no se aceptan direcciones de redes privadas, de la propia máquina (localhost), CGNAT ni la metadata de la nube. Se revisa al registrar, al poner en cola y otra vez en el runner antes de ZAP.',
       'En el perfil eliges los motores, la frecuencia (diaria, semanal o manual) y el tiempo máximo.',
       '«Escanear ahora» lo deja en cola para el runner; también puedes subir resultados a mano.',
     ],
@@ -650,6 +655,26 @@ export const ARTICLES: HelpArticle[] = [
     fail: 'si no puedes agregar, necesitas «Administrar» en el proyecto.',
   },
   {
+    slug: 'webhooks-firmados',
+    title: 'Webhooks firmados',
+    cat: 'Proyectos e incidencias',
+    aud: 'líderes y desarrollo',
+    goto: '/proyectos/:key/configuracion/integraciones',
+    match: [/^\/proyectos\/[^/]+\/configuracion\/integraciones/],
+    intro: 'Cómo comprobar que un aviso viene de GestivaPro y no es una copia reenviada.',
+    steps: [
+      'Cada aviso genérico llega con X-GestivaPro-Event, X-GestivaPro-Timestamp (hora en segundos) y X-GestivaPro-Signature.',
+      'Calcula HMAC-SHA256 de «hora.cuerpo» (la hora, un punto y el cuerpo tal como llegó) con el secreto y compáralo con lo que va después de «sha256=». Usa una comparación de tiempo constante.',
+      'Rechaza el aviso si la hora tiene más de 5 minutos de diferencia con la tuya: así nadie reenvía un aviso viejo.',
+      'Si el destino falla, GestivaPro lo intenta 3 veces en total (al momento, al minuto y a los 5 minutos), con 10 segundos de espera cada vez.',
+      '«Cambiar secreto» crea uno nuevo y lo muestra una sola vez; el anterior deja de servir al instante.',
+    ],
+    code: `$hora = $_SERVER['HTTP_X_GESTIVAPRO_TIMESTAMP'];
+$esperada = 'sha256='.hash_hmac('sha256', $hora.'.'.file_get_contents('php://input'), $secreto);
+$valida = hash_equals($esperada, $_SERVER['HTTP_X_GESTIVAPRO_SIGNATURE'] ?? '') && abs(time() - (int) $hora) <= 300;`,
+    fail: 'las cabeceras X-TaskFlow-Event y X-TaskFlow-Signature siguen llegando (firman solo el cuerpo) para no romper a quien ya las usa; se quitarán más adelante con aviso.',
+  },
+  {
     slug: 'config-proyecto',
     title: 'Configurar el proyecto',
     cat: 'Proyectos e incidencias',
@@ -660,7 +685,7 @@ export const ARTICLES: HelpArticle[] = [
     steps: [
       'General: nombre, visibilidad, si aplica el Estándar mínimo, archivar.',
       'Flujo: estados y reglas de quién puede mover, aprobación y criterios.',
-      'Integraciones: webhooks firmados y Slack, con botón «Probar».',
+      'Integraciones: webhooks firmados y Slack, con botón «Probar» y «Cambiar secreto».',
     ],
     fail: 'un proyecto archivado es de solo lectura; reactívalo para cambiarlo.',
   },

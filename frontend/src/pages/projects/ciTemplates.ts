@@ -23,7 +23,12 @@ function install(indent: string): string {
   return lines.map((l) => indent + l).join('\n')
 }
 
-function scan(indent: string, project: string, commitVar: string, branchVar: string): string {
+/**
+ * S25 (SEC-17): lo que se envía sale de SCAN_COMMIT, SCAN_BRANCH, SCAN_PR y SCAN_SOURCE, que cada CI llena.
+ * En un pull request va el commit real del PR (no el de fusión temporal), su número y la rama de origen:
+ * así GestivaPro lo compara con la rama principal sin cerrar ni reabrir sus hallazgos.
+ */
+function scan(indent: string, project: string): string {
   return [
     'export LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONUTF8=1  # las reglas llevan tildes',
     'curl -fsS -H "Authorization: Bearer $GESTIVAPRO_TOKEN" "$GESTIVAPRO_URL/api/v1/reglas" -o /tmp/tfa/gestivapro-owasp.yml',
@@ -33,8 +38,9 @@ function scan(indent: string, project: string, commitVar: string, branchVar: str
     '/tmp/tfa/syft dir:. -q -o cyclonedx-json=/tmp/tfa/out/sbom.cdx.json || true',
     '# Se envían los archivos que cada motor haya dejado (si uno falla, llegan los demás).',
     'set --; for f in /tmp/tfa/out/*; do [ -s "$f" ] && set -- "$@" -F "files[]=@$f"; done',
+    '[ -n "${SCAN_PR:-}" ] && set -- "$@" -F "pr=$SCAN_PR" -F "source_branch=${SCAN_SOURCE:-}"',
     `curl -fsS -X POST "$GESTIVAPRO_URL/api/v1/escaneos" -H "Authorization: Bearer $GESTIVAPRO_TOKEN" \\`,
-    `  -F project=${project} -F commit=${commitVar} -F branch=${branchVar} "$@"`,
+    `  -F project=${project} -F "commit=$SCAN_COMMIT" -F "branch=$SCAN_BRANCH" "$@"`,
   ].map((l) => indent + l).join('\n')
 }
 
@@ -50,6 +56,8 @@ jobs:
       - uses: ${CHECKOUT}
         with:
           fetch-depth: 0
+          # En un pull request se escanea el commit real del PR, no el de fusión temporal.
+          ref: \${{ github.event.pull_request.head.sha || github.sha }}
       - name: Instalar motores (versiones fijas, comprobadas por huella)
         run: |
 ${install('          ')}
@@ -57,8 +65,12 @@ ${install('          ')}
         env:
           GESTIVAPRO_URL: \${{ secrets.GESTIVAPRO_URL }}
           GESTIVAPRO_TOKEN: \${{ secrets.GESTIVAPRO_TOKEN }}
+          SCAN_COMMIT: \${{ github.event.pull_request.head.sha || github.sha }}
+          SCAN_BRANCH: \${{ github.base_ref || github.ref_name }}
+          SCAN_PR: \${{ github.event.pull_request.number }}
+          SCAN_SOURCE: \${{ github.head_ref }}
         run: |
-${scan('          ', project, '$GITHUB_SHA', '$GITHUB_REF_NAME')}
+${scan('          ', project)}
 `
 }
 
@@ -74,6 +86,11 @@ export function gitlabCi(project: string): string {
     - |
 ${install('      ')}
     - |
-${scan('      ', project, '$CI_COMMIT_SHA', '$CI_COMMIT_REF_NAME')}
+      # En un merge request se envía el commit de la rama de origen, su número y las dos ramas.
+      SCAN_COMMIT="\${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+      SCAN_BRANCH="\${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-$CI_COMMIT_REF_NAME}"
+      SCAN_PR="\${CI_MERGE_REQUEST_IID:-}"
+      SCAN_SOURCE="\${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}"
+${scan('      ', project)}
 `
 }

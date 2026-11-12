@@ -68,12 +68,15 @@ class ScanIngest
         $asset = $job->asset;
         $seen = [];
         $engines = [];
-        $counts = ['nuevos' => 0, 'repetidos' => 0, 'cerrados' => 0, 'componentes' => 0];
+        $branch = $job->isBranchScan();
+        $counts = $branch ? ['nuevos' => 0, 'repetidos' => 0, 'ya_no_aparecen' => 0, 'componentes' => 0] : ['nuevos' => 0, 'repetidos' => 0, 'cerrados' => 0, 'componentes' => 0];
+        $branchSeen = [];
+        $diff = null;
         $errors = [];
         $this->newCritical = [];
 
         try {
-            DB::transaction(function () use ($job, $asset, &$seen, &$engines, &$counts, &$errors): void {
+            DB::transaction(function () use ($job, $asset, $branch, &$seen, &$branchSeen, &$diff, &$engines, &$counts, &$errors): void {
                 foreach (ScanArtifact::where('job_id', $job->id)->orderBy('id')->get() as $artifact) {
                     try {
                         $detected = ResultParser::detect((string) Storage::disk('local')->get($artifact->path));
@@ -87,7 +90,7 @@ class ScanIngest
                     $engines[$parsed['engine']] = true;
                     $counts['componentes'] += $parsed['components'];
                     // S10: el SBOM de la rama principal pasa a ser el inventario vigente del activo.
-                    if (in_array($detected['format'], ['cyclonedx', 'spdx'], true)) {
+                    if (! $branch && in_array($detected['format'], ['cyclonedx', 'spdx'], true)) {
                         app(Sbom::class)->ingest($job, $asset, $detected['format'], $detected['data']);
                     }
                     $artifact->forceFill(['engine' => $parsed['engine'], 'format' => $detected['format'], 'results' => count($parsed['findings']) ?: $parsed['components']])->save();
@@ -97,8 +100,22 @@ class ScanIngest
                             continue; // El mismo hallazgo dos veces en el mismo escaneo cuenta una.
                         }
                         $seen[$f['fingerprint']] = true;
-                        $counts[$this->upsert($job, $asset, $f) ? 'nuevos' : 'repetidos']++;
+                        if ($branch) {
+                            $branchSeen[$f['fingerprint']] = ['title' => $f['title'], 'severity' => $f['severity'], 'engine' => $f['engine'], 'category' => $f['category'] ?? null, 'file' => $f['file'] ?? null, 'line' => $f['line'] ?? null, 'location' => $f['location'] ?? null];
+                        } else {
+                            $counts[$this->upsert($job, $asset, $f) ? 'nuevos' : 'repetidos']++;
+                        }
                     }
+                }
+
+                // S25 (SEC-17): la rama o el PR solo se compara con lo abierto en la rama principal.
+                if ($branch) {
+                    $diff = $this->compareWithMain($asset, array_keys($engines), $branchSeen);
+                    $counts['nuevos'] = $diff['new_count'];
+                    $counts['repetidos'] = count($branchSeen) - $diff['new_count'];
+                    $counts['ya_no_aparecen'] = $diff['gone_count'];
+
+                    return;
                 }
 
                 // Lo que estaba abierto, lo buscó el mismo motor y ya no apareció: se cierra.
@@ -130,8 +147,16 @@ class ScanIngest
             'error' => $engineList === [] ? Str::limit(implode(' ', $errors) ?: 'No llegó ningún archivo de resultados válido.', 490) : null,
             'engines' => $job->engines ?: $engineList,
             'summary' => $counts + ['motores' => $engineList],
+            'branch_diff' => $diff,
             'finished_at' => now(),
         ])->save();
+
+        if ($branch) {
+            $where = $job->pr_number ? "pull request #{$job->pr_number}" : "rama {$job->branch}";
+            Activities::log($job->project, null, 'security.scan', "Escaneo de {$asset->name} ({$where}): {$counts['nuevos']} nuevos respecto a la rama principal y {$counts['ya_no_aparecen']} que ya no aparecen");
+
+            return;
+        }
 
         foreach ($this->newCritical as $critical) {
             app(Automations::class)->fire($job->project, 'finding_critical', ['finding' => $critical]);
@@ -147,6 +172,31 @@ class ScanIngest
         }
 
         Activities::log($job->project, null, 'security.scan', "Escaneo de {$asset->name}: {$counts['nuevos']} nuevos, {$counts['repetidos']} repetidos y {$counts['cerrados']} cerrados");
+    }
+
+    /**
+     * Compara lo que vio un escaneo de rama con lo abierto en la rama principal del mismo activo.
+     *
+     * @param  list<string>  $engines
+     * @param  array<string, array<string, mixed>>  $seen  huella => datos del hallazgo
+     * @return array{new_count: int, gone_count: int, new: list<array<string, mixed>>, gone: list<array<string, mixed>>}
+     */
+    private function compareWithMain(SecAsset $asset, array $engines, array $seen): array
+    {
+        $open = Finding::where('asset_id', $asset->id)->whereIn('status', Finding::OPEN)->get(['id', 'fingerprint', 'title', 'priority', 'engine', 'file', 'line']);
+        $openFingerprints = $open->pluck('fingerprint')->flip();
+        $order = ['critica' => 0, 'alta' => 1, 'media' => 2, 'baja' => 3, 'info' => 4];
+        $new = collect($seen)->reject(fn ($f, $fp) => $openFingerprints->has($fp))->values()
+            ->sortBy(fn ($f) => $order[$f['severity']] ?? 9)->values();
+        $gone = $open->filter(fn (Finding $f) => in_array($f->engine, $engines, true) && ! isset($seen[$f->fingerprint]))
+            ->sortBy(fn (Finding $f) => $order[$f->priority] ?? 9)->values();
+
+        return [
+            'new_count' => $new->count(),
+            'gone_count' => $gone->count(),
+            'new' => $new->take(200)->all(),
+            'gone' => $gone->take(200)->map(fn (Finding $f) => ['id' => $f->id, 'title' => $f->title, 'priority' => $f->priority, 'engine' => $f->engine, 'file' => $f->file, 'line' => $f->line])->all(),
+        ];
     }
 
     /**
@@ -167,6 +217,9 @@ class ScanIngest
         $finding->fill(array_intersect_key($f, array_flip(['title', 'category', 'engine', 'rule_id', 'cwe', 'cve', 'package', 'package_version', 'fixed_version', 'cvss', 'severity', 'file', 'line', 'location', 'snippet', 'description'])));
         $priorityChanged = $isNew || $finding->priority !== $priority['priority'];
         $finding->fill(['priority' => $priority['priority'], 'priority_reason' => $priority['reason'], 'last_seen_job_id' => $job->id, 'last_seen_at' => now()]);
+        if (! empty($f['snippet'])) {
+            $finding->snippet_purged_at = null; // volvió a verse: el fragmento nuevo reemplaza al borrado por retención
+        }
         if ($priorityChanged) {
             $finding->due_on = Findings::dueOn($asset->org_id, $priority['priority'], $finding->first_seen_at);
         }

@@ -291,6 +291,7 @@ type Detail = Row & {
   line: number | null
   location: string | null
   snippet: string | null
+  snippet_purged_at?: string | null
   description: string | null
   asset: string | null
   first_seen_at: string | null
@@ -376,6 +377,7 @@ export function FindingDetailPage() {
                   <dd>{data.first_seen_at ? new Date(data.first_seen_at).toLocaleDateString('es-PE') : '—'} · visto en {data.seen_count} {data.seen_count === 1 ? 'escaneo' : 'escaneos'}{data.reopened_count > 0 ? ` · reabierto ${data.reopened_count} ${data.reopened_count === 1 ? 'vez' : 'veces'}` : ''}</dd>
                 </dl>
                 {data.snippet && <pre className="code-block" aria-label="Fragmento de código">{data.snippet}</pre>}
+                {!data.snippet && data.snippet_purged_at && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Fragmento borrado por retención el {new Date(data.snippet_purged_at).toLocaleDateString('es-PE')} (el hallazgo llevaba cerrado más tiempo que el fijado en Configuración › Seguridad y entrega).</p>}
                 {(data.explanation || data.description) && (
                   <div className="notice notice-info" style={{ display: 'grid', gap: 6 }}>
                     <b>Recomendación</b>

@@ -254,6 +254,7 @@ const CODE_LEAD = [
   P('Integraciones', [
     'En Configuración · Integraciones agregas webhooks de salida para avisar a otro sistema (formato genérico firmado o Slack) cuando se crea o mueve una incidencia, hay un despliegue, cambia una fase o se publica un release.',
     'Solo se aceptan direcciones https públicas, y con «Probar» envías un aviso de prueba.',
+    'Cada aviso genérico lleva la hora (X-GestivaPro-Timestamp) y la firma (X-GestivaPro-Signature: HMAC-SHA256 de «hora.cuerpo» con el secreto). Quien lo recibe debe rechazar los avisos de más de 5 minutos. Si el destino falla, se intenta 3 veces en total. «Cambiar secreto» crea uno nuevo, se muestra una sola vez y el anterior deja de servir.',
   ], 'integraciones'),
 ]
 
@@ -266,14 +267,17 @@ const SEC_LEAD = [
   P('Activos', [
     'Registra lo que se evalúa: el repositorio, las direcciones web, las imágenes de contenedor o un ZIP con el código de una entrega.',
     'Una dirección web solo se escanea con ZAP si tiene la carta de autorización del dueño vigente (PDF). Cuando vence, ZAP se deshabilita hasta que subas otra.',
+    'Solo se escanean sitios públicos: no se aceptan redes privadas, la propia máquina (localhost), CGNAT ni la metadata de la nube. Si un activo antiguo apunta a una dirección interna, aparece como «Dirección interna · No se escanea».',
   ], 'activos'),
   P('Perfiles y escaneos', [
     'Por activo eliges los motores, la frecuencia (manual, diaria o semanal), el tiempo máximo y, en direcciones web, si ZAP es pasivo (solo observa) o activo (envía ataques de prueba).',
     '«Escanear ahora» deja el trabajo en cola: lo toma un runner libre. También puedes subir a mano archivos de resultados (SARIF, JSON de Trivy o de ZAP). En el historial ves lo nuevo, lo repetido y lo cerrado, y la bitácora de cada escaneo.',
+    'Los escaneos de un pull request o de otra rama llevan una etiqueta (por ejemplo «PR #87 · feature/reglas-de-pago → main»). No cambian los hallazgos de la rama principal ni cuentan para plazos, Estándar o puertas: con «Comparación» ves qué trae de nuevo y qué ya no aparece.',
   ], 'escaneos'),
   P('Conectar el CI', [
     'Crea un token del proyecto (solo sirve para enviar resultados, vence en un año y se puede revocar), guárdalo como secreto del repositorio y copia la plantilla de GitHub Actions o GitLab CI. El código no sale del CI: solo llegan los resultados.',
     'Las claves que encuentre Gitleaks nunca se guardan: GestivaPro solo anota el archivo y la línea.',
+    'En un pull request la plantilla envía el commit real del PR, su número y la rama de origen. Para esperar el resultado, el CI puede consultar el escaneo con el mismo token. Si tu CI usa los nombres anteriores TASKFLOW_URL y TASKFLOW_TOKEN, sigue funcionando.',
   ], 'conectarCi'),
   P('Hallazgos', [
     'Cada hallazgo pasa por Nuevo → En corrección → Corregido (por verificar) → Cerrado. Solo el escaneo lo cierra: si el motor ya no lo encuentra, se cierra; si lo vuelve a ver, se reabre.',
@@ -366,6 +370,7 @@ const ADMIN = [
   P('Seguridad y entrega', [
     'Define los plazos de corrección por prioridad, cuándo un CVSS o un EPSS suben la prioridad, desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes de una entrega se avisa. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.',
     'También eliges si se exige el modelo de amenazas aprobado antes de pasar a Construcción (apagado de fábrica).',
+    'En Escaneos y archivos fijas cuántos días se guarda el fragmento de código de los hallazgos cerrados (365 de fábrica, de 90 a 1825). Después se borra el fragmento, el hallazgo queda y su ficha dice «Fragmento borrado por retención».',
     'Al final está el dictamen de las auditorías (Aprobado desde 80, Con observaciones desde 60) y la vigencia del informe (12 meses); se aplica a los informes que se emitan desde ahora.',
   ], 'configSeguridad'),
   P('Asistente con IA', ['Viene apagado. Para activarlo elige el proveedor (Anthropic, OpenAI, Google u otro compatible), el modelo y pega la clave de API de tu organización: se guarda cifrada y nadie la vuelve a ver. Tu organización paga su propio consumo. Fija cuántas consultas se permiten por día. Cada consulta queda en la bitácora.'], 'asistenteIa'),

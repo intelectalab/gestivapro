@@ -569,6 +569,22 @@ Acuerdos:
         $scan($qa, 'ci', [$demo('zap.json')], $this->at(1, '22:10'), 41 * 60);
         $scan($repo, 'ci', [$demo('opengrep.sarif'), $demo('gitleaks.sarif'), $demo('trivy.json'), $demo('sbom.cdx.json')], $this->at(0, '09:36'), 372, $this->commitSha('a1f9c2e'));
 
+        // S25: un pull request que corrige un hallazgo y agrega otro. Se compara con main sin tocar sus hallazgos.
+        $sarif = json_decode($demo('opengrep.sarif')['content'], true);
+        $added = $sarif['runs'][0]['results'][0];
+        unset($sarif['runs'][0]['results'][1]);
+        $added['ruleId'] = 'php.lang.security.eval-use';
+        $added['message']['text'] = 'Uso de eval() con datos que llegan del usuario';
+        $added['locations'][0]['physicalLocation']['artifactLocation']['uri'] = 'app/Pagos/Reglas.php';
+        $sarif['runs'][0]['results'] = array_values([...$sarif['runs'][0]['results'], $added]);
+        $prAt = $this->at(0, '10:12');
+        $pr = ScanJob::create(['project_id' => $project->id, 'asset_id' => $repo->id, 'source' => 'ci', 'status' => 'procesando', 'commit_sha' => $this->commitSha('7c41d90'), 'branch' => 'main', 'scope' => 'rama', 'pr_number' => 87, 'source_branch' => 'feature/reglas-de-pago', 'queued_at' => $prAt, 'started_at' => $prAt]);
+        $pr->appendLog('Recibido del CI con el token tfc_demo… · 1 archivo(s) · pull request #87: no cambia los hallazgos de la rama principal');
+        $pr->save();
+        $ingest->store($pr, [['name' => 'opengrep.sarif', 'content' => (string) json_encode($sarif)]]);
+        $ingest->process($pr->fresh());
+        $pr->refresh()->forceFill(['finished_at' => $prAt->copy()->addSeconds(140)])->save();
+
         // Un diario que se pasó de tiempo y uno manual esperando runner.
         $failed = ScanJob::create(['project_id' => $project->id, 'asset_id' => $repo->id, 'source' => 'diario', 'status' => 'fallo', 'engines' => Scanning::defaultEngines('repo'), 'error' => 'Tiempo máximo excedido.', 'queued_at' => $this->at(8, '02:00'), 'started_at' => $this->at(8, '02:00'), 'finished_at' => $this->at(8, '02:35')]);
         $failed->appendLog('Trabajo tomado por runner-codigo-1');

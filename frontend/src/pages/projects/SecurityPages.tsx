@@ -74,15 +74,21 @@ export type Asset = {
   criticality: string
   environment: string | null
   active: boolean
+  internal?: boolean
   authorization: null | { has: boolean; expires_on: string | null; valid: boolean }
   file: null | { has: boolean; bytes: number | null; sha256: string | null; name?: string | null }
   credentials?: null | { has: boolean; provider: string | null }
   open: number
 }
-type JobSummary = { id: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
+type JobSummary = { id: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados?: number; ya_no_aparecen?: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; scope?: 'principal' | 'rama'; pr?: number | null; source_branch?: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
 type Can = { scan: boolean; manage: boolean }
 
-const result = (s: JobSummary['summary']) => (s ? `${s.nuevos} nuevos · ${s.repetidos} repetidos · ${s.cerrados} cerrados` : '—')
+const result = (s: JobSummary['summary'], scope?: string) =>
+  !s ? '—' : scope === 'rama' ? `${newCount(s.nuevos)} respecto a la rama principal · ${goneCount(s.ya_no_aparecen ?? 0)}` : `${s.nuevos} nuevos · ${s.repetidos} repetidos · ${s.cerrados ?? 0} cerrados`
+const newCount = (n: number) => `${n} ${n === 1 ? 'nuevo' : 'nuevos'}`
+const goneCount = (n: number) => `${n} ya no ${n === 1 ? 'aparece' : 'aparecen'}`
+/** S25 (SEC-17): de dónde vino un escaneo de rama o de pull request. */
+const branchLabel = (j: JobSummary) => (j.pr ? `PR #${j.pr}${j.source_branch ? ` · ${j.source_branch} → ${j.branch ?? 'principal'}` : ''}` : `Rama ${j.branch ?? ''}`)
 const dur = (secs: number | null) => (secs == null ? '' : secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`)
 const dateEs = (iso: string | null) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('es-PE') : '—')
 
@@ -232,6 +238,7 @@ function AssetsTab() {
   const done = (m: string) => { setModal(null); setToast(m); void reload() }
 
   const auth = (a: Asset) => {
+    if (a.internal) return <><Chip tone="crit">Dirección interna</Chip><div className="muted" style={{ fontSize: 12 }}>No se escanea</div></>
     if (!NEEDS_LETTER.includes(a.kind) || !a.authorization) return <span className="muted">No aplica</span>
     if (a.authorization.valid) return <Chip tone="ok">Vigente · {dateEs(a.authorization.expires_on)}</Chip>
     return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>ZAP deshabilitado</div></>
@@ -393,6 +400,7 @@ function ScansTab() {
   const [params, setParams] = useSearchParams()
   const [upload, setUpload] = useState(false)
   const [openLog, setOpenLog] = useState<number | null>(null)
+  const [compare, setCompare] = useState<Job | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const active = (assets.data?.assets ?? []).filter((a) => a.active)
   const selected = active.find((a) => String(a.id) === params.get('activo')) ?? active[0]
@@ -409,14 +417,14 @@ function ScansTab() {
 
   const cols: Column<Job>[] = [
     { key: 's', title: 'Estado', render: (j) => <Chip tone={STATUS[j.status]?.[1] ?? 'gris'}>{STATUS[j.status]?.[0] ?? j.status}</Chip> },
-    { key: 'o', title: 'Origen', render: (j) => <>{SOURCE[j.source] ?? j.source} · {when(j.finished_at ?? j.queued_at)}{j.commit && <div className="muted" style={{ fontSize: 12 }}><code>{j.commit}</code>{j.branch ? ` · ${j.branch}` : ''}</div>}</> },
+    { key: 'o', title: 'Origen', render: (j) => <>{SOURCE[j.source] ?? j.source} · {when(j.finished_at ?? j.queued_at)}{j.scope === 'rama' && <div><Chip tone="lila">{branchLabel(j)}</Chip></div>}{j.commit && <div className="muted" style={{ fontSize: 12 }}><code>{j.commit}</code>{j.branch && j.scope !== 'rama' ? ` · ${j.branch}` : ''}</div>}</> },
     { key: 'a', title: 'Activo', render: (j) => j.asset?.name ?? '—' },
     {
       key: 'r',
       title: 'Resultado',
       render: (j) => (
         <>
-          {j.status === 'terminado' ? result(j.summary) : j.status === 'en_cola' ? 'Esperando un runner libre' : j.error ?? '—'}
+          {j.status === 'terminado' ? result(j.summary, j.scope) : j.status === 'en_cola' ? 'Esperando un runner libre' : j.error ?? '—'}
           <div className="muted" style={{ fontSize: 12 }}>{[j.engines.join(', '), j.zap_mode ? `ZAP ${j.zap_mode}` : '', dur(j.duration_seconds), j.runner].filter(Boolean).join(' · ')}</div>
         </>
       ),
@@ -428,6 +436,7 @@ function ScansTab() {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {can?.scan && j.status === 'en_cola' && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/cancelar`))}>Cancelar</Button>}
           {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
+          {j.scope === 'rama' && j.status === 'terminado' && <Button small onClick={() => setCompare(j)}>Comparación</Button>}
           {j.log && <Button small aria-expanded={openLog === j.id} onClick={() => setOpenLog(openLog === j.id ? null : j.id)}>Bitácora</Button>}
         </div>
       ),
@@ -460,8 +469,47 @@ function ScansTab() {
       </Card>
       </div>
       {upload && <UploadModal assets={active} onClose={() => setUpload(false)} onDone={(m) => { setUpload(false); setToast(m); setTimeout(() => void jobs.reload(), 1500) }} />}
+      {compare && <CompareModal job={compare} onClose={() => setCompare(null)} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </SecurityShell>
+  )
+}
+
+type DiffItem = { title: string; severity?: string; priority?: string; engine: string; file?: string | null; line?: number | null; location?: string | null; id?: number }
+type JobDetail = JobSummary & { asset: { name: string; branch: string | null } | null; diff: null | { new_count: number; gone_count: number; new: DiffItem[]; gone: DiffItem[] } }
+
+/** S25 (SEC-17): lo que trae una rama o un pull request frente a la rama principal (no cambia sus hallazgos). */
+function CompareModal({ job, onClose }: { job: Job; onClose: () => void }) {
+  const { project } = useProject()
+  const { data } = useApi<JobDetail>(`/proyectos/${project.key}/seguridad/escaneos/${job.id}`)
+  const where = (i: DiffItem) => (i.file ? `${i.file}${i.line ? `:${i.line}` : ''}` : i.location ?? '')
+  const level = (i: DiffItem) => LEVEL[i.severity ?? i.priority ?? '']?.[0] ?? i.severity ?? i.priority ?? ''
+  const list = (items: DiffItem[], link: boolean) => (
+    <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5 }}>
+      {items.map((i, n) => (
+        <li key={n}>
+          {link && i.id ? <Link to={`/proyectos/${project.key}/seguridad/hallazgos/${i.id}`}>{i.title}</Link> : <b>{i.title}</b>}
+          <span className="muted"> · {level(i)} · {i.engine}{where(i) ? ` · ${where(i)}` : ''}</span>
+        </li>
+      ))}
+    </ul>
+  )
+  const main = data?.asset?.branch ?? 'la rama principal'
+  return (
+    <Modal title={`Comparación · ${branchLabel(job)}`} open onClose={onClose} footer={<Button onClick={onClose}>Cerrar</Button>}>
+      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+        Este escaneo no cambia los hallazgos de {main}: no crea, no cierra ni reabre, y no cuenta para plazos, Estándar ni puertas. Al fusionar, el escaneo de {main} los registra de verdad.
+      </p>
+      {!data ? <p className="muted">Cargando…</p> : !data.diff ? <p className="muted">Este escaneo no tiene comparación.</p> : (
+        <>
+          <h3 style={{ margin: '8px 0 0', fontSize: 15 }}>{newCount(data.diff.new_count)} respecto a {main}</h3>
+          {data.diff.new.length ? list(data.diff.new, false) : <span className="muted">Ninguno: no agrega problemas.</span>}
+          <h3 style={{ margin: '8px 0 0', fontSize: 15 }}>{goneCount(data.diff.gone_count)}</h3>
+          {data.diff.gone.length ? list(data.diff.gone, true) : <span className="muted">Ninguno.</span>}
+          {(data.diff.new_count > data.diff.new.length || data.diff.gone_count > data.diff.gone.length) && <span className="muted" style={{ fontSize: 12.5 }}>Se muestran los primeros 200 de cada lista.</span>}
+        </>
+      )}
+    </Modal>
   )
 }
 
@@ -608,7 +656,7 @@ function CiTab() {
           <code>GESTIVAPRO_URL</code><code style={{ overflowWrap: 'anywhere' }}>{data?.url ?? '…'}</code>
           <code>GESTIVAPRO_TOKEN</code><span>el token del paso 1</span>
         </div>
-        <span className="muted" style={{ fontSize: 12.5 }}>La plantilla ya indica el proyecto ({project.key}).</span>
+        <span className="muted" style={{ fontSize: 12.5 }}>La plantilla ya indica el proyecto ({project.key}). Si tu CI ya usa los nombres anteriores <code>TASKFLOW_URL</code> y <code>TASKFLOW_TOKEN</code>, sigue funcionando.</span>
       </Step>
       <Step n={3} title="Copia la plantilla en tu repositorio">
         <div className="tabs" role="tablist" style={{ gap: 16 }}>
@@ -618,12 +666,13 @@ function CiTab() {
         <span style={{ fontSize: 13.5 }}>Archivo: <code>{ci === 'gh' ? '.github/workflows/gestivapro.yml' : '.gitlab-ci.yml (agrega este trabajo)'}</code></span>
         <pre style={{ margin: 0, padding: 12, background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 12, overflowX: 'auto', maxHeight: 360 }}>{template}</pre>
         <span className="muted" style={{ fontSize: 12.5 }}>Cada motor va fijado por versión y huella SHA-256, y la acción de checkout por su commit (después del ataque a Trivy de 2026 no se usan etiquetas sueltas).</span>
+        <span className="muted" style={{ fontSize: 12.5 }}>En un pull request (o merge request) se envía el commit real del PR, su número y la rama de origen: el resultado se compara con la rama principal y no cierra ni reabre sus hallazgos. Para esperar el resultado, el CI puede consultar <code>GET $GESTIVAPRO_URL/api/v1/escaneos/NÚMERO</code> con el mismo token.</span>
         <div><Button small onClick={() => void navigator.clipboard.writeText(template).then(() => setToast('Plantilla copiada.'))}>Copiar plantilla completa</Button></div>
       </Step>
       <Step n={4} title="Comprueba el primer envío">
         {data?.last ? (
           <span style={{ fontSize: 13.5 }}>
-            <Chip tone={STATUS[data.last.status]?.[1] ?? 'gris'}>{STATUS[data.last.status]?.[0] ?? data.last.status}</Chip> Último envío desde el CI: {when(data.last.queued_at)} · {data.last.files} archivo(s) · {data.last.status === 'terminado' ? result(data.last.summary) : data.last.error ?? 'procesando'}
+            <Chip tone={STATUS[data.last.status]?.[1] ?? 'gris'}>{STATUS[data.last.status]?.[0] ?? data.last.status}</Chip> Último envío desde el CI: {when(data.last.queued_at)} · {data.last.files} archivo(s) · {data.last.scope === 'rama' ? `${branchLabel(data.last)} · ` : ''}{data.last.status === 'terminado' ? result(data.last.summary, data.last.scope) : data.last.error ?? 'procesando'}
           </span>
         ) : (
           <span className="muted" style={{ fontSize: 13.5 }}>Todavía no llegó ningún envío del CI.</span>

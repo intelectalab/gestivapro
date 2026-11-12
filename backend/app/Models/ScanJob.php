@@ -14,11 +14,34 @@ class ScanJob extends Model
 
     public const SOURCES = ['ci', 'subido', 'manual', 'diario', 'semanal'];
 
-    protected $fillable = ['project_id', 'asset_id', 'source', 'status', 'engines', 'zap_mode', 'timeout_min', 'runner_id', 'requested_by', 'ci_token_id', 'commit_sha', 'branch', 'attempts', 'summary', 'log', 'error', 'queued_at', 'started_at', 'finished_at'];
+    protected $fillable = ['project_id', 'asset_id', 'source', 'status', 'engines', 'zap_mode', 'timeout_min', 'runner_id', 'requested_by', 'ci_token_id', 'commit_sha', 'branch', 'scope', 'pr_number', 'source_branch', 'branch_diff', 'attempts', 'summary', 'log', 'error', 'queued_at', 'started_at', 'finished_at'];
 
     protected function casts(): array
     {
-        return ['engines' => 'array', 'summary' => 'array', 'queued_at' => 'datetime', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
+        return ['engines' => 'array', 'summary' => 'array', 'branch_diff' => 'array', 'pr_number' => 'integer', 'queued_at' => 'datetime', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
+    }
+
+    /** S25 (SEC-17): un escaneo de rama o de pull request no toca los hallazgos de la rama principal. */
+    public function isBranchScan(): bool
+    {
+        return $this->scope === 'rama';
+    }
+
+    /**
+     * ¿El escaneo es de la rama principal del activo? Lo es si no trae pull request y su rama es la del
+     * activo (o no trae rama). Si el activo no tiene rama anotada, cuentan «main» y «master».
+     */
+    public static function scopeFor(SecAsset $asset, ?string $branch, ?int $pr): string
+    {
+        if ($pr !== null) {
+            return 'rama';
+        }
+        if ($branch === null || $branch === '') {
+            return 'principal';
+        }
+        $main = $asset->branch ? [$asset->branch] : ['main', 'master'];
+
+        return in_array($branch, $main, true) ? 'principal' : 'rama';
     }
 
     public function project(): BelongsTo

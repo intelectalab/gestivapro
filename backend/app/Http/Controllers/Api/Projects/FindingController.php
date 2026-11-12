@@ -111,6 +111,7 @@ class FindingController extends ProjectBaseController
             'line' => $model->line,
             'location' => $model->location,
             'snippet' => $model->snippet,
+            'snippet_purged_at' => $model->snippet_purged_at?->toIso8601String(),
             'description' => $model->description,
             'asset' => $model->asset?->only(['id', 'name', 'criticality', 'kind']),
             'first_seen_at' => $model->first_seen_at?->toIso8601String(),

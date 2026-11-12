@@ -29,7 +29,7 @@ class Coverage
     {
         $assets = SecAsset::where('project_id', $project->id)->where('active', true)->get();
         $findings = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->get(['id', 'asset_id', 'title', 'category', 'engine', 'rule_id', 'cwe', 'priority', 'file', 'line', 'location', 'snippet']);
-        $ran = ScanJob::whereIn('asset_id', $assets->pluck('id')->all() ?: [0])->where('status', 'terminado')->get(['asset_id'])->pluck('asset_id')->unique();
+        $ran = ScanJob::whereIn('asset_id', $assets->pluck('id')->all() ?: [0])->where('status', 'terminado')->where('scope', 'principal')->get(['asset_id'])->pluck('asset_id')->unique();
 
         return [
             'api' => $this->api($assets->where('kind', 'api'), $findings, $ran),

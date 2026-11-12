@@ -199,6 +199,7 @@ class OrgSettingsController extends Controller
             'block_from' => ['required', Rule::in(['critica', 'alta', 'media'])],
             'warn_days' => ['required', 'integer', 'min:1', 'max:30'],
             'scan_timeout' => ['required', Rule::in([15, 30, 60])],
+            'snippet_days' => ['sometimes', 'integer', 'min:90', 'max:1825'],
             'require_threat_model' => ['sometimes', 'boolean'],
         ], ['cvss_high.lte' => 'El CVSS de «alta» no puede ser mayor que el de «crítica».']);
         if (! ($data['sla_critica'] <= $data['sla_alta'] && $data['sla_alta'] <= $data['sla_media'] && $data['sla_media'] <= $data['sla_baja'])) {
@@ -207,6 +208,7 @@ class OrgSettingsController extends Controller
         $data['cvss_critical'] = (float) $data['cvss_critical'];
         $data['cvss_high'] = (float) $data['cvss_high'];
         $data['scan_timeout'] = (int) $data['scan_timeout'];
+        $data['snippet_days'] = (int) ($data['snippet_days'] ?? $this->settings->get('delivery')['snippet_days'] ?? 365);
         $data['require_threat_model'] = (bool) ($data['require_threat_model'] ?? $this->settings->get('delivery')['require_threat_model']);
         $this->settings->put('delivery', $data, 'Cambió la seguridad y entrega');
         DeliverySettings::forget($this->context->orgId());

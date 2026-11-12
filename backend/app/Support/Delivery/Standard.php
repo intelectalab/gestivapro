@@ -61,7 +61,7 @@ class Standard
         $open = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->get(['id', 'title', 'category', 'engine', 'rule_id', 'cwe', 'severity', 'priority', 'status', 'due_on']);
         $since = now()->subDays(self::EVIDENCE_DAYS);
         $assetIds = SecAsset::where('project_id', $project->id)->where('active', true)->pluck('id');
-        $recentJobs = ScanJob::whereIn('asset_id', $assetIds)->where('status', 'terminado')->where('finished_at', '>=', $since)->get(['id', 'engines', 'summary', 'finished_at', 'zap_mode']);
+        $recentJobs = ScanJob::whereIn('asset_id', $assetIds)->where('status', 'terminado')->where('scope', 'principal')->where('finished_at', '>=', $since)->get(['id', 'engines', 'summary', 'finished_at', 'zap_mode']);
         $engines = $recentJobs->flatMap(fn (ScanJob $j) => (array) ($j->summary['motores'] ?? $j->engines ?? []))->unique();
         $lastZap = $recentJobs->filter(fn (ScanJob $j) => in_array('zap', (array) ($j->summary['motores'] ?? $j->engines ?? []), true))->max('finished_at');
         // S13-1: los puntos que piden ZAP «completo» cuentan solo con un ZAP activo o de API.

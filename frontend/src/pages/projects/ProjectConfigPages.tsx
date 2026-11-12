@@ -387,6 +387,18 @@ function IntegrationsConfig() {
       action: !archived && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/integraciones/webhooks/${h.id}/probar`))}>Probar</Button>
+          {h.format === 'generico' && (
+            <Button small onClick={async () => {
+              if (!window.confirm(`¿Cambiar el secreto del webhook «${h.name}»? El anterior deja de servir: tendrás que poner el nuevo en el sistema que recibe los avisos.`)) return
+              try {
+                const { data: r } = await api.post<{ data: { secret: string }; message: string }>(`/proyectos/${project.key}/integraciones/webhooks/${h.id}/secreto`)
+                setSecret(r.data.secret)
+                setToast(r.message)
+              } catch (e) {
+                setToast(readError(e).message)
+              }
+            }}>Cambiar secreto</Button>
+          )}
           <Button small onClick={() => void act(() => api.patch(`/proyectos/${project.key}/integraciones/webhooks/${h.id}`, { active: !h.active }))}>{h.active ? 'Pausar' : 'Activar'}</Button>
           <Button small onClick={() => window.confirm(`¿Eliminar el webhook «${h.name}»?`) && void act(() => api.delete(`/proyectos/${project.key}/integraciones/webhooks/${h.id}`))}>Eliminar</Button>
         </div>
@@ -408,7 +420,7 @@ function IntegrationsConfig() {
       </Card>
       {secret && (
         <Notice tone="info">
-          Secreto del webhook (cópialo ahora, no se vuelve a mostrar): <code style={{ overflowWrap: 'anywhere' }}>{secret}</code>. Cada aviso llega con la cabecera <code>X-GestivaPro-Signature: sha256=…</code> (HMAC del cuerpo con este secreto).
+          Secreto del webhook (cópialo ahora, no se vuelve a mostrar): <code style={{ overflowWrap: 'anywhere' }}>{secret}</code>. Cada aviso llega con <code>X-GestivaPro-Timestamp</code> (hora en segundos) y <code>X-GestivaPro-Signature: sha256=…</code>, el HMAC-SHA256 de «hora.cuerpo» con este secreto. Rechaza los avisos con más de 5 minutos de antigüedad. La guía está en Ayuda › Webhooks firmados.
         </Notice>
       )}
       {open && data && <WebhookModal events={data.events} onClose={() => setOpen(false)} onDone={(m, sec) => { setOpen(false); setToast(m); setSecret(sec); void reload() }} />}

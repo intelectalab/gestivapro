@@ -389,7 +389,7 @@ class CodeAndLifecycleTest extends TestCase
                 && $request->header('X-TaskFlow-Event')[0] === 'issue.moved'
                 && $request->header('X-TaskFlow-Signature')[0] === 'sha256='.hash_hmac('sha256', $request->body(), $secret)
                 && $request->header('X-GestivaPro-Event')[0] === 'issue.moved'
-                && $request->header('X-GestivaPro-Signature')[0] === $request->header('X-TaskFlow-Signature')[0]
+                && $request->header('X-GestivaPro-Signature')[0] === 'sha256='.hash_hmac('sha256', $request->header('X-GestivaPro-Timestamp')[0].'.'.$request->body(), $secret)
                 && str_contains($request->body(), 'PCL-1');
         });
     }

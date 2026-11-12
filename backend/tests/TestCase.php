@@ -6,6 +6,7 @@ use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Network\PublicAddress;
 use App\Support\Organizations\ProvisionOrganization;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -15,6 +16,9 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Sin DNS real: «.interno» es una red privada; lo demás, una dirección pública de ejemplo.
+        PublicAddress::resolveUsing(fn (string $host) => str_ends_with($host, '.interno') ? ['10.0.0.5'] : ['93.184.216.34']);
 
         // Las pruebas llegan como la aplicación web: Sanctum abre sesión con cookie.
         $this->withHeader('Origin', 'http://localhost:5173')->withHeader('Referer', 'http://localhost:5173/');

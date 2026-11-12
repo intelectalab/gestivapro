@@ -99,6 +99,7 @@ Route::post('/pagos/mercadopago/aviso', [SignupController::class, 'mercadoPago']
 | S4 · Sin sesión, con token propio: el CI envía resultados y los runners piden trabajos.
 */
 Route::post('/v1/escaneos', CiUploadController::class)->middleware('throttle:30,1')->name('api.ci.scans');
+Route::get('/v1/escaneos/{scan}', [CiUploadController::class, 'status'])->whereNumber('scan')->middleware('throttle:60,1')->name('api.ci.scans.status');
 Route::get('/v1/reglas', [CiUploadController::class, 'rules'])->middleware('throttle:30,1')->name('api.ci.rules');
 Route::prefix('runner')->middleware('throttle:240,1')->group(function () {
     Route::get('/configuracion', [RunnerApiController::class, 'config'])->name('api.runner.config');
@@ -412,6 +413,7 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::patch('/integraciones/webhooks/{webhook}', [IntegrationController::class, 'update'])->whereNumber('webhook')->name('api.webhooks.update');
                 Route::delete('/integraciones/webhooks/{webhook}', [IntegrationController::class, 'destroy'])->whereNumber('webhook')->name('api.webhooks.destroy');
                 Route::post('/integraciones/webhooks/{webhook}/probar', [IntegrationController::class, 'test'])->whereNumber('webhook')->middleware('throttle:10,1')->name('api.webhooks.test');
+                Route::post('/integraciones/webhooks/{webhook}/secreto', [IntegrationController::class, 'rotate'])->whereNumber('webhook')->middleware('throttle:10,1')->name('api.webhooks.rotate');
 
                 // S4 · Seguridad
                 Route::prefix('seguridad')->group(function () {
@@ -424,6 +426,7 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::post('/activos/{asset}/archivo', [SecurityController::class, 'uploadZip'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.zip');
                     Route::put('/activos/{asset}/perfil', [SecurityController::class, 'updateProfile'])->whereNumber('asset')->name('api.security.assets.profile');
                     Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');
+                    Route::get('/escaneos/{job}', [SecurityController::class, 'job'])->whereNumber('job')->name('api.security.jobs.show');
                     // S10 · Componentes y licencias
                     Route::get('/componentes', [SbomController::class, 'index'])->name('api.sbom');
                     // S13 · Cobertura ampliada, credenciales y modelo de amenazas

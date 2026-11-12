@@ -12,13 +12,20 @@ use Throwable;
 
 /**
  * Webhooks de salida: avisan de un evento del proyecto a otro sistema.
- *  - genérico: JSON firmado con HMAC-SHA256 en la cabecera X-GestivaPro-Signature (sha256=…;
- *    también llega como X-TaskFlow-Signature, el nombre anterior);
+ *  - genérico: JSON firmado con HMAC-SHA256. X-GestivaPro-Signature firma «marca de tiempo.cuerpo»
+ *    (la marca va en X-GestivaPro-Timestamp, en segundos): así un aviso viejo no se puede reenviar.
+ *    X-TaskFlow-Signature, el nombre anterior, sigue firmando solo el cuerpo, para no romper a nadie;
  *  - Slack: el texto del aviso, en el formato de los «Incoming Webhooks».
  * Se envían después de responder al navegador, sin seguir redirecciones y solo a direcciones públicas.
+ * S25 (SEC-18): si el destino falla, se reintenta en cola hasta 3 veces en total (al minuto y a los 5 minutos).
  */
 class Webhooks
 {
+    /** Envíos en total (el primero y dos reintentos) y minutos de espera antes de cada reintento. */
+    public const ATTEMPTS = 3;
+
+    public const RETRY_MINUTES = [2 => 1, 3 => 5];
+
     public const EVENT_LABELS = [
         'issue.created' => 'Incidencia creada',
         'issue.moved' => 'Incidencia cambió de estado',
@@ -54,20 +61,23 @@ class Webhooks
                 ? json_encode(['text' => "[{$data['project']}] {$summary}"], JSON_UNESCAPED_UNICODE)
                 : json_encode(['event' => $event, 'summary' => $summary, 'data' => $data, 'sent_at' => $at], JSON_UNESCAPED_UNICODE);
 
-            $signature = 'sha256='.hash_hmac('sha256', (string) $body, (string) $hook->secret_encrypted);
+            $timestamp = (string) now()->getTimestamp();
+            $signature = 'sha256='.hash_hmac('sha256', $timestamp.'.'.$body, (string) $hook->secret_encrypted);
+            $legacy = 'sha256='.hash_hmac('sha256', (string) $body, (string) $hook->secret_encrypted);
 
             try {
                 $response = Http::withBody((string) $body, 'application/json')
                     ->withHeaders([
                         'User-Agent' => 'GestivaPro-Webhook',
                         'X-GestivaPro-Event' => $event,
+                        'X-GestivaPro-Timestamp' => $timestamp,
                         'X-GestivaPro-Signature' => $signature,
                         // Las cabeceras con el nombre anterior siguen llegando, para quien ya las valida.
                         'X-TaskFlow-Event' => $event,
-                        'X-TaskFlow-Signature' => $signature,
+                        'X-TaskFlow-Signature' => $legacy,
                     ])
                     ->withOptions(['allow_redirects' => false])
-                    ->timeout(5)->connectTimeout(3)
+                    ->timeout(10)->connectTimeout(5)
                     ->post($hook->url);
                 $result['status'] = $response->status();
                 $result['ok'] = $response->successful();

@@ -57,6 +57,9 @@ class CiUploadController extends Controller
                 'asset' => ['nullable', 'string', 'max:500'],
                 'commit' => ['nullable', 'string', 'regex:/^[0-9a-fA-F]{7,40}$/'],
                 'branch' => ['nullable', 'string', 'max:120'],
+                // S25 (SEC-17): número del pull request y rama de origen (vacíos en un push).
+                'pr' => ['nullable', 'integer', 'min:1', 'max:2000000000'],
+                'source_branch' => ['nullable', 'string', 'max:250'],
                 'files' => ['required', 'array', 'min:1', 'max:'.ScanIngest::MAX_FILES],
                 'files.*' => ['file', 'max:'.(ScanIngest::MAX_BYTES / 1024)],
             ], ['files.required' => 'Envía al menos un archivo en «files[]».', 'files.max' => 'Hasta '.ScanIngest::MAX_FILES.' archivos por envío.', 'files.*.max' => 'Cada archivo puede pesar hasta 20 MB.']);
@@ -74,13 +77,48 @@ class CiUploadController extends Controller
                 return response()->json(['message' => $ref === '' ? 'El proyecto no tiene un activo de tipo repositorio: regístralo en Seguridad › Activos.' : 'No encontramos ese activo en el proyecto.'], 422);
             }
 
-            $job = ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'ci', 'status' => 'procesando', 'ci_token_id' => $token->id, 'commit_sha' => $request->input('commit') ? strtolower($request->input('commit')) : null, 'branch' => $request->input('branch'), 'queued_at' => now(), 'started_at' => now()]);
-            $job->appendLog("Recibido del CI con el token {$token->prefix}… · ".count($request->file('files')).' archivo(s)');
+            $branch = $request->filled('branch') ? (string) $request->input('branch') : null;
+            $pr = $request->filled('pr') ? (int) $request->input('pr') : null;
+            $scope = ScanJob::scopeFor($asset, $branch, $pr);
+            $job = ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'ci', 'status' => 'procesando', 'ci_token_id' => $token->id, 'commit_sha' => $request->input('commit') ? strtolower($request->input('commit')) : null, 'branch' => $branch, 'scope' => $scope, 'pr_number' => $pr, 'source_branch' => $request->filled('source_branch') ? (string) $request->input('source_branch') : null, 'queued_at' => now(), 'started_at' => now()]);
+            $job->appendLog("Recibido del CI con el token {$token->prefix}… · ".count($request->file('files')).' archivo(s)'
+                .($scope === 'rama' ? ' · '.($pr ? "pull request #{$pr}" : "rama {$branch}").': no cambia los hallazgos de la rama principal' : ''));
             $job->save();
             $token->forceFill(['last_used_at' => now(), 'last_ip' => $request->ip()])->save();
             $ingest->store($job, $request->file('files'));
 
-            return response()->json(['data' => ['scan' => $job->id], 'message' => 'Resultados recibidos.'], 202);
+            return response()->json(['data' => ['scan' => $job->id, 'scope' => $scope], 'message' => $scope === 'rama' ? 'Resultados recibidos (escaneo de rama o pull request: se compara con la rama principal).' : 'Resultados recibidos.'], 202);
+        });
+    }
+
+    /** S25 (SEC-19): el CI consulta con su token si el escaneo que envió ya terminó. Solo ve los de su proyecto. */
+    public function status(Request $request, OrgContext $context, int $scan): JsonResponse
+    {
+        $token = $this->token($request, $context);
+        if (! $token) {
+            return response()->json(['message' => 'Token de CI no válido, vencido o revocado.'], 401);
+        }
+
+        return $context->runForOrg($token->org_id, function () use ($token, $scan): JsonResponse {
+            $job = ScanJob::where('project_id', $token->project_id)->where('source', 'ci')->find($scan);
+            if (! $job) {
+                return response()->json(['message' => 'No encontramos ese escaneo en el proyecto del token.'], 404);
+            }
+            $summary = (array) ($job->summary ?? []);
+
+            return response()->json(['data' => [
+                'scan' => $job->id,
+                'status' => $job->status,
+                'done' => in_array($job->status, ['terminado', 'fallo', 'cancelado'], true),
+                'scope' => $job->scope,
+                'pr' => $job->pr_number,
+                'commit' => $job->commit_sha,
+                'new' => (int) ($summary['nuevos'] ?? 0),
+                'known' => (int) ($summary['repetidos'] ?? 0),
+                'closed' => (int) ($summary['cerrados'] ?? 0),
+                'gone' => (int) ($summary['ya_no_aparecen'] ?? 0),
+                'error' => $job->error,
+            ]]);
         });
     }
 
