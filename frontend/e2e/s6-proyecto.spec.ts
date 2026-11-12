@@ -4,32 +4,21 @@ import { login } from './helpers'
 test.describe.configure({ mode: 'serial' })
 test.skip(({ isMobile }) => isMobile, 'la planificación se prueba en escritorio; el celular se revisa con capturas')
 
-test('la líder ve el Gantt de PCL y mueve una barra un día (y la deja como estaba)', async ({ page }) => {
+test('la líder ve el cronograma de PCL, mueve una tarea un día hábil con el teclado y lo deshace', async ({ page }) => {
   await login(page, 'carla@gsc.test')
   await page.goto('/proyectos/PCL/gantt')
-  await expect(page.getByText('La entrega queda bloqueada si el Estándar mínimo no está completo')).toBeVisible({ timeout: 45_000 })
-  await expect(page.locator('.gantt-label', { hasText: 'Entrega 2.4' })).toBeVisible()
-  const bar = page.getByLabel(/^PCL-87 del /)
-  await expect(bar).toBeVisible()
+  await expect(page.locator('.gx-summary')).toContainText('Fin planificado', { timeout: 45_000 })
+  await expect(page.locator('.gx-release', { hasText: '2.4' })).toBeVisible()
+  const bar = page.getByRole('button', { name: /^PCL-91 Cabecera CSP/ })
   await bar.scrollIntoViewIfNeeded()
   const before = (await bar.getAttribute('aria-label')) ?? ''
-
-  const box = (await bar.boundingBox())!
-  const day = 26
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width / 2 + day * 2 + 4, box.y + box.height / 2, { steps: 6 })
-  await page.mouse.up()
-  await expect(page.getByText(/^PCL-87: del /)).toBeVisible()
+  await bar.focus()
+  await page.keyboard.press('Alt+ArrowRight')
+  const undo = page.locator('.gx-undo')
+  await expect(undo).toContainText('PCL-91 movida', { timeout: 20_000 })
   await expect(bar).not.toHaveAttribute('aria-label', before)
-  await expect(bar).not.toHaveClass(/dragging/)
-
-  // Volver a las fechas originales.
-  const moved = (await bar.boundingBox())!
-  await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(moved.x + moved.width / 2 - day * 2 - 4, moved.y + moved.height / 2, { steps: 6 })
-  await page.mouse.up()
+  await undo.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByText('Se deshizo el cambio.')).toBeVisible()
   await expect(bar).toHaveAttribute('aria-label', before)
 })
 

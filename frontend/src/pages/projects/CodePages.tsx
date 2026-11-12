@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
-import { Notice, Toast } from '../../components/feedback'
+import { LoadState, Notice, Toast } from '../../components/feedback'
 import { TextField } from '../../components/forms'
 import { Button, Card, Chip, EmptyState, Kpi, KpiGrid, Table, type ChipTone, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
@@ -139,7 +139,7 @@ const num = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 1 })
 
 function OverviewTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<{ repository: Repo; dora: Dora; pull_requests: PrRow[] }>(`/proyectos/${project.key}/codigo`)
+  const { data, reload, error, loading } = useApi<{ repository: Repo; dora: Dora; pull_requests: PrRow[] }>(`/proyectos/${project.key}/codigo`)
   const d = data?.dora
   const none = 'Sin datos todavía'
   return (
@@ -153,7 +153,7 @@ function OverviewTab() {
       </KpiGrid>
       {d && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Últimos 30 días: {d.prod_deployments} despliegues a Producción y {d.large_prs} PR fusionados de más de {d.large_pr_lines} líneas.</p>}
       <Card title="Pull requests recientes">
-        <Table columns={prColumns(false)} rows={data?.pull_requests ?? []} rowKey={(p) => p.number} empty={data ? 'Todavía no hay pull requests.' : 'Cargando…'} />
+        <Table columns={prColumns(false)} rows={data?.pull_requests ?? []} rowKey={(p) => p.number} empty={data ? 'Todavía no hay pull requests.' : 'Cargando…'} state={{ loading, error, reload }} />
         <Link to={`/proyectos/${project.key}/seguridad/riesgo-ia`} style={{ fontSize: 13 }}>Ver el riesgo del código hecho con IA</Link>
       </Card>
     </CodeShell>
@@ -162,12 +162,12 @@ function OverviewTab() {
 
 function PullRequestsTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<{ repository: Repo; pull_requests: PrRow[] }>(`/proyectos/${project.key}/codigo/pr`)
+  const { data, reload, error, loading } = useApi<{ repository: Repo; pull_requests: PrRow[] }>(`/proyectos/${project.key}/codigo/pr`)
   return (
     <CodeShell slug="pr">
       {data && <RepoBar repo={data.repository} onSynced={() => void reload()} />}
       <Card title="Pull requests">
-        <Table columns={prColumns(true)} rows={data?.pull_requests ?? []} rowKey={(p) => p.number} empty={data ? 'Todavía no hay pull requests.' : 'Cargando…'} />
+        <Table columns={prColumns(true)} rows={data?.pull_requests ?? []} rowKey={(p) => p.number} empty={data ? 'Todavía no hay pull requests.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
     </CodeShell>
   )
@@ -177,7 +177,7 @@ type CommitRow = { sha: string; short: string; message: string; author: string |
 
 function CommitsTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<{ repository: Repo; commits: CommitRow[] }>(`/proyectos/${project.key}/codigo/commits`)
+  const { data, reload, error, loading } = useApi<{ repository: Repo; commits: CommitRow[] }>(`/proyectos/${project.key}/codigo/commits`)
   const cols: Column<CommitRow>[] = [
     { key: 'c', title: 'Commit', render: (c) => <code>{c.url ? <a href={c.url} target="_blank" rel="noreferrer noopener">{c.short}</a> : c.short}</code> },
     { key: 'm', title: 'Mensaje', render: (c) => <>{c.message}<IssueLinks keys={c.issues} /></> },
@@ -188,7 +188,7 @@ function CommitsTab() {
     <CodeShell slug="commits">
       {data && <RepoBar repo={data.repository} onSynced={() => void reload()} />}
       <Card title={data?.repository?.default_branch ?? 'main'}>
-        <Table columns={cols} rows={data?.commits ?? []} rowKey={(c) => c.sha} empty={data ? 'Todavía no hay commits.' : 'Cargando…'} />
+        <Table columns={cols} rows={data?.commits ?? []} rowKey={(c) => c.sha} empty={data ? 'Todavía no hay commits.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
     </CodeShell>
   )
@@ -198,7 +198,7 @@ type Run = { id: number; number: number; name: string | null; branch: string | n
 
 function CiTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<{ repository: Repo; runs: Run[] }>(`/proyectos/${project.key}/codigo/ci`)
+  const { data, reload, error, loading } = useApi<{ repository: Repo; runs: Run[] }>(`/proyectos/${project.key}/codigo/ci`)
   const cols: Column<Run>[] = [
     { key: 'n', title: 'Ejecución', render: (r) => (r.url ? <a href={r.url} target="_blank" rel="noreferrer noopener">#{r.number}</a> : `#${r.number}`) },
     { key: 'b', title: 'Rama', render: (r) => r.branch ?? '—' },
@@ -210,7 +210,7 @@ function CiTab() {
     <CodeShell slug="ci">
       {data && <RepoBar repo={data.repository} onSynced={() => void reload()} />}
       <Card title="Ejecuciones">
-        <Table columns={cols} rows={data?.runs ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay ejecuciones de GitHub Actions.' : 'Cargando…'} />
+        <Table columns={cols} rows={data?.runs ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay ejecuciones de GitHub Actions.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
     </CodeShell>
   )
@@ -220,7 +220,7 @@ type ReleaseRow = { id: number; tag: string; name: string | null; at: string | n
 
 function ReleasesTab() {
   const { project, can } = useProject()
-  const { data, reload } = useApi<{ repository: Repo; releases: ReleaseRow[]; versions: { id: number; name: string }[] }>(`/proyectos/${project.key}/codigo/releases`)
+  const { data, reload, error, loading } = useApi<{ repository: Repo; releases: ReleaseRow[]; versions: { id: number; name: string }[] }>(`/proyectos/${project.key}/codigo/releases`)
   const [toast, setToast] = useState<string | null>(null)
   const manage = can('manage') && project.status !== 'archivado'
   const setVersion = async (r: ReleaseRow, versionId: string) => {
@@ -251,7 +251,7 @@ function ReleasesTab() {
     <CodeShell slug="releases">
       {data && <RepoBar repo={data.repository} onSynced={() => void reload()} />}
       <Card title="Releases">
-        <Table columns={cols} rows={data?.releases ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay releases publicados.' : 'Cargando…'} />
+        <Table columns={cols} rows={data?.releases ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay releases publicados.' : 'Cargando…'} state={{ loading, error, reload }} />
         <span className="muted" style={{ fontSize: 13 }}>La versión se enlaza sola por el nombre (v2.3.0 → 2.3); si no coincide, elígela a mano.</span>
       </Card>
       <Toast message={toast} onDone={() => setToast(null)} />
@@ -263,7 +263,7 @@ type Person = { name: string; login: string | null; commits: number; pull_reques
 
 function PeopleTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<{ repository: Repo; people: Person[] }>(`/proyectos/${project.key}/codigo/contribuidores`)
+  const { data, reload, error, loading } = useApi<{ repository: Repo; people: Person[] }>(`/proyectos/${project.key}/codigo/contribuidores`)
   const cols: Column<Person>[] = [
     { key: 'n', title: 'Persona', render: (p) => <>{p.name}{p.login && p.login !== p.name && <div className="muted" style={{ fontSize: 12 }}>@{p.login}</div>}</> },
     { key: 'c', title: 'Commits', render: (p) => p.commits },
@@ -274,7 +274,7 @@ function PeopleTab() {
     <CodeShell slug="contribuidores">
       {data && <RepoBar repo={data.repository} onSynced={() => void reload()} />}
       <Card title="Últimos 30 días">
-        <Table columns={cols} rows={data?.people ?? []} rowKey={(p) => p.login ?? p.name} empty={data ? 'Sin actividad en los últimos 30 días.' : 'Cargando…'} />
+        <Table columns={cols} rows={data?.people ?? []} rowKey={(p) => p.login ?? p.name} empty={data ? 'Sin actividad en los últimos 30 días.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
     </CodeShell>
   )
@@ -313,8 +313,8 @@ function ConnectionTab() {
 
 function ConnectionForm() {
   const { project } = useProject()
-  const { data, reload } = useApi<Connection>(`/proyectos/${project.key}/codigo/conexion`)
-  if (!data) return <CodeShell slug="conexion"><p className="muted">Cargando…</p></CodeShell>
+  const { data, reload, error, loading } = useApi<Connection>(`/proyectos/${project.key}/codigo/conexion`)
+  if (!data) return <CodeShell slug="conexion"><LoadState loading={loading} error={error} onRetry={() => void reload()} /></CodeShell>
   return <ConnectionEditor data={data} reload={reload} />
 }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Toast } from '../../components/feedback'
+import { ConflictNotice, Modal, Notice, Toast } from '../../components/feedback'
 import { Button, Card, Chip } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { toCsv } from '../../lib/csv'
@@ -89,6 +89,7 @@ const COLUMNS = [
 ] as const
 
 type ColKey = (typeof COLUMNS)[number]['key']
+type BulkAction = 'assign' | 'sprint' | 'status' | 'label'
 
 function savedColumns(): ColKey[] {
   try {
@@ -103,9 +104,14 @@ function savedColumns(): ColKey[] {
 /** Proyecto · Tabla: vista de hoja de cálculo con columnas a elección, edición en línea y exportación. */
 export function TablePage() {
   const { project, can } = useProject()
-  const { issues, setIssues } = useIssues(project.key)
+  const { issues, setIssues, sprints, reload } = useIssues(project.key)
   const members = useMembers(project.key)
   const [cols, setCols] = useState<ColKey[]>(savedColumns)
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [bulk, setBulk] = useState<{ action: BulkAction; value: string }>({ action: 'assign', value: '' })
+  const [preview, setPreview] = useState<{ selected: number; changing: number; keys: string[] } | null>(null)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<string | null>(null)
   const [pick, setPick] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const editable = can('edit_all')
@@ -124,15 +130,48 @@ export function TablePage() {
 
   const save = async (i: IssueRow, patch: Record<string, unknown>) => {
     const before = issues
+    // S32-4: las fechas se guardan con la versión de la fila; si otra persona las cambió, se avisa (409).
+    const body = 'due_on' in patch || 'start_on' in patch ? { ...patch, row_version: i.row_version } : patch
     try {
-      const { data } = await api.patch<{ data: IssueRow }>(`/proyectos/${project.key}/incidencias/${i.number}`, patch)
+      const { data } = await api.patch<{ data: IssueRow }>(`/proyectos/${project.key}/incidencias/${i.number}`, body)
       setIssues((l) => l?.map((x) => (x.id === i.id ? data.data : x)) ?? null)
       notifyIssuesChanged()
     } catch (e) {
       setIssues(before)
-      setToast(readError(e).message)
+      const err = readError(e)
+      if (err.status === 409) setConflict(err.message)
+      else setToast(err.message)
     }
   }
+
+  // S33 (UX-02): acciones masivas con vista previa de cuántas cambian.
+  const all = issues ?? []
+  const allPicked = all.length > 0 && all.every((i) => picked.has(i.number))
+  const togglePick = (n: number) => setPicked((p) => { const s = new Set(p); if (s.has(n)) s.delete(n); else s.add(n); return s })
+  const bulkBody = (previewOnly: boolean) => ({ numbers: [...picked], action: bulk.action, value: bulk.value === '' ? null : Number(bulk.value), preview: previewOnly })
+  const askPreview = async () => {
+    setBulkError(null)
+    try {
+      const { data } = await api.post<{ data: { selected: number; changing: number; keys: string[] } }>(`/proyectos/${project.key}/incidencias/lote`, bulkBody(true))
+      setPreview(data.data)
+    } catch (e) {
+      setBulkError(readError(e).message)
+    }
+  }
+  const applyBulk = async () => {
+    try {
+      const { data } = await api.post<{ message: string; data: { failed: { key: string; reason: string }[] } }>(`/proyectos/${project.key}/incidencias/lote`, bulkBody(false))
+      setPreview(null)
+      setPicked(new Set())
+      setToast(data.message + (data.data.failed.length ? ` ${data.data.failed.map((f) => `${f.key}: ${f.reason}`).join(' · ')}` : ''))
+      await reload()
+      notifyIssuesChanged()
+    } catch (e) {
+      setBulkError(readError(e).message)
+      setPreview(null)
+    }
+  }
+  const canBulk = editable || can('approve')
 
   const exportCsv = () => {
     const head = ['Clave', 'Título', ...COLUMNS.filter((c) => show(c.key)).map((c) => c.label)]
@@ -161,8 +200,29 @@ export function TablePage() {
 
   return (
     <ProjectShell title="Tabla">
-      <p className="muted" style={{ margin: 0, fontSize: 14 }}>Vista de hoja de cálculo: columnas configurables y edición en línea.</p>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>Vista de hoja de cálculo: columnas configurables, edición en línea y cambios en lote.</p>
+      <ConflictNotice message={conflict} onReload={() => { setConflict(null); void reload() }} />
       <Card title="Incidencias">
+        {canBulk && picked.size > 0 && (
+          <div className="bulk-bar" role="region" aria-label="Acciones en lote">
+            <b>{picked.size} seleccionada(s)</b>
+            <select className="in" aria-label="Acción" value={bulk.action} onChange={(e) => setBulk({ action: e.target.value as BulkAction, value: '' })}>
+              {editable && <option value="assign">Asignar a</option>}
+              {editable && <option value="sprint">Mover al sprint</option>}
+              <option value="status">Cambiar el estado a</option>
+              {editable && <option value="label">Agregar la etiqueta</option>}
+            </select>
+            <select className="in" aria-label="Valor" value={bulk.value} onChange={(e) => setBulk({ ...bulk, value: e.target.value })}>
+              {bulk.action === 'assign' && <><option value="">Sin responsable</option>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}</>}
+              {bulk.action === 'sprint' && <><option value="">Backlog (sin sprint)</option>{(sprints ?? []).filter((s) => s.status !== 'cerrado').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</>}
+              {bulk.action === 'status' && <><option value="">Elige…</option>{project.states.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</>}
+              {bulk.action === 'label' && <><option value="">Elige…</option>{project.labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</>}
+            </select>
+            <Button small variant="primary" onClick={() => void askPreview()}>Aplicar…</Button>
+            <Button small onClick={() => setPicked(new Set())}>Quitar selección</Button>
+          </div>
+        )}
+        {bulkError && <Notice>{bulkError}</Notice>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button small onClick={() => setPick((v) => !v)} aria-expanded={pick}>Columnas</Button>
           {can('export') && <Button small onClick={exportCsv}>Exportar CSV</Button>}
@@ -177,6 +237,7 @@ export function TablePage() {
           <table className="t">
             <thead>
               <tr>
+                {canBulk && <th style={{ width: 34 }}><input type="checkbox" aria-label="Seleccionar todas" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(all.map((i) => i.number)))} /></th>}
                 <th>Clave</th>
                 <th>Título</th>
                 {COLUMNS.filter((c) => show(c.key)).map((c) => <th key={c.key}>{c.label}</th>)}
@@ -184,7 +245,8 @@ export function TablePage() {
             </thead>
             <tbody>
               {(issues ?? []).map((i) => (
-                <tr key={i.id}>
+                <tr key={i.id} className={picked.has(i.number) ? 'picked' : undefined}>
+                  {canBulk && <td><input type="checkbox" aria-label={`Seleccionar ${i.key}`} checked={picked.has(i.number)} onChange={() => togglePick(i.number)} /></td>}
                   <td><Link to={`/proyectos/${project.key}/incidencias/${i.number}`}><b>{i.key}</b></Link></td>
                   <td style={{ minWidth: 220 }}>
                     {editable ? <input className="cell-edit" defaultValue={i.title} aria-label={`Título de ${i.key}`} onBlur={(e) => e.target.value.trim() !== i.title && e.target.value.trim().length >= 2 && void save(i, { title: e.target.value.trim() })} /> : i.title}
@@ -214,6 +276,13 @@ export function TablePage() {
           </table>
         </div>
       </Card>
+      {preview && (
+        <Modal title="Cambiar en lote" open onClose={() => setPreview(null)} footer={<><Button onClick={() => setPreview(null)}>Cancelar</Button><Button variant="primary" disabled={preview.changing === 0} onClick={() => void applyBulk()}>Cambiar {preview.changing}</Button></>}>
+          <p style={{ margin: 0 }}>De {preview.selected} seleccionada(s), cambian <b>{preview.changing}</b>{preview.selected > preview.changing ? ` (las otras ${preview.selected - preview.changing} ya tienen ese valor)` : ''}.</p>
+          {preview.keys.length > 0 && <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{preview.keys.join(', ')}{preview.changing > preview.keys.length ? '…' : ''}</p>}
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>Se aplican las mismas reglas de la ficha (flujo de estados y permisos). Las que no se puedan cambiar se informan al final.</p>
+        </Modal>
+      )}
       <Toast message={toast} onDone={() => setToast(null)} />
     </ProjectShell>
   )

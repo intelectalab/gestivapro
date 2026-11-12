@@ -14,6 +14,7 @@ type Verify = {
   valid_until: string
   verdict: string
   verdict_label: string
+  warning?: string | null
   version: number
   sha256: string
   revoked_at: string | null
@@ -118,7 +119,7 @@ export function VerifyPage() {
           <dl className="kv">
             <dt>Cliente</dt><dd>{data.client}</dd>
             <dt>Fecha de emisión</dt><dd>{day(data.issued_at)}</dd>
-            <dt>Dictamen</dt><dd>{data.verdict_label}</dd>
+            <dt>{data.verdict === 'preparacion' || data.verdict === 'calidad' ? 'Resultado' : 'Dictamen'}</dt><dd>{data.verdict_label}{data.warning && <div className="muted" style={{ fontSize: 13 }}>{data.warning}</div>}</dd>
             <dt>Vigencia</dt><dd>hasta {day(data.valid_until)}</dd>
             <dt>Versión</dt><dd>{data.version}</dd>
             <dt>{extra[0]}</dt><dd>{extra[1]}</dd>

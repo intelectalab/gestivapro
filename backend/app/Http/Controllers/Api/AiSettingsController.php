@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\AiEvaluation;
+use App\Models\AiObservation;
+use App\Models\AiProvider;
+use App\Support\Ai\AiBudget;
+use App\Support\Ai\Assistant;
+use App\Support\Audit\AuditLogger;
+use App\Support\Organizations\OrgSettings;
+use App\Support\Tenancy\OrgContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\Rule;
+
+/**
+ * S30 · Configuración › IA (SUP-01): un proveedor por uso (asistente, supervisor, pruebas), la política de datos que
+ * acepta un administrador, el tope mensual de tokens y la precisión del supervisor (confirmadas ÷ confirmadas + descartadas).
+ */
+class AiSettingsController extends Controller
+{
+    public function __construct(private readonly OrgContext $context, private readonly AuditLogger $audit) {}
+
+    public function index(AiBudget $budget): JsonResponse
+    {
+        $rows = AiProvider::all()->keyBy('usage');
+        $precision = AiObservation::join('ai_evaluations', 'ai_evaluations.id', '=', 'ai_observations.evaluation_id')
+            ->whereIn('ai_observations.status', ['confirmada', 'descartada'])->where('ai_observations.updated_at', '>=', now()->subDays(90))
+            ->selectRaw('ai_evaluations.provider, ai_evaluations.model, sum(case when ai_observations.status = \'confirmada\' then 1 else 0 end) as confirmed, count(*) as decided')
+            ->groupBy('ai_evaluations.provider', 'ai_evaluations.model')->get();
+
+        return response()->json(['data' => [
+            'usages' => collect(AiProvider::USAGES)->map(fn ($label, $usage) => ['usage' => $usage, 'label' => $label] + $this->row($rows[$usage] ?? null))->values(),
+            'providers' => Assistant::PROVIDERS,
+            'default_models' => Assistant::DEFAULT_MODELS,
+            'budget' => ['monthly_tokens' => $budget->cap(), 'used' => $budget->usedThisMonth(), 'retention_days' => AiBudget::RETENTION_DAYS],
+            'usage_month' => AiEvaluation::where('created_at', '>=', now()->startOfMonth())->selectRaw('usage, count(*) as calls, coalesce(sum(input_tokens + output_tokens), 0) as tokens')->groupBy('usage')->get(),
+            'precision' => $precision->map(fn ($p) => ['provider' => $p->provider, 'model' => $p->model, 'confirmed' => (int) $p->confirmed, 'decided' => (int) $p->decided, 'percent' => $p->decided ? (int) round(100 * $p->confirmed / $p->decided) : null])->values(),
+        ]]);
+    }
+
+    public function update(Request $request, string $usage): JsonResponse
+    {
+        abort_unless(isset(AiProvider::USAGES[$usage]), 404);
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'provider' => ['nullable', Rule::in(array_keys(Assistant::PROVIDERS))],
+            'model' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:\/-]+$/'],
+            'base_url' => ['nullable', 'url', 'max:255'],
+            'is_local' => ['sometimes', 'boolean'],
+            'api_key' => ['nullable', 'string', 'min:10', 'max:500'],
+            'retention_note' => ['nullable', 'string', 'max:255'],
+            'accept_policy' => ['sometimes', 'boolean'],
+            'daily_limit' => ['sometimes', 'integer', 'min:1', 'max:5000'],
+        ], ['model.regex' => 'El modelo solo lleva letras, números, punto, guion, dos puntos y barra.']);
+        $row = AiProvider::firstOrNew(['usage' => $usage], ['daily_limit' => 200]);
+        $before = $row->exists ? $row->only(['enabled', 'provider', 'model', 'base_url', 'is_local']) : null;
+        $local = (bool) ($data['is_local'] ?? false) && ($data['provider'] ?? null) === 'compatible';
+        $key = ! empty($data['api_key']) ? Crypt::encryptString($data['api_key']) : $row->api_key_encrypted;
+        if ($data['enabled'] && (empty($data['provider']) || empty($data['model']) || (! $key && ! $local))) {
+            return response()->json(['message' => 'Para activarlo elige el proveedor, el modelo y pega la clave de API (o marca un proveedor local).', 'errors' => ['provider' => ['Completa proveedor, modelo y clave.']]], 422);
+        }
+        if (($data['provider'] ?? null) === 'compatible' && $data['enabled'] && empty($data['base_url'])) {
+            return response()->json(['message' => 'Un proveedor compatible necesita su dirección.', 'errors' => ['base_url' => ['Escribe la dirección.']]], 422);
+        }
+        if (! $local && ! empty($data['base_url']) && ! str_starts_with($data['base_url'], 'https://')) {
+            return response()->json(['message' => 'La dirección debe empezar con https:// (solo un proveedor local puede usar otra).', 'errors' => ['base_url' => ['Debe ser https://']]], 422);
+        }
+        if ($usage !== 'asistente' && $data['enabled'] && ! $row->policy_accepted_at && empty($data['accept_policy'])) {
+            return response()->json(['message' => 'El supervisor y las propuestas envían código y criterios al proveedor: acepta la política de datos para activarlos.', 'errors' => ['accept_policy' => ['Acepta la política de datos.']]], 422);
+        }
+        $row->fill([
+            'enabled' => (bool) $data['enabled'], 'provider' => $data['provider'] ?? null, 'model' => $data['model'] ?? null,
+            'base_url' => ($data['provider'] ?? null) === 'compatible' ? ($data['base_url'] ?? null) : null, 'is_local' => $local,
+            'api_key_encrypted' => $key, 'retention_note' => $data['retention_note'] ?? $row->retention_note,
+            'daily_limit' => (int) ($data['daily_limit'] ?? $row->daily_limit ?? 200),
+        ]);
+        if (! empty($data['accept_policy'])) {
+            $row->forceFill(['policy_accepted_at' => now(), 'policy_accepted_by' => $request->user()->id]);
+            $this->audit->record('settings.ai_policy', 'Aceptó la política de datos del proveedor de IA para «'.AiProvider::USAGES[$usage].'»', null, null, ['provider' => $row->provider, 'model' => $row->model, 'retention' => $row->retention_note]);
+        }
+        $row->org_id = $this->context->orgId();
+        $row->save();
+        if ($usage === 'asistente') {
+            app(OrgSettings::class)->put('modules', ['ai' => (bool) $data['enabled']], 'Módulo de asistente con IA');
+        }
+        $this->audit->record('settings.ai', ($data['enabled'] ? 'Activó o cambió' : 'Apagó').' la IA para «'.AiProvider::USAGES[$usage].'»', null, $before, $row->only(['enabled', 'provider', 'model', 'base_url', 'is_local']));
+
+        return response()->json(['message' => $data['enabled'] ? 'Guardado. La clave quedó cifrada y no se vuelve a mostrar.' : 'Apagado.']);
+    }
+
+    public function budget(Request $request): JsonResponse
+    {
+        $data = $request->validate(['monthly_tokens' => ['required', 'integer', 'min:0', 'max:1000000000']]);
+        app(OrgSettings::class)->put('ai_budget', ['monthly_tokens' => (int) $data['monthly_tokens']], 'Cambió el tope mensual de tokens de IA');
+
+        return response()->json(['message' => $data['monthly_tokens'] > 0 ? 'Tope mensual guardado: al 80 % se avisa y al 100 % se detiene.' : 'Sin tope mensual de tokens.']);
+    }
+
+    /** @return array<string, mixed> */
+    private function row(?AiProvider $p): array
+    {
+        return [
+            'enabled' => (bool) $p?->enabled, 'provider' => $p?->provider, 'model' => $p?->model, 'base_url' => $p?->base_url, 'is_local' => (bool) $p?->is_local,
+            'has_key' => (bool) $p?->api_key_encrypted, 'retention_note' => $p?->retention_note, 'daily_limit' => (int) ($p?->daily_limit ?? 200),
+            'policy_accepted_at' => $p?->policy_accepted_at?->toIso8601String(), 'ready' => (bool) $p?->ready(),
+        ];
+    }
+}

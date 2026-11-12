@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Escribe en la bitácora con la organización, la persona y el equipo del pedido actual. */
 class AuditLogger
 {
-    public function __construct(private readonly OrgContext $context) {}
+    public function __construct(private readonly OrgContext $context, private readonly AuditChain $chain) {}
 
     /**
      * @param  array<string, mixed>|null  $before
@@ -19,7 +19,7 @@ class AuditLogger
     {
         $request = request();
 
-        return AuditLog::create([
+        return $this->chain->append([
             'org_id' => $this->context->orgId(),
             'user_id' => auth()->id(),
             'action' => $action,

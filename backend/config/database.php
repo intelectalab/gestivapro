@@ -99,6 +99,21 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        // S35 (S35-5): una COPIA restaurada en otra base, solo para anonimizarla y probar una migración riesgosa.
+        'copia' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_COPY_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('DB_COPY_PORT', env('DB_PORT', '5432')),
+            'database' => env('DB_COPY_DATABASE', ''),
+            'username' => env('DB_COPY_USERNAME', env('DB_USERNAME', '')),
+            'password' => env('DB_COPY_PASSWORD', env('DB_PASSWORD', '')),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => env('DB_SEARCH_PATH', 'public'),
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
         // S9 · Solo lectura, para las pantallas de Plataforma (ve todas las organizaciones, no cambia nada).
         'platform' => [
             'driver' => 'pgsql',

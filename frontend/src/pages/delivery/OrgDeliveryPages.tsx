@@ -1,6 +1,6 @@
-import { useState, type ChangeEvent } from 'react'
+import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Notice } from '../../components/feedback'
+import { LoadState, Notice } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, EmptyState, ProgressBar } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
@@ -23,7 +23,7 @@ export function SemaphorePage() {
   const rows = (data?.rows ?? []).filter((r) => (filter === 'semana' ? r.this_week : filter === 'rojo' ? r.light === 'rojo' : true))
 
   return (
-    <AppShell crumb="Proyectos › Organización" title="Semáforo de entregas" actions={<></>}>
+    <AppShell crumb="Proyectos › Organización" title="Estándar de entrega" actions={<></>}>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
         Para el área de revisión: qué proyectos pueden pasar a Producción, cuáles no y qué entregas vienen. Se avisa {data?.warn_days ?? 3} días antes de cada entrega con puntos pendientes.
       </p>
@@ -88,59 +88,146 @@ export function SemaphorePage() {
   )
 }
 
-type Home = { metrics: { key: string; value: number; label: string; link: string }[]; projects: { key: string; name: string; pct: number; light: Light | null }[]; show_security: boolean }
+type Widget = 'metrics' | 'trends' | 'attention' | 'projects'
+type Block<T> = { ok: true; data: T } | { ok: false; error: string }
+type Trend = { key: string; label: string; value: number; previous: number; delta: number; good: 'up' | 'down' | null; link: string; how: string }
+type AttentionItem = { kind: string; title: string; why: string; action: string; link: string; mine: boolean }
+type Home = {
+  metrics: { key: string; value: number; label: string; link: string }[]
+  projects: { key: string; name: string; pct: number; light: Light | null }[]
+  show_security: boolean
+  period: string
+  periods: Record<string, string>
+  trends: Block<{ label: string; from: string; items: Trend[] }>
+  attention: Block<{ overdue: AttentionItem[]; blocked: AttentionItem[]; critical: AttentionItem[] }>
+  prefs: { order: Widget[]; hidden: Widget[] }
+}
 
 const KPI_COLOR: Record<string, string> = { my_issues: 'var(--info)', overdue: 'var(--danger)', upcoming: 'var(--accent)', red: 'var(--danger)' }
+const WIDGET_NAMES: Record<Widget, string> = { metrics: 'Métricas principales', trends: 'Tendencia del periodo', attention: 'Requiere atención', projects: 'Avance de proyectos' }
 
-/** Inicio (dashboard mínimo de S5): 4 números y el avance de cada proyecto con su semáforo. El completo llega en S8. */
+/**
+ * Dashboard (S5-11; S33 · UX-02): métricas, tendencia del periodo contra el anterior (cada cifra con su definición y su
+ * lista), «Requiere atención» con su acción, y bloques que cada persona ordena u oculta. Un bloque que falla muestra su
+ * error y los demás siguen.
+ */
 export function HomeDashboard() {
   const { me, can } = useSession()
   const first = me?.user.name.split(' ')[0] ?? ''
-  const { data } = useApi<Home>('/inicio')
+  const [period, setPeriod] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const page = useApi<Home>(`/inicio${period ? `?periodo=${period}` : ''}`)
+  const data = page.data
+  const [prefs, setPrefs] = useState<Home['prefs'] | null>(null)
+  const current = prefs ?? data?.prefs ?? { order: ['metrics', 'trends', 'attention', 'projects'] as Widget[], hidden: [] as Widget[] }
   const metrics = (data?.metrics ?? []).filter((m) => data?.show_security || !['overdue', 'red'].includes(m.key))
+
+  const savePrefs = async (next: Home['prefs'] & { period?: string }) => {
+    setPrefs({ order: next.order, hidden: next.hidden })
+    try { await api.put('/inicio/preferencias', next) } catch { /* se queda en esta pantalla aunque no se guarde */ }
+  }
+  const move = (w: Widget, dir: -1 | 1) => {
+    const order = [...current.order]
+    const i = order.indexOf(w)
+    const j = i + dir
+    if (j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j], order[i]]
+    void savePrefs({ ...current, order })
+  }
+  const toggleHidden = (w: Widget) => void savePrefs({ ...current, hidden: current.hidden.includes(w) ? current.hidden.filter((x) => x !== w) : [...current.hidden, w] })
+
+  const blocks: Record<Widget, ReactNode> = {
+    metrics: (
+      <div className="home-kpis">
+        {metrics.map((m) => (
+          <Link key={m.key} to={m.link} className={`card home-kpi${['overdue', 'red'].includes(m.key) ? ' nw' : ''}`} style={{ borderLeftColor: KPI_COLOR[m.key] }}>
+            <b>{m.value}</b>
+            <span>{m.label}</span>
+          </Link>
+        ))}
+      </div>
+    ),
+    trends: !data ? null : !data.trends.ok ? <LoadState error={data.trends.error} onRetry={() => void page.reload()} /> : (
+      <>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{data.trends.data.label} · comparado con el periodo anterior del mismo largo.</p>
+        <div className="home-kpis">
+          {data.trends.data.items.map((i) => {
+            const better = i.good === null || i.delta === 0 ? null : (i.delta > 0) === (i.good === 'up')
+            return (
+              <Link key={i.key} to={i.link} className="card home-kpi home-trend" title={i.how}>
+                <b>{i.value}</b>
+                <span>{i.label}</span>
+                <small className={better === null ? 'muted' : better ? 'home-up' : 'home-down'}>{i.delta === 0 ? 'Igual que antes' : `${i.delta > 0 ? '▲ +' : '▼ '}${i.delta} contra ${i.previous}`}</small>
+                <small className="muted">{i.how}</small>
+              </Link>
+            )
+          })}
+        </div>
+      </>
+    ),
+    attention: !data ? null : !data.attention.ok ? <LoadState error={data.attention.error} onRetry={() => void page.reload()} /> : (
+      <AttentionList data={data.attention.data} />
+    ),
+    projects: (
+      <>
+        {data?.projects.length === 0 && <p className="muted" style={{ margin: 0 }}>Todavía no participas en ningún proyecto.</p>}
+        <div>
+          {data?.projects.map((p) => (
+            <Link key={p.key} className="home-proj" to={p.light ? `/proyectos/${p.key}/entrega` : `/proyectos/${p.key}/resumen`}>
+              <span className="name">{p.name}</span>
+              <span className="bar"><ProgressBar value={p.pct} /></span>
+              <span className="pct muted">{p.pct} %</span>
+              {p.light ? (
+                <span title={`Semáforo de entrega: ${LIGHT_SHORT[p.light]}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, width: 64 }}>
+                  <span className={`dl-dot ${p.light}`} /> {LIGHT_SHORT[p.light]}
+                </span>
+              ) : (
+                <span className="muted" style={{ fontSize: 12.5, width: 64 }}>—</span>
+              )}
+            </Link>
+          ))}
+        </div>
+      </>
+    ),
+  }
 
   return (
     <AppShell crumb="Proyectos" title="Dashboard">
-      <div>
-        <h2 style={{ fontSize: 20, margin: 0 }}>Hola, {first}</h2>
-        <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-          {me?.organization ? `${me.organization.name} · ${me.role?.name ?? ''}` : 'Todavía no estás en ninguna organización.'}
-        </p>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <div>
+          <h2 style={{ fontSize: 20, margin: 0 }}>Hola, {first}</h2>
+          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
+            {me?.organization ? `${me.organization.name} · ${me.role?.name ?? ''}` : 'Todavía no estás en ninguna organización.'}
+          </p>
+        </div>
+        {me?.organization && data && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="seg" role="group" aria-label="Periodo">
+              {Object.entries(data.periods).map(([k, label]) => (
+                <button key={k} type="button" className={(period ?? data.period) === k ? 'on' : ''} onClick={() => { setPeriod(k); void api.put('/inicio/preferencias', { period: k }).catch(() => undefined) }}>{label}</button>
+              ))}
+            </div>
+            <Button small onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Listo' : 'Ordenar bloques'}</Button>
+          </div>
+        )}
       </div>
-      {me?.organization && (
-        <>
-          <Card title="Métricas principales">
-            <div className="home-kpis">
-              {metrics.map((m) => (
-                <Link key={m.key} to={m.link} className={`card home-kpi${['overdue', 'red'].includes(m.key) ? ' nw' : ''}`} style={{ borderLeftColor: KPI_COLOR[m.key] }}>
-                  <b>{m.value}</b>
-                  <span>{m.label}</span>
-                </Link>
-              ))}
-              {!data && <p className="muted">Cargando…</p>}
-            </div>
+      {me?.organization && !data && <LoadState loading={page.loading} error={page.error} onRetry={() => void page.reload()} />}
+      {me?.organization && data && current.order.map((w, n) => {
+        const hidden = current.hidden.includes(w)
+        if (hidden && !editing) return null
+        return (
+          <Card key={w} title={WIDGET_NAMES[w]}>
+            {editing && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <Button small onClick={() => move(w, -1)} disabled={n === 0} aria-label={`Subir ${WIDGET_NAMES[w]}`}>Subir</Button>
+                <Button small onClick={() => move(w, 1)} disabled={n === current.order.length - 1} aria-label={`Bajar ${WIDGET_NAMES[w]}`}>Bajar</Button>
+                <Button small onClick={() => toggleHidden(w)}>{hidden ? 'Mostrar' : 'Ocultar'}</Button>
+              </div>
+            )}
+            {hidden ? <p className="muted" style={{ margin: 0 }}>Oculto.</p> : blocks[w]}
           </Card>
-          <Card title="Avance de proyectos">
-            {data?.projects.length === 0 && <p className="muted" style={{ margin: 0 }}>Todavía no participas en ningún proyecto.</p>}
-            <div>
-              {data?.projects.map((p) => (
-                <Link key={p.key} className="home-proj" to={p.light ? `/proyectos/${p.key}/entrega` : `/proyectos/${p.key}/resumen`}>
-                  <span className="name">{p.name}</span>
-                  <span className="bar"><ProgressBar value={p.pct} /></span>
-                  <span className="pct muted">{p.pct} %</span>
-                  {p.light ? (
-                    <span title={`Semáforo de entrega: ${LIGHT_SHORT[p.light]}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, width: 64 }}>
-                      <span className={`dl-dot ${p.light}`} /> {LIGHT_SHORT[p.light]}
-                    </span>
-                  ) : (
-                    <span className="muted" style={{ fontSize: 12.5, width: 64 }}>—</span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </Card>
-        </>
-      )}
+        )
+      })}
       {(can('users_manage') || !me?.user.mfa_enabled) && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {can('users_manage') && <Link className="btn" to="/configuracion/usuarios">Invitar a tu equipo</Link>}
@@ -148,6 +235,28 @@ export function HomeDashboard() {
         </div>
       )}
     </AppShell>
+  )
+}
+
+function AttentionList({ data }: { data: { overdue: AttentionItem[]; blocked: AttentionItem[]; critical: AttentionItem[] } }) {
+  const groups: [string, AttentionItem[]][] = [['Vencidas', data.overdue], ['Bloqueadas', data.blocked], ['Hallazgos críticos', data.critical]]
+  if (groups.every(([, items]) => items.length === 0)) return <p className="muted" style={{ margin: 0 }}>Nada pendiente: no hay incidencias vencidas ni bloqueadas, ni hallazgos críticos abiertos.</p>
+  return (
+    <div className="home-attention">
+      {groups.filter(([, items]) => items.length).map(([title, items]) => (
+        <div key={title}>
+          <b>{title} ({items.length})</b>
+          <ul>
+            {items.map((i) => (
+              <li key={i.link}>
+                <Link to={i.link}>{i.title}</Link>{i.mine && <span className="home-mine">tuya</span>}
+                <div className="muted" style={{ fontSize: 12.5 }}>{i.why} · <Link to={i.link}>{i.action}</Link></div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }
 

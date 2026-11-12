@@ -19,6 +19,7 @@ use App\Support\Projects\IssueService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Incidencias de un proyecto: lista, crear, ficha, editar, clonar, papelera, comentarios y actividad. */
 class IssueController extends ProjectBaseController
@@ -52,6 +53,7 @@ class IssueController extends ProjectBaseController
     {
         $this->authorizeProject($project, 'create');
         $data = $request->validate($this->rules(true));
+        unset($data['row_version']);
         $issue = $service->create($project, $data, $request->user());
 
         return response()->json(['data' => ['number' => $issue->number, 'key' => $issue->key()], 'message' => "Incidencia {$issue->key()} creada."], 201);
@@ -108,9 +110,65 @@ class IssueController extends ProjectBaseController
         if (! ($onlyFlow && $this->projects->can($request->user(), $project, 'approve'))) {
             $this->authorizeIssueEdit($project, $issue);
         }
+        // S32-4 (RN-134): si se envía la versión de la fila y cambian las fechas, otra persona no debe haberlas cambiado antes.
+        $rowVersion = $data['row_version'] ?? null;
+        unset($data['row_version']);
+        if ($rowVersion !== null && (array_key_exists('start_on', $data) || array_key_exists('due_on', $data)) && (int) $issue->row_version !== (int) $rowVersion) {
+            return response()->json(['message' => "Otra persona cambió las fechas de {$issue->key()} mientras la mirabas. Vuelve a cargarla.", 'conflict' => true, 'data' => ['start_on' => $issue->start_on?->toDateString(), 'due_on' => $issue->due_on?->toDateString(), 'row_version' => (int) $issue->row_version]], 409);
+        }
+        if ($data === []) {
+            return response()->json(['message' => 'Sin cambios.', 'data' => $this->row($project, $issue->fresh(['assignee:id,name', 'labels:id,name,color', 'type:id,key,name,color']))]);
+        }
         $service->update($issue, $data, $request->user());
 
         return response()->json(['message' => 'Guardado.', 'data' => $this->row($project, $issue->fresh(['assignee:id,name', 'labels:id,name,color', 'type:id,key,name,color']))]);
+    }
+
+    /**
+     * S33 (UX-02): acciones masivas de la Lista y la Tabla (asignar, mover de sprint, cambiar estado, etiquetar).
+     * Con `preview` responde cuántas cambian sin guardar; al confirmar, aplica una por una con las mismas reglas de la ficha
+     * (permisos, flujo de estados, avisos) e informa las que no se pudieron cambiar y por qué.
+     */
+    public function bulk(Request $request, Project $project, IssueService $service): JsonResponse
+    {
+        $data = $request->validate([
+            'numbers' => ['required', 'array', 'min:1', 'max:200'],
+            'numbers.*' => ['integer'],
+            'action' => ['required', Rule::in(['assign', 'sprint', 'status', 'label'])],
+            'value' => ['nullable', 'integer'],
+            'preview' => ['sometimes', 'boolean'],
+        ]);
+        $this->authorizeChange($project, $data['action'] === 'status' && ! $this->projects->can($request->user(), $project, 'edit_all') ? 'approve' : 'edit_all');
+        $field = ['assign' => 'assignee_id', 'sprint' => 'sprint_id', 'status' => 'status_id', 'label' => 'label_ids'][$data['action']];
+        $value = $data['value'] ?? null;
+        if (in_array($data['action'], ['status', 'label'], true) && $value === null) {
+            return response()->json(['message' => 'Elige el valor que se aplicará.', 'errors' => ['value' => ['Elige el valor que se aplicará.']]], 422);
+        }
+        $issues = Issue::with('labels:id')->where('project_id', $project->id)->whereIn('number', $data['numbers'])->orderBy('number')->get();
+        $changing = $issues->filter(fn (Issue $i) => $data['action'] === 'label' ? ! $i->labels->contains('id', $value) : $i->{$field} !== $value)->values();
+        $keys = $changing->map(fn (Issue $i) => "{$project->key}-{$i->number}")->all();
+        if ($request->boolean('preview')) {
+            return response()->json(['data' => ['selected' => $issues->count(), 'changing' => count($keys), 'keys' => array_slice($keys, 0, 30)]]);
+        }
+
+        $done = [];
+        $failed = [];
+        foreach ($changing as $issue) {
+            $issue->setRelation('project', $project);
+            try {
+                $service->update($issue, $data['action'] === 'label' ? ['label_ids' => [...$issue->labels->pluck('id')->all(), $value]] : [$field => $value], $request->user());
+                $done[] = "{$project->key}-{$issue->number}";
+            } catch (ValidationException $e) {
+                $failed[] = ['key' => "{$project->key}-{$issue->number}", 'reason' => collect($e->errors())->flatten()->first()];
+            } catch (\RuntimeException $e) {
+                $failed[] = ['key' => "{$project->key}-{$issue->number}", 'reason' => $e->getMessage()];
+            }
+        }
+        if ($done) {
+            Activities::log($project, null, 'issue.bulk', 'Cambió '.count($done).' incidencia(s) en lote ('.['assign' => 'responsable', 'sprint' => 'sprint', 'status' => 'estado', 'label' => 'etiqueta'][$data['action']].')');
+        }
+
+        return response()->json(['message' => count($done).' incidencia(s) cambiada(s).'.($failed ? ' '.count($failed).' no se pudieron cambiar.' : ''), 'data' => ['done' => $done, 'failed' => $failed]]);
     }
 
     public function destroy(Project $project, int $number): JsonResponse
@@ -228,6 +286,7 @@ class IssueController extends ProjectBaseController
             'points' => $i->points,
             'due_on' => $i->due_on?->toDateString(),
             'start_on' => $i->start_on?->toDateString(),
+            'row_version' => (int) $i->row_version,
             'estimate_hours' => $i->estimate_hours,
             'rank' => $i->rank,
             'labels' => $i->labels->map->only(['id', 'name', 'color'])->values(),
@@ -251,6 +310,7 @@ class IssueController extends ProjectBaseController
             'acceptance_criteria' => ['nullable', 'array', 'max:30'],
             'acceptance_criteria.*.text' => ['required', 'string', 'max:300'],
             'acceptance_criteria.*.done' => ['boolean'],
+            'acceptance_criteria.*.cid' => ['nullable', 'integer'], // S29: número del criterio
             'status_id' => ['sometimes', 'integer'],
             'priority' => [$creating ? 'nullable' : 'sometimes', Rule::in(Issue::PRIORITIES)],
             'assignee_id' => ['nullable', 'integer'],
@@ -260,6 +320,7 @@ class IssueController extends ProjectBaseController
             'points' => ['nullable', 'integer', 'min:0', 'max:100'],
             'due_on' => ['nullable', 'date_format:Y-m-d'],
             'start_on' => ['nullable', 'date_format:Y-m-d'],
+            'row_version' => ['nullable', 'integer'],
             'estimate_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'custom_values' => ['nullable', 'array'],
             'label_ids' => ['nullable', 'array', 'max:20'],

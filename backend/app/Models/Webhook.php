@@ -11,7 +11,7 @@ class Webhook extends Model
 {
     use BelongsToOrg;
 
-    public const EVENTS = ['issue.created', 'issue.moved', 'deployment.created', 'lifecycle.phase', 'release.published'];
+    public const EVENTS = ['issue.created', 'issue.moved', 'deployment.created', 'lifecycle.phase', 'release.published', 'gate_exception.expired'];
 
     protected $fillable = ['project_id', 'name', 'url', 'format', 'secret_encrypted', 'events', 'active', 'last_status', 'last_error', 'last_sent_at', 'created_by'];
 

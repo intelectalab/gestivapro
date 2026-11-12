@@ -63,3 +63,29 @@
 .tf-bellmenu .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: min(360px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .tf-bellmenu .pop .nt-item .when { width: 70px; font-size: 12px; }
 .tf-bellmenu .pop .nt-item .what { font-size: 13px; }
+
+/* S33 · Dashboard: tendencia y «Requiere atención» */
+.home-trend small { font-size: 12px; line-height: 1.35; }
+.home-up { color: #17663a; font-weight: 600; }
+.home-down { color: var(--chip-crit); font-weight: 600; }
+.home-attention { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
+.home-attention ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.home-mine { margin-left: 6px; font-size: 11px; background: var(--chip-baja-bg); color: var(--chip-baja); border-radius: 6px; padding: 1px 6px; }
+
+/* S34b · Errores recurrentes */
+.df-list { display: grid; gap: 12px; }
+.df-item { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; font-size: 14px; }
+.df-item header { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.df-item p { margin: 0; }
+.df-item code { background: var(--surface-alt); border-radius: 6px; padding: 1px 5px; font-size: 12.5px; }
+.df-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 18px; }
+.df-bars { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.df-bars li { display: grid; grid-template-columns: minmax(90px, 140px) 1fr auto; gap: 8px; align-items: center; }
+.df-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-bar { display: flex; height: 10px; background: var(--surface-alt); border-radius: 5px; overflow: hidden; }
+.df-bar i, .df-key { display: inline-block; height: 100%; }
+.df-bar .rec, .df-key.rec { background: #e07b24; }
+.df-bar .new, .df-key.new { background: #2f80d1; }
+.df-key { width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
+.ia-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; }
+.ia-json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }

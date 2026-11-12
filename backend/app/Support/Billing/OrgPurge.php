@@ -3,11 +3,11 @@
 namespace App\Support\Billing;
 
 use App\Models\Audit;
-use App\Models\AuditLog;
 use App\Models\AuditReport;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\Audit\AuditChain;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -30,6 +30,9 @@ class OrgPurge
         $paths = $this->context->runForOrg($orgId, fn () => $this->filePaths());
         $userIds = $this->context->runAsSystem(fn () => Membership::where('org_id', $orgId)->pluck('user_id')->all());
 
+        // S26 (TEC-10): antes de borrar, la última huella de su cadena queda en la cadena de la plataforma.
+        $lastHash = $this->context->runAsSystem(fn () => DB::table('audit_logs')->where('chain_key', AuditChain::keyFor($orgId))->orderByDesc('seq')->first(['seq', 'hash']));
+
         DB::transaction(function () use ($orgId): void {
             $this->context->runAsSystem(function () use ($orgId): void {
                 $this->keepReportRecords($orgId);
@@ -48,7 +51,8 @@ class OrgPurge
         $removed = $this->removeOrphanUsers($userIds);
 
         // Lo registra el sistema (la tarea programada no tiene persona; y quien estuviera en sesión puede ser una de las cuentas borradas).
-        $this->context->runAsSystem(fn () => AuditLog::forceCreate(['org_id' => null, 'user_id' => null, 'action' => 'platform.org_purge', 'summary' => mb_substr("Se borró la organización {$name} y todos sus datos ({$removed} cuentas sin otra organización)", 0, 255), 'created_at' => now()]));
+        $this->context->runAsSystem(fn () => app(AuditChain::class)->append(['org_id' => null, 'user_id' => null, 'action' => 'platform.org_purge', 'summary' => mb_substr("Se borró la organización {$name} y todos sus datos ({$removed} cuentas sin otra organización)", 0, 255),
+            'after' => ['org_id' => $orgId, 'chain_last_seq' => $lastHash?->seq, 'chain_last_hash' => $lastHash?->hash]]));
     }
 
     /** Rutas de archivos guardadas en cualquier columna «…path» de las tablas de la organización. */

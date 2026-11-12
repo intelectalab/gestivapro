@@ -48,6 +48,31 @@ class GitHubClient
         return $this->pages("/pulls/{$number}/reviews", [], 100);
     }
 
+    /** S30 (SUP-02, PRU-04): archivos que cambia un PR, con su parche (necesita «Contents: read»). */
+    public function pullFiles(int $number): array
+    {
+        return $this->pages("/pulls/{$number}/files", [], 300);
+    }
+
+    /** S28 (ENT-01): autores de los commits de un PR (para que nadie apruebe su propio cambio). */
+    public function pullCommits(int $number): array
+    {
+        return $this->pages("/pulls/{$number}/commits", [], 250);
+    }
+
+    /**
+     * S28 (ENT-02): protección de una rama. Devuelve el código HTTP (200, 404 sin protección, 403 sin permiso)
+     * y los datos, sin lanzar error, para que el control diga qué pasó.
+     *
+     * @return array{status: int, data: array<string, mixed>}
+     */
+    public function branchProtection(string $branch): array
+    {
+        $response = $this->send(fn (PendingRequest $http) => $http->get($this->url('/branches/'.rawurlencode($branch).'/protection')));
+
+        return ['status' => $response->status(), 'data' => (array) $response->json()];
+    }
+
     /** @return list<array<string, mixed>> */
     public function workflowRuns(int $max): array
     {

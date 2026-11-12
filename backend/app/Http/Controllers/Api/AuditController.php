@@ -15,6 +15,7 @@ use App\Models\Finding;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\ProjectReport;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Models\Version;
@@ -606,7 +607,11 @@ class AuditController extends Controller
                 ];
             });
 
-        return response()->json(['data' => ['audits' => $rows, 'verdicts' => Audit::VERDICTS, 'statuses' => Audit::STATUSES]]);
+        // S31 (DN-13): informes de preparación y de calidad publicados a mano para el cliente.
+        $published = ProjectReport::whereIn('project_id', $projects->pluck('id')->all() ?: [0])->whereNotNull('published_at')->where('status', 'vigente')->orderByDesc('published_at')->get()
+            ->map(fn ($r) => ['id' => $r->id, 'project_key' => $projects->firstWhere('id', $r->project_id)?->key, 'kind' => $r->kind, 'title' => $r->snapshot['title'] ?? '', 'verdict' => $r->snapshot['verdict'] ?? '', 'warning' => $r->snapshot['warning'] ?? null, 'valid_until' => $r->valid_until->toDateString(), 'sha256' => $r->sha256, 'verify' => ReportBuilder::verifyUrl($r->token)])->values();
+
+        return response()->json(['data' => ['audits' => $rows, 'reports' => $published, 'verdicts' => Audit::VERDICTS, 'statuses' => Audit::STATUSES]]);
     }
 
     public function portalShow(Request $request, Audit $audit): JsonResponse
@@ -637,6 +642,18 @@ class AuditController extends Controller
         $record = ! $report && preg_match('/^[A-Za-z0-9]{48}$/', $token) === 1 ? DB::table('report_records')->where('token', $token)->value('data') : null;
         if ($record) {
             return response()->json(['data' => json_decode($record, true)]);
+        }
+        // S31 (PEN-03, CAL-02): también los informes de preparación para pentest y de calidad del proyecto.
+        $projectReport = ! $report && preg_match('/^[A-Za-z0-9]{48}$/', $token) === 1 ? $context->runAsSystem(fn () => ProjectReport::where('token', $token)->first()) : null;
+        if ($projectReport) {
+            $p = $projectReport->snapshot;
+
+            return response()->json(['data' => [
+                'state' => $projectReport->publicState(), 'code' => strtoupper($projectReport->kind).'-'.$projectReport->id, 'issuer' => $p['issuer'] ?? '', 'client' => $p['project'] ?? '', 'title' => $p['title'] ?? '',
+                'issued_at' => $projectReport->issued_at->toDateString(), 'valid_until' => $projectReport->valid_until->toDateString(),
+                'verdict' => $projectReport->kind, 'verdict_label' => $p['verdict'] ?? '', 'warning' => $p['warning'] ?? null,
+                'version' => 1, 'sha256' => $projectReport->sha256, 'revoked_at' => null, 'replaced_by' => null,
+            ]]);
         }
         if (! $report) {
             return response()->json(['message' => 'No encontramos un informe con ese código. Revise que el enlace o el QR estén completos.'], 404);

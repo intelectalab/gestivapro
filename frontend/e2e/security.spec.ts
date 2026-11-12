@@ -19,7 +19,7 @@ test('la líder registra un sitio web, ZAP queda bloqueado sin carta, sube resul
   await dialog.getByLabel('Tipo').selectOption('url')
   await dialog.getByRole('textbox', { name: 'Dirección web' }).fill(SITE)
   await dialog.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page.getByText('Activo registrado. Sube la carta de autorización para poder usar ZAP.')).toBeVisible()
+  await expect(page.getByText('Activo registrado. Para usar ZAP sube la carta de autorización y verifica el dominio.')).toBeVisible()
   const row = page.getByRole('row', { name: new RegExp(SITE.replace(/[.]/g, '\\.')) }).first()
   await expect(row).toContainText('Falta la carta')
 

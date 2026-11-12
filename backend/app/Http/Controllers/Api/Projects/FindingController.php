@@ -27,13 +27,15 @@ class FindingController extends ProjectBaseController
 {
     private const PER_PAGE = 50;
 
+    private const MAX_PER_PAGE = 200;
+
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->authorizeProject($project, 'sec_view');
         $f = $request->validate([
             'status' => ['nullable', Rule::in(['abiertos', 'todos', 'decididos', ...array_keys(Finding::STATUSES)])],
             'priority' => ['nullable', Rule::in(Finding::LEVELS)],
-            'category' => ['nullable', Rule::in(['sast', 'secreto', 'sca', 'dast', 'licencia'])],
+            'category' => ['nullable', Rule::in(['sast', 'secreto', 'sca', 'dast', 'licencia', 'pentest', 'sospecha', 'datos', 'movil', 'nube', 'llm'])],
             'asset_id' => ['nullable', 'integer'],
             'sla' => ['nullable', Rule::in(['vencidos', '7dias'])],
             'point' => ['nullable', 'string', 'max:4'],
@@ -69,7 +71,8 @@ class FindingController extends ProjectBaseController
         }
 
         $total = (clone $query)->count();
-        $perPage = ! empty($f['all']) ? 2000 : self::PER_PAGE;
+        // S26 (TEC-11): nunca más de 200 por página; la lista completa sale por la exportación (Informes).
+        $perPage = ! empty($f['all']) ? self::MAX_PER_PAGE : self::PER_PAGE;
         $rows = $query->orderByRaw("case priority when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('due_on')->orderByDesc('id')
             ->forPage($f['page'] ?? 1, $perPage)->get();
         $points = $this->pointsByFinding($project, $rows->pluck('id')->all());

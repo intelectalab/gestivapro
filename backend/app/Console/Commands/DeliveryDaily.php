@@ -5,8 +5,10 @@ namespace App\Console\Commands;
 use App\Models\Finding;
 use App\Models\Organization;
 use App\Models\Project;
+use App\Support\Ai\AiBudget;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Delivery\Findings;
+use App\Support\Delivery\GateExceptions;
 use App\Support\Delivery\Standard;
 use App\Support\Notify\Notifier;
 use App\Support\Organizations\OrgSettings;
@@ -27,6 +29,11 @@ class DeliveryDaily extends Command
 
     public function handle(OrgContext $context, Findings $findings, Notifier $notifier, Standard $standard): int
     {
+        // S29 (ENT-03): las excepciones de la compuerta que vencieron vuelven a bloquear.
+        app(GateExceptions::class)->expire();
+        // S30 (SUP-01): entradas y salidas de la IA se borran a los 90 días (el registro de la evaluación queda).
+        AiBudget::purgeOld();
+
         $orgs = $context->runAsSystem(fn () => Organization::where('status', 'activa')->pluck('id'));
         foreach ($orgs as $orgId) {
             $context->runForOrg($orgId, function () use ($orgId, $findings, $notifier, $standard): void {

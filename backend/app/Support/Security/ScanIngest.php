@@ -9,7 +9,10 @@ use App\Models\ScanArtifact;
 use App\Models\ScanJob;
 use App\Models\SecAsset;
 use App\Models\VulnIntel;
+use App\Support\AiAppSec\AiAppTests;
 use App\Support\Automation\Automations;
+use App\Support\Defects\Defects;
+use App\Support\Delivery\Deliveries;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Delivery\Findings;
 use App\Support\Notify\Notifier;
@@ -80,12 +83,25 @@ class ScanIngest
                 foreach (ScanArtifact::where('job_id', $job->id)->orderBy('id')->get() as $artifact) {
                     try {
                         $detected = ResultParser::detect((string) Storage::disk('local')->get($artifact->path));
+                        // Revisión de seguridad: las respuestas de IA y el estado de la sesión de ZAP solo los envía el runner.
+                        if (in_array($detected['format'], ['promptfoo', 'zap_session'], true) && ($job->runner_id === null || $job->source === 'ci')) {
+                            throw new ParseException('Este formato solo lo envía el runner de GestivaPro.');
+                        }
                         $parsed = ResultParser::parse($detected['format'], $detected['data']);
                     } catch (ParseException $e) {
                         $errors[] = "{$artifact->original_name}: {$e->getMessage()}";
                         $artifact->forceFill(['engine' => 'desconocido', 'format' => 'invalido'])->save();
 
                         continue;
+                    }
+                    // S34: las respuestas de las pruebas de IA se califican con las reglas guardadas en la ejecución.
+                    if ($parsed['engine'] === 'llm_probe') {
+                        $parsed['findings'] = app(AiAppTests::class)->grade($job, $parsed['llm'] ?? []);
+                    }
+                    // S35 (SEC-21): si la sesión de ZAP se perdió, el resumen lo dice (y la matriz deja ZAP sin evaluar).
+                    if (isset($parsed['session'])) {
+                        $counts['sesion'] = $parsed['session']['lost'] ? 'perdida' : 'activa';
+                        $job->appendLog($parsed['session']['lost'] ? 'La sesión del usuario de prueba se perdió: '.$parsed['session']['detail'] : 'La sesión del usuario de prueba se mantuvo durante el escaneo.');
                     }
                     $engines[$parsed['engine']] = true;
                     $counts['componentes'] += $parsed['components'];
@@ -151,7 +167,21 @@ class ScanIngest
             'finished_at' => now(),
         ])->save();
 
+        if (in_array('llm_probe', $job->engines ?? [], true)) {
+            try {
+                app(AiAppTests::class)->finish($job->fresh());
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
         if ($branch) {
+            // S28 (ENT-01): el escaneo de un PR o de una rama abre (o actualiza) su expediente de entrega.
+            try {
+                app(Deliveries::class)->fromScan($job->fresh());
+            } catch (Throwable $e) {
+                report($e);
+            }
             $where = $job->pr_number ? "pull request #{$job->pr_number}" : "rama {$job->branch}";
             Activities::log($job->project, null, 'security.scan', "Escaneo de {$asset->name} ({$where}): {$counts['nuevos']} nuevos respecto a la rama principal y {$counts['ya_no_aparecen']} que ya no aparecen");
 
@@ -235,6 +265,10 @@ class ScanIngest
         $finding->save();
         if ($isNew) {
             Findings::log($finding, null, "Primera vez visto en el escaneo #{$job->id} ({$f['engine']})");
+            // S34b (LEC-03): si lo detectó una regla propia ligada a un defecto, cuenta como reincidencia.
+            if (str_contains((string) $finding->rule_id, 'gp-org-')) {
+                app(Defects::class)->recordFromFinding($finding);
+            }
             if ($finding->priority === 'critica') {
                 $this->newCritical[] = $finding;
             }

@@ -20,6 +20,7 @@ type Person = {
   email: string | null
   role: string | null
   github_login: string | null
+  github_verified?: boolean
   teams: { id: number; name: string }[]
   metrics: { open_issues: number; load: { assigned: number; capacity: number } | null; findings: number | null }
   tasks: { key: string; project: string; number: number; title: string; priority: Priority; status: string | null }[]
@@ -186,12 +187,12 @@ function GithubField({ person, onSaved }: { person: Person; onSaved: (m: string)
   const [value, setValue] = useState(person.github_login ?? '')
   const { busy, error, run, field } = useSubmit()
   if (!person.can_edit_github) {
-    return person.github_login ? <span className="muted pp-gh">GitHub: <b>{person.github_login}</b></span> : null
+    return person.github_login ? <span className="muted pp-gh">GitHub: <b>{person.github_login}</b> {person.github_verified ? <Chip tone="ok">confirmada</Chip> : <Chip tone="media">sin confirmar</Chip>}</span> : null
   }
   if (!editing) {
     return (
       <div className="pp-gh">
-        <span className="muted">GitHub: {person.github_login ? <b>{person.github_login}</b> : 'sin usuario'}</span>
+        <span className="muted">GitHub: {person.github_login ? <><b>{person.github_login}</b> {person.github_verified ? <Chip tone="ok">confirmada</Chip> : <Chip tone="media">sin confirmar</Chip>}</> : 'sin usuario'}</span>
         <Button small onClick={() => setEditing(true)}>{person.github_login ? 'Cambiar' : 'Agregar usuario de GitHub'}</Button>
       </div>
     )
@@ -204,7 +205,7 @@ function GithubField({ person, onSaved }: { person: Person; onSaved: (m: string)
 
   return (
     <form className="pp-gh" onSubmit={(e) => (e.preventDefault(), void save())}>
-      <TextField label="Usuario de GitHub" value={value} onChange={(e) => setValue(e.target.value)} placeholder="por ejemplo luis-p" error={field('github_login') ?? error?.message} hint="Para mostrar sus commits y PR a su nombre." />
+      <TextField label="Usuario de GitHub" value={value} onChange={(e) => setValue(e.target.value)} placeholder="por ejemplo luis-p" error={field('github_login') ?? error?.message} hint="Para mostrar sus commits y PR a su nombre. Si la anota el Administrador queda confirmada; solo una cuenta confirmada puede aprobar expedientes." />
       <span style={{ display: 'flex', gap: 6 }}>
         <Button small type="submit" variant="primary" disabled={busy}>Guardar</Button>
         <Button small onClick={() => setEditing(false)}>Cancelar</Button>

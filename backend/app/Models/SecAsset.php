@@ -34,7 +34,7 @@ class SecAsset extends Model
 
     protected function casts(): array
     {
-        return ['auth_expires_on' => 'date', 'auth_uploaded_at' => 'datetime', 'active' => 'boolean', 'meta' => 'array'];
+        return ['auth_expires_on' => 'date', 'auth_uploaded_at' => 'datetime', 'active' => 'boolean', 'meta' => 'array', 'domain_verified_at' => 'datetime', 'domain_checked_at' => 'datetime', 'domain_grace_until' => 'date'];
     }
 
     public function project(): BelongsTo

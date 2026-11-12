@@ -32,13 +32,37 @@ api.interceptors.request.use(async (config) => {
   return config
 })
 
+/**
+ * S27 (UX-01): si la sesión vence mientras alguien trabaja, la pantalla pide ingresar de nuevo encima
+ * (ver SessionGuard) y, si vuelve la misma persona, se repite el pedido: no se pierde lo escrito.
+ * Varios pedidos que fallan a la vez esperan el mismo reingreso.
+ */
+type ExpiredHandler = () => Promise<boolean>
+let expiredHandler: ExpiredHandler | null = null
+let pendingRelogin: Promise<boolean> | null = null
+
+export function onSessionExpired(handler: ExpiredHandler | null): void {
+  expiredHandler = handler
+}
+
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
-  const config = error.config as (typeof error.config & { _retried?: boolean }) | undefined
+  const config = error.config as (typeof error.config & { _retried?: boolean; _replayed?: boolean }) | undefined
   // 419: el token CSRF venció; se pide otro y se reintenta una vez.
   if (error.response?.status === 419 && config && !config._retried) {
     config._retried = true
     await ensureCsrf(true)
     return api(config)
+  }
+  // 401 fuera del ingreso: sesión vencida. Se pide ingresar de nuevo y se repite el pedido una vez.
+  if (error.response?.status === 401 && config && !config._replayed && expiredHandler && !String(config.url ?? '').startsWith('/auth/')) {
+    pendingRelogin ??= expiredHandler().finally(() => {
+      pendingRelogin = null
+    })
+    if (await pendingRelogin) {
+      config._replayed = true
+      await ensureCsrf(true)
+      return api(config)
+    }
   }
   throw error
 })

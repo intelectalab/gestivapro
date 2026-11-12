@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react'
+import { DefectsPage } from './pages/delivery/DefectsPage'
+import { QualityCenterPage } from './pages/delivery/QualityCenterPage'
+import { TestingPage } from './pages/delivery/TestingPages'
+import { DeliveryRecordPage, OrgDeliveriesPage, ProjectDeliveriesPage } from './pages/delivery/DeliveryRecordPages'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { AppearanceProvider } from './components/AppearanceProvider'
+import { SessionGuard } from './components/SessionGuard'
 import { SessionProvider } from './components/SessionProvider'
 import { useSession } from './lib/session'
 import { MfaPage, MyAccountPage } from './pages/account/AccountPages'
@@ -156,6 +161,7 @@ export default function App() {
   return (
     <SessionProvider>
       <AppearanceProvider>
+        <SessionGuard />
         <BrowserRouter>
           <Routes>
             <Route path="/ingresar" element={<GuestOnly><LoginPage /></GuestOnly>} />
@@ -171,7 +177,10 @@ export default function App() {
             <Route path="/mi-cuenta/segundo-factor" element={<Protected allowIncomplete><MfaPage /></Protected>} />
 
             <Route path="/" element={<Protected><HomeDashboard /></Protected>} />
-            <Route path="/entregas" element={<Protected><SemaphorePage /></Protected>} />
+            <Route path="/entregas" element={<Protected><OrgDeliveriesPage /></Protected>} />
+            <Route path="/estandar-entrega" element={<Protected><SemaphorePage /></Protected>} />
+            <Route path="/calidad" element={<Protected><QualityCenterPage /></Protected>} />
+            <Route path="/errores-recurrentes" element={<Protected><DefectsPage /></Protected>} />
             <Route path="/proveedores" element={<Protected><VendorsPage /></Protected>} />
             <Route path="/auditorias" element={<Protected><AuditsPage /></Protected>} />
             <Route path="/auditorias/:id" element={<Protected><AuditDetailPage /></Protected>} />
@@ -230,6 +239,9 @@ export default function App() {
               <Route path="seguridad" element={<SecurityRoute />} />
               <Route path="seguridad/:tab" element={<SecurityRoute />} />
               <Route path="entrega" element={<DeliveryPage />} />
+              <Route path="entregas" element={<ProjectDeliveriesPage />} />
+              <Route path="entregas/:id" element={<DeliveryRecordPage />} />
+              <Route path="pruebas" element={<TestingPage />} />
               <Route path="riesgo-ia" element={<Navigate to="../seguridad/riesgo-ia" replace />} />
               <Route path="modelo-amenazas" element={<ThreatModelPage />} />
               <Route path="amenazas" element={<Navigate to="../modelo-amenazas" replace />} />

@@ -1,0 +1,9 @@
+# S27 (QA-01): responsables del código. Mientras el equipo sea una persona, todo es de @maxlac.
+# Cuando haya equipo: agregar un responsable de seguridad para las rutas sensibles de abajo.
+*                                   @maxlac
+/backend/app/Support/Auth/          @maxlac
+/backend/app/Support/Tenancy/       @maxlac
+/backend/database/migrations/       @maxlac
+/backend/resources/security/        @maxlac
+/runner/                            @maxlac
+/.github/                           @maxlac

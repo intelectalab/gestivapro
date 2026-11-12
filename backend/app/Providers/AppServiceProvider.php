@@ -61,6 +61,21 @@ class AppServiceProvider extends ServiceProvider
         // sesión se compartía con todas las demás rutas limitadas desde la misma IP.
         RateLimiter::for('formulario-ver', fn (Request $request) => Limit::perMinute(60)->by('form-ver|'.$request->ip()));
         RateLimiter::for('formulario-enviar', fn (Request $request) => Limit::perMinute(5)->by('form-enviar|'.$request->ip()));
+        // S26 (TEC-11): límites por persona en la API de las pantallas (más altos que los del kit, para no frenar
+        // el uso normal) y por token en el CI y los runners (antes eran por IP: un runner detrás de una NAT compartida
+        // le quitaba cupo a otro).
+        RateLimiter::for('usuario', function (Request $request) {
+            $who = $request->user()?->id ? 'u'.$request->user()->id : 'ip'.$request->ip();
+
+            return in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)
+                ? Limit::perMinute(600)->by('lee|'.$who)
+                : Limit::perMinute(120)->by('escribe|'.$who);
+        });
+        RateLimiter::for('ci', fn (Request $request) => $request->isMethod('GET')
+            ? Limit::perMinute(120)->by('ci-lee|'.hash('sha256', (string) $request->bearerToken() ?: $request->ip()))
+            : Limit::perMinute(30)->by('ci|'.hash('sha256', (string) $request->bearerToken() ?: $request->ip())));
+        RateLimiter::for('dominio', fn (Request $request) => Limit::perMinute(10)->by('dominio|'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('runner', fn (Request $request) => Limit::perMinute(240)->by('runner|'.hash('sha256', (string) $request->bearerToken() ?: $request->ip())));
         // S11-5: la verificación pública de informes no sirve para probar códigos al azar.
         RateLimiter::for('verificar', fn (Request $request) => Limit::perMinute(20)->by('verificar|'.$request->ip()));
 

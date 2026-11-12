@@ -63,7 +63,9 @@ test('auditoría global: filtra por organización y ve filas', async ({ page }) 
   // Comercial Andina no tiene acciones en la demostración: el filtro lo dice.
   await org.selectOption({ label: (await org.locator('option', { hasText: 'Comercial Andina' }).textContent()) ?? '' })
   await page.getByRole('button', { name: 'Filtrar' }).click()
-  await expect(page.getByText('0 registros · página 1 de 1')).toBeVisible()
+  // Desde S26 cada organización tiene el registro de inicio de su bitácora encadenada: no se ven filas de GSC.
+  await expect(page.getByText(/registros · página 1 de 1/)).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'GRUPO DE SOLUCIONES CREATIVAS' })).toHaveCount(0)
   await expect(page.getByText('Cada consulta a esta bitácora queda registrada.')).toBeVisible()
 })
 
@@ -72,5 +74,5 @@ test('quien no es superadministrador no abre la plataforma', async ({ page }) =>
   await page.goto('/plataforma/incidentes')
   await expect(page.getByRole('heading', { level: 1, name: 'Incidentes' })).toHaveCount(0)
   await expect(page.getByText('Bloquear IP o rango')).toHaveCount(0)
-  await expect(page.getByText(/no existe|No encontramos esta página/).first()).toBeVisible()
+  await expect(page.getByText(/no existe|No encontramos esta página|No tienes permiso para ver esta sección/).first()).toBeVisible()
 })

@@ -47,9 +47,20 @@ export function KpiGrid({ children }: { children: ReactNode }) {
 
 export type Column<T> = { key: string; title: string; render: (row: T) => ReactNode }
 
-export function Table<T>({ columns, rows, rowKey, empty = 'No hay registros.' }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string | number; empty?: string }) {
+/** S27 (UX-01): estado de la carga de una tabla (lo que devuelve useApi: loading, error y reload). */
+export type TableState = { loading?: boolean; error?: string | null; reload?: () => unknown }
+
+export function Table<T>({ columns, rows, rowKey, empty = 'No hay registros.', state }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string | number; empty?: ReactNode; state?: TableState }) {
+  const failed = !!state?.error
+  const loading = !failed && !!state?.loading && rows.length === 0
   return (
     <div className="t-wrap">
+      {failed && (
+        <div className="tf-state tf-state-error" role="alert">
+          <span>{state?.error}</span>
+          {state?.reload && <Button small onClick={() => void state.reload?.()}>Reintentar</Button>}
+        </div>
+      )}
       <table className="t">
         <thead>
           <tr>
@@ -64,7 +75,7 @@ export function Table<T>({ columns, rows, rowKey, empty = 'No hay registros.' }:
           {rows.length === 0 ? (
             <tr>
               <td colSpan={columns.length} className="muted">
-                {empty}
+                {loading ? <span className="tf-state" role="status" style={{ padding: 0, background: 'none' }}><span className="tf-spinner" aria-hidden="true" /> Cargando…</span> : failed ? 'No se pudo cargar.' : empty}
               </td>
             </tr>
           ) : (

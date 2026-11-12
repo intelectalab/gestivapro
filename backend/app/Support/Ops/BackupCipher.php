@@ -23,7 +23,7 @@ class BackupCipher
     public static function fromConfig(): self
     {
         $configured = (string) config('backup.key');
-        $key = $configured !== '' ? hash('sha256', 'tfa-backups|'.$configured, true) : hash('sha256', 'tfa-backups|'.config('app.key'), true);
+        $key = $configured !== '' ? hash('sha256', 'tfa-backups|'.$configured, true) : hash('sha256', 'tfa-backups|'.config('app.signing_key'), true);
 
         return new self($key);
     }

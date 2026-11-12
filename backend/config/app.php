@@ -28,7 +28,8 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
-    'version' => '0.4.0 (S4)',
+    // S26 (REL-01): la versión sale del archivo VERSION de la raíz del repositorio.
+    'version' => trim((string) @file_get_contents(dirname(__DIR__, 2).'/VERSION')) ?: 'dev',
 
     // Dirección de la aplicación web (React): los enlaces de los correos apuntan aquí.
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
@@ -103,6 +104,13 @@ return [
     'cipher' => 'AES-256-CBC',
 
     'key' => env('APP_KEY'),
+
+    /*
+     * S26 (TEC-09): clave de las firmas (despliegues, códigos de recuperación y de ingreso, formularios
+     * públicos, registro y copias sin BACKUP_KEY). No se rota. Si falta, usa APP_KEY (como antes de S26):
+     * por eso tfa:key-rotate primero copia la APP_KEY actual a SIGNING_KEY.
+     */
+    'signing_key' => env('SIGNING_KEY') ?: env('APP_KEY'),
 
     'previous_keys' => [
         ...array_filter(

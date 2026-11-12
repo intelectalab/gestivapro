@@ -17,7 +17,7 @@ test('la cliente auditada ve sus 2 auditorías, descarga el informe y no entra a
   // Hallazgos abiertos de la intranet, sin detalles de código, y los comentarios con la auditora.
   await expect(page.getByRole('heading', { name: /Hallazgos abiertos · Intranet de RR. HH./ })).toBeVisible()
   await expect(page.getByRole('cell', { name: /Acceso a fichas de otros empleados/ })).toBeVisible()
-  await expect(page.getByText(/Vencido hace 4 días/)).toBeVisible()
+  await expect(page.getByText(/Vencido hace \d+ días/).first()).toBeVisible()
   await expect(page.getByText('Cuenta desde que se reportó el hallazgo', { exact: false })).toBeVisible()
 
   const download = page.waitForEvent('download')

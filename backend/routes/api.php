@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AiSettingsController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CiUploadController;
 use App\Http\Controllers\Api\CommsController;
+use App\Http\Controllers\Api\DefectController;
 use App\Http\Controllers\Api\GitHubWebhookController;
 use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\InvitationController;
@@ -20,20 +22,25 @@ use App\Http\Controllers\Api\PlatformController;
 use App\Http\Controllers\Api\PlatformMailController;
 use App\Http\Controllers\Api\PlatformPaymentsController;
 use App\Http\Controllers\Api\PlatformWatchController;
+use App\Http\Controllers\Api\Projects\AiAppSecController;
 use App\Http\Controllers\Api\Projects\AiController;
+use App\Http\Controllers\Api\Projects\AiSupervisorController;
 use App\Http\Controllers\Api\Projects\AutomationController;
 use App\Http\Controllers\Api\Projects\CodeController;
 use App\Http\Controllers\Api\Projects\DeliveryController;
+use App\Http\Controllers\Api\Projects\DeliveryRecordController;
 use App\Http\Controllers\Api\Projects\DeploymentController;
 use App\Http\Controllers\Api\Projects\DocController;
 use App\Http\Controllers\Api\Projects\FileController;
 use App\Http\Controllers\Api\Projects\FindingController;
 use App\Http\Controllers\Api\Projects\FormController;
+use App\Http\Controllers\Api\Projects\GanttController;
 use App\Http\Controllers\Api\Projects\ImportController;
 use App\Http\Controllers\Api\Projects\IntegrationController;
 use App\Http\Controllers\Api\Projects\IssueController;
 use App\Http\Controllers\Api\Projects\LifecycleController;
 use App\Http\Controllers\Api\Projects\MyWorkController;
+use App\Http\Controllers\Api\Projects\PentestController;
 use App\Http\Controllers\Api\Projects\PlanningController;
 use App\Http\Controllers\Api\Projects\ProjectConfigController;
 use App\Http\Controllers\Api\Projects\ProjectController;
@@ -43,8 +50,11 @@ use App\Http\Controllers\Api\Projects\ProjectTeamController;
 use App\Http\Controllers\Api\Projects\SbomController;
 use App\Http\Controllers\Api\Projects\SecurityController;
 use App\Http\Controllers\Api\Projects\SprintController;
+use App\Http\Controllers\Api\Projects\TestingController;
 use App\Http\Controllers\Api\Projects\ThreatModelController;
 use App\Http\Controllers\Api\Projects\VersionController;
+use App\Http\Controllers\Api\Projects\ZapAuthController;
+use App\Http\Controllers\Api\QualityController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\RunnerApiController;
@@ -98,12 +108,20 @@ Route::post('/pagos/mercadopago/aviso', [SignupController::class, 'mercadoPago']
 /*
 | S4 · Sin sesión, con token propio: el CI envía resultados y los runners piden trabajos.
 */
-Route::post('/v1/escaneos', CiUploadController::class)->middleware('throttle:30,1')->name('api.ci.scans');
-Route::get('/v1/escaneos/{scan}', [CiUploadController::class, 'status'])->whereNumber('scan')->middleware('throttle:60,1')->name('api.ci.scans.status');
-Route::get('/v1/reglas', [CiUploadController::class, 'rules'])->middleware('throttle:30,1')->name('api.ci.rules');
-Route::prefix('runner')->middleware('throttle:240,1')->group(function () {
+Route::post('/v1/escaneos', CiUploadController::class)->middleware('throttle:ci')->name('api.ci.scans');
+Route::get('/v1/escaneos/{scan}', [CiUploadController::class, 'status'])->whereNumber('scan')->middleware('throttle:ci')->name('api.ci.scans.status');
+Route::get('/v1/reglas', [CiUploadController::class, 'rules'])->middleware('throttle:ci')->name('api.ci.rules');
+Route::get('/v1/compuerta', [CiUploadController::class, 'gate'])->middleware('throttle:ci')->name('api.ci.gate');
+Route::post('/v1/pruebas', [CiUploadController::class, 'tests'])->middleware('throttle:ci')->name('api.ci.tests');
+Route::post('/v1/contrato', [CiUploadController::class, 'contract'])->middleware('throttle:ci')->name('api.ci.contract');
+Route::prefix('runner')->middleware('throttle:runner')->group(function () {
+    Route::post('/trabajos/{job}/ping', [RunnerApiController::class, 'ping'])->whereNumber('job')->name('api.runner.ping');
     Route::get('/configuracion', [RunnerApiController::class, 'config'])->name('api.runner.config');
     Route::get('/reglas', [RunnerApiController::class, 'rules'])->name('api.runner.rules');
+    Route::post('/prueba-regla', [RunnerApiController::class, 'claimRuleTest'])->name('api.runner.rule_test');
+    Route::post('/prueba-sesion', [RunnerApiController::class, 'claimLoginTest'])->name('api.runner.login_test');
+    Route::post('/prueba-sesion/{profile}', [RunnerApiController::class, 'loginTestResult'])->whereNumber('profile')->name('api.runner.login_test.result');
+    Route::post('/prueba-regla/{rule}', [RunnerApiController::class, 'ruleTestResult'])->whereNumber('rule')->name('api.runner.rule_test.result');
     Route::post('/trabajo', [RunnerApiController::class, 'claim'])->name('api.runner.claim');
     Route::get('/trabajos/{job}/archivo', [RunnerApiController::class, 'download'])->whereNumber('job')->name('api.runner.download');
     Route::post('/trabajos/{job}/registro', [RunnerApiController::class, 'log'])->whereNumber('job')->name('api.runner.log');
@@ -114,7 +132,7 @@ Route::prefix('runner')->middleware('throttle:240,1')->group(function () {
 | Con sesión. Lo mínimo para completar la cuenta (cambiar contraseña, activar segundo factor)
 | no exige tener la cuenta lista.
 */
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
     Route::get('/auth/yo', [AuthController::class, 'me'])->name('api.auth.me');
     Route::post('/auth/salir', [AuthController::class, 'logout'])->name('api.auth.logout');
     Route::put('/cuenta/contrasena', [AccountController::class, 'changePassword'])->middleware('throttle:10,1')->name('api.account.password');
@@ -142,6 +160,12 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::put('/correo', [OrgSettingsController::class, 'updateMail'])->name('api.org.mail');
                 Route::post('/correo/prueba', [OrgSettingsController::class, 'testMail'])->middleware('throttle:5,1')->name('api.org.mail.test');
                 Route::put('/seguridad-entrega', [OrgSettingsController::class, 'updateDelivery'])->name('api.org.delivery');
+                Route::get('/entregas/perfiles', [OrgSettingsController::class, 'deliveryProfiles'])->name('api.org.delivery_profiles');
+                // S30 · IA por uso, política de datos y tope mensual (SUP-01).
+                Route::get('/ia', [AiSettingsController::class, 'index'])->name('api.org.ai');
+                Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai.budget');
+                Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', ['asistente', 'supervisor', 'pruebas'])->name('api.org.ai.update');
+                Route::put('/entregas/perfiles', [OrgSettingsController::class, 'updateDeliveryProfiles'])->name('api.org.delivery_profiles.update');
                 Route::put('/politica-licencias', [SbomController::class, 'updatePolicy'])->name('api.org.licenses');
                 Route::put('/auditorias', [OrgSettingsController::class, 'updateAudits'])->name('api.org.audits');
                 // S12 · Asistente con IA (clave propia de la organización)
@@ -172,6 +196,8 @@ Route::middleware('auth:sanctum')->group(function () {
             });
 
             Route::get('/bitacora', [AuditLogController::class, 'index'])->middleware('org:audit_log_view')->name('api.org.audit');
+            Route::post('/bitacora/verificar', [AuditLogController::class, 'verify'])->middleware(['org:audit_log_view', 'throttle:6,1'])->name('api.org.audit.verify');
+            Route::get('/bitacora/exportar', [AuditLogController::class, 'export'])->middleware(['org:audit_log_view', 'throttle:10,1'])->name('api.org.audit.export');
 
             // S4 · Integraciones externas y runners propios de la organización
             Route::middleware('org:settings_manage')->group(function () {
@@ -274,7 +300,19 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // S5 · Inicio, semáforo de entregas y avisos
             Route::get('/inicio', [HomeController::class, 'home'])->name('api.home');
+            Route::put('/inicio/preferencias', [HomeController::class, 'savePrefs'])->name('api.home.prefs');
+            // S34b · Errores recurrentes (LEC-01 a LEC-03).
+            Route::get('/defectos', [DefectController::class, 'index'])->name('api.defects');
+            Route::post('/defectos', [DefectController::class, 'store'])->name('api.defects.store');
+            Route::patch('/defectos/{pattern}', [DefectController::class, 'update'])->whereNumber('pattern')->name('api.defects.update');
+            Route::post('/defectos/{pattern}/curar', [DefectController::class, 'curate'])->whereNumber('pattern')->name('api.defects.curate');
+            Route::post('/defectos/{pattern}/apariciones', [DefectController::class, 'occurrence'])->whereNumber('pattern')->name('api.defects.occurrence');
+            Route::post('/defectos/reglas', [DefectController::class, 'storeRule'])->name('api.defects.rules.store');
+            Route::get('/defectos/reglas/{rule}', [DefectController::class, 'showRule'])->whereNumber('rule')->name('api.defects.rules.show');
+            Route::post('/defectos/reglas/{rule}', [DefectController::class, 'ruleAction'])->whereNumber('rule')->name('api.defects.rules.action');
             Route::get('/entregas', [HomeController::class, 'semaphore'])->name('api.semaphore');
+            Route::get('/expedientes', [HomeController::class, 'deliveries'])->name('api.deliveries.all');
+            Route::get('/calidad', [QualityController::class, 'index'])->name('api.quality');
             Route::get('/avisos', [HomeController::class, 'notices'])->name('api.notices');
             Route::post('/avisos/leidos', [HomeController::class, 'readAllNotices'])->name('api.notices.read_all');
             Route::post('/avisos/{notice}/leido', [HomeController::class, 'readNotice'])->whereNumber('notice')->name('api.notices.read');
@@ -379,7 +417,23 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/equipos/invitar', [ProjectTeamController::class, 'invite'])->name('api.project_teams.invite');
 
                 // S6 · Planificación del proyecto
-                Route::get('/gantt', [PlanningController::class, 'gantt'])->name('api.planning.gantt');
+                // S32 y S33 · Cronograma profesional (GAN-01 a GAN-06).
+                Route::get('/gantt', [GanttController::class, 'show'])->name('api.planning.gantt');
+                Route::post('/gantt/vista-previa', [GanttController::class, 'preview'])->name('api.gantt.preview');
+                Route::post('/gantt/mover', [GanttController::class, 'move'])->name('api.gantt.move');
+                Route::post('/gantt/deshacer', [GanttController::class, 'undo'])->name('api.gantt.undo');
+                Route::patch('/gantt/tareas/{number}', [GanttController::class, 'setTask'])->whereNumber('number')->name('api.gantt.task');
+                Route::post('/gantt/enlaces', [GanttController::class, 'storeLink'])->name('api.gantt.links.store');
+                Route::patch('/gantt/enlaces/{dependency}', [GanttController::class, 'updateLink'])->whereNumber('dependency')->name('api.gantt.links.update');
+                Route::post('/gantt/lineas-base', [GanttController::class, 'storeBaseline'])->name('api.gantt.baselines.store');
+                Route::delete('/gantt/lineas-base/{baseline}', [GanttController::class, 'destroyBaseline'])->whereNumber('baseline')->name('api.gantt.baselines.destroy');
+                Route::post('/gantt/vistas', [GanttController::class, 'storeView'])->name('api.gantt.views.store');
+                Route::put('/gantt/vistas/{view}', [GanttController::class, 'updateView'])->whereNumber('view')->name('api.gantt.views.update');
+                Route::delete('/gantt/vistas/{view}', [GanttController::class, 'destroyView'])->whereNumber('view')->name('api.gantt.views.destroy');
+                Route::get('/gantt/calendario', [GanttController::class, 'calendar'])->name('api.gantt.calendar');
+                Route::put('/gantt/calendario', [GanttController::class, 'updateCalendar'])->name('api.gantt.calendar.update');
+                Route::put('/gantt/reprogramacion', [GanttController::class, 'updateReschedule'])->name('api.gantt.reschedule');
+                Route::get('/gantt/exportar', [GanttController::class, 'export'])->name('api.gantt.export');
                 Route::get('/calendario', [PlanningController::class, 'calendar'])->name('api.planning.calendar');
                 Route::get('/dependencias', [PlanningController::class, 'dependencies'])->name('api.planning.deps');
                 Route::post('/dependencias', [PlanningController::class, 'storeDependency'])->name('api.planning.deps.store');
@@ -393,6 +447,43 @@ Route::middleware('auth:sanctum')->group(function () {
 
                 // S5 · Entrega y Estándar mínimo
                 Route::get('/entrega', [DeliveryController::class, 'show'])->name('api.delivery');
+                // S28 · Expedientes de entrega por pull request (ENT-01, ENT-02).
+                Route::get('/entregas', [DeliveryRecordController::class, 'index'])->name('api.deliveries');
+                Route::get('/entregas/politica', [DeliveryRecordController::class, 'policy'])->name('api.deliveries.policy');
+                Route::put('/entregas/politica', [DeliveryRecordController::class, 'updatePolicy'])->name('api.deliveries.policy.update');
+                Route::get('/entregas/{delivery}', [DeliveryRecordController::class, 'show'])->whereNumber('delivery')->name('api.deliveries.show');
+                Route::post('/entregas/{delivery}/evaluar', [DeliveryRecordController::class, 'evaluate'])->whereNumber('delivery')->middleware('throttle:20,1')->name('api.deliveries.evaluate');
+                Route::post('/entregas/{delivery}/controles/{control}', [DeliveryRecordController::class, 'decide'])->whereNumber('delivery')->where('control', '[a-z_]+')->name('api.deliveries.decide');
+                Route::post('/entregas/{delivery}/vincular', [DeliveryRecordController::class, 'link'])->whereNumber('delivery')->name('api.deliveries.link');
+                Route::post('/entregas/{delivery}/revision-diseno', [DeliveryRecordController::class, 'designReview'])->whereNumber('delivery')->name('api.deliveries.design_review');
+                Route::post('/entregas/{delivery}/revision-diseno/decidir', [DeliveryRecordController::class, 'decideDesignReview'])->whereNumber('delivery')->name('api.deliveries.design_review.decide');
+                Route::put('/entregas/rutas-sensibles', [DeliveryRecordController::class, 'sensitivePaths'])->name('api.deliveries.sensitive_paths');
+                Route::post('/entregas/{delivery}/bloqueo', [DeliveryRecordController::class, 'block'])->whereNumber('delivery')->name('api.deliveries.block');
+                // S29 · Aprobación, excepciones y QA manual (ENT-03, PRU-01).
+                Route::post('/entregas/{delivery}/decision', [DeliveryRecordController::class, 'decision'])->whereNumber('delivery')->middleware('throttle:10,1')->name('api.deliveries.decision');
+                Route::post('/entregas/{delivery}/excepciones', [DeliveryRecordController::class, 'exception'])->whereNumber('delivery')->name('api.deliveries.exception');
+                Route::delete('/entregas/{delivery}/excepciones/{exception}', [DeliveryRecordController::class, 'revokeException'])->whereNumber(['delivery', 'exception'])->name('api.deliveries.exception.revoke');
+                Route::post('/entregas/{delivery}/manual', [DeliveryRecordController::class, 'manualRun'])->whereNumber('delivery')->name('api.deliveries.manual');
+                // S29 · Pruebas (PRU-01, PRU-02).
+                Route::get('/pruebas', [TestingController::class, 'index'])->name('api.tests');
+                Route::get('/pruebas/ejecuciones/{run}', [TestingController::class, 'run'])->whereNumber('run')->name('api.tests.run');
+                Route::post('/pruebas/casos', [TestingController::class, 'store'])->name('api.tests.cases.store');
+                Route::patch('/pruebas/casos/{case}', [TestingController::class, 'update'])->whereNumber('case')->name('api.tests.cases.update');
+                Route::delete('/pruebas/casos/{case}', [TestingController::class, 'destroy'])->whereNumber('case')->name('api.tests.cases.destroy');
+                Route::post('/pruebas/casos/{case}/aprobar', [TestingController::class, 'approve'])->whereNumber('case')->name('api.tests.cases.approve');
+                Route::post('/pruebas/resultados/{result}/clasificar', [TestingController::class, 'classify'])->whereNumber('result')->name('api.tests.classify');
+                Route::get('/incidencias/{number}/criterios', [TestingController::class, 'criteria'])->whereNumber('number')->name('api.tests.criteria');
+                Route::post('/criterios/{criterion}/manual', [TestingController::class, 'manualCriterion'])->whereNumber('criterion')->name('api.tests.criteria.manual');
+                // S30 · Supervisor IA, propuestas de casos y mapa de suites (SUP-02, SUP-03, PRU-03, PRU-04).
+                Route::post('/entregas/{delivery}/supervisor', [AiSupervisorController::class, 'review'])->whereNumber('delivery')->middleware('throttle:6,1')->name('api.supervisor.review');
+                Route::get('/entregas/{delivery}/observaciones', [AiSupervisorController::class, 'observations'])->whereNumber('delivery')->name('api.supervisor.observations');
+                Route::post('/observaciones/{observation}/decision', [AiSupervisorController::class, 'decide'])->whereNumber('observation')->name('api.supervisor.decide');
+                Route::post('/observaciones/{observation}/{to}', [AiSupervisorController::class, 'convert'])->whereNumber('observation')->whereIn('to', ['incidencia', 'caso'])->name('api.supervisor.convert');
+                Route::post('/incidencias/{number}/proponer-casos', [AiSupervisorController::class, 'propose'])->whereNumber('number')->middleware('throttle:6,1')->name('api.tests.propose');
+                Route::get('/pruebas/mapa', [AiSupervisorController::class, 'impactMap'])->name('api.tests.map');
+                Route::post('/pruebas/mapa', [AiSupervisorController::class, 'storeRule'])->name('api.tests.map.store');
+                Route::delete('/pruebas/mapa/{rule}', [AiSupervisorController::class, 'destroyRule'])->whereNumber('rule')->name('api.tests.map.destroy');
+                Route::put('/pruebas/suite-base', [AiSupervisorController::class, 'baseSuite'])->name('api.tests.base');
                 Route::post('/entrega/forzar', [DeliveryController::class, 'force'])->middleware('throttle:10,1')->name('api.delivery.force');
                 Route::post('/entrega/puntos/{code}', [DeliveryController::class, 'check'])->where('code', '[SFsf][0-9]{1,2}')->middleware('throttle:30,1')->name('api.delivery.check');
                 Route::delete('/entrega/puntos/{code}', [DeliveryController::class, 'uncheck'])->where('code', '[SFsf][0-9]{1,2}')->name('api.delivery.uncheck');
@@ -419,6 +510,13 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::prefix('seguridad')->group(function () {
                     Route::get('/', [SecurityController::class, 'summary'])->name('api.security');
                     Route::get('/activos', [SecurityController::class, 'assets'])->name('api.security.assets');
+                    // S34 · Apps con IA (IAS-01 a IAS-04).
+                    Route::get('/ia', [AiAppSecController::class, 'index'])->name('api.aiappsec');
+                    Route::put('/ia/{asset}/perfil', [AiAppSecController::class, 'saveProfile'])->whereNumber('asset')->name('api.aiappsec.profile');
+                    Route::post('/ia/{asset}/ejecutar', [AiAppSecController::class, 'run'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.aiappsec.run');
+                    Route::get('/ia/conjuntos/{dataset}', [AiAppSecController::class, 'dataset'])->whereNumber('dataset')->name('api.aiappsec.dataset');
+                    Route::post('/ia/conjuntos', [AiAppSecController::class, 'storeDataset'])->name('api.aiappsec.datasets.store');
+                    Route::get('/ia/ejecuciones/{run}', [AiAppSecController::class, 'showRun'])->whereNumber('run')->name('api.aiappsec.run.show');
                     Route::post('/activos', [SecurityController::class, 'storeAsset'])->name('api.security.assets.store');
                     Route::patch('/activos/{asset}', [SecurityController::class, 'updateAsset'])->whereNumber('asset')->name('api.security.assets.update');
                     Route::post('/activos/{asset}/carta', [SecurityController::class, 'uploadAuthorization'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.letter');
@@ -432,6 +530,12 @@ Route::middleware('auth:sanctum')->group(function () {
                     // S13 · Cobertura ampliada, credenciales y modelo de amenazas
                     Route::get('/cobertura', [SecurityController::class, 'coverage'])->name('api.security.coverage');
                     Route::put('/activos/{asset}/credenciales', [SecurityController::class, 'credentials'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.credentials');
+                    // S35 · ZAP con sesión iniciada (SEC-21).
+                    Route::get('/activos/{asset}/sesion', [ZapAuthController::class, 'show'])->whereNumber('asset')->name('api.security.zap_auth');
+                    Route::put('/activos/{asset}/sesion', [ZapAuthController::class, 'save'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.zap_auth.save');
+                    Route::post('/activos/{asset}/sesion/probar', [ZapAuthController::class, 'test'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.zap_auth.test');
+                    Route::post('/activos/{asset}/sesion/autorizar-activo', [ZapAuthController::class, 'authorizeActive'])->whereNumber('asset')->name('api.security.zap_auth.authorize');
+                    Route::delete('/activos/{asset}/sesion', [ZapAuthController::class, 'destroy'])->whereNumber('asset')->name('api.security.zap_auth.destroy');
                     Route::get('/modelo-amenazas', [ThreatModelController::class, 'show'])->name('api.threats');
                     Route::put('/modelo-amenazas', [ThreatModelController::class, 'update'])->name('api.threats.update');
                     Route::post('/modelo-amenazas/amenazas', [ThreatModelController::class, 'storeThreat'])->middleware('throttle:60,1')->name('api.threats.store');
@@ -448,6 +552,20 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::post('/hallazgos/{finding}/incidencia', [FindingController::class, 'createIssue'])->whereNumber('finding')->name('api.findings.issue');
                     Route::post('/hallazgos/{finding}/decision', [FindingController::class, 'decide'])->whereNumber('finding')->name('api.findings.decide');
                     Route::delete('/hallazgos/{finding}/decision', [FindingController::class, 'revokeDecision'])->whereNumber('finding')->name('api.findings.decide.revoke');
+                    // S31 · Preparación para pentest (PEN-01, PEN-02, PEN-03).
+                    Route::get('/matriz', [PentestController::class, 'matrix'])->name('api.pentest.matrix');
+                    Route::put('/matriz', [PentestController::class, 'setup'])->name('api.pentest.setup');
+                    Route::post('/matriz/actualizar', [PentestController::class, 'refresh'])->middleware('throttle:10,1')->name('api.pentest.refresh');
+                    Route::patch('/matriz/{row}', [PentestController::class, 'evaluate'])->whereNumber('row')->name('api.pentest.evaluate');
+                    Route::get('/activos/{asset}/politica', [PentestController::class, 'policy'])->whereNumber('asset')->name('api.pentest.policy');
+                    Route::put('/activos/{asset}/politica', [PentestController::class, 'updatePolicy'])->whereNumber('asset')->name('api.pentest.policy.update');
+                    Route::post('/escaneos/{job}/detener', [PentestController::class, 'stop'])->whereNumber('job')->name('api.pentest.stop');
+                    Route::get('/informes', [PentestController::class, 'reports'])->name('api.pentest.reports');
+                    Route::post('/preparacion', [PentestController::class, 'issueReadiness'])->middleware('throttle:6,1')->name('api.pentest.readiness');
+                    Route::post('/calidad/{version}', [PentestController::class, 'issueQuality'])->whereNumber('version')->middleware('throttle:6,1')->name('api.quality.report');
+                    Route::get('/informes/{report}/pdf', [PentestController::class, 'download'])->whereNumber('report')->name('api.pentest.download');
+                    Route::post('/informes/{report}/publicar', [PentestController::class, 'publish'])->whereNumber('report')->name('api.pentest.publish');
+                    Route::post('/activos/{asset}/dominio', [SecurityController::class, 'verifyDomain'])->whereNumber('asset')->middleware('throttle:dominio')->name('api.security.assets.domain');
                     Route::post('/escaneos', [SecurityController::class, 'scanNow'])->middleware('throttle:20,1')->name('api.security.jobs.store');
                     Route::post('/escaneos/subir', [SecurityController::class, 'upload'])->middleware('throttle:20,1')->name('api.security.jobs.upload');
                     Route::post('/escaneos/{job}/cancelar', [SecurityController::class, 'cancel'])->whereNumber('job')->name('api.security.jobs.cancel');
@@ -462,6 +580,7 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/incidencias', [IssueController::class, 'store'])->name('api.issues.store');
                 Route::get('/incidencias/{number}', [IssueController::class, 'show'])->whereNumber('number')->name('api.issues.show');
                 Route::patch('/incidencias/{number}', [IssueController::class, 'update'])->whereNumber('number')->name('api.issues.update');
+                Route::post('/incidencias/lote', [IssueController::class, 'bulk'])->middleware('throttle:30,1')->name('api.issues.bulk');
                 Route::delete('/incidencias/{number}', [IssueController::class, 'destroy'])->whereNumber('number')->name('api.issues.destroy');
                 Route::post('/incidencias/{number}/clonar', [IssueController::class, 'clone'])->whereNumber('number')->name('api.issues.clone');
                 Route::post('/incidencias/{number}/comentarios', [IssueController::class, 'comment'])->whereNumber('number')->middleware('throttle:30,1')->name('api.issues.comment');
@@ -491,6 +610,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/ip-bloqueadas', [PlatformWatchController::class, 'block'])->middleware('throttle:20,1')->name('api.platform.ip_block');
             Route::delete('/ip-bloqueadas/{block}', [PlatformWatchController::class, 'unblock'])->whereNumber('block')->name('api.platform.ip_unblock');
             Route::get('/bitacora', [PlatformWatchController::class, 'audit'])->middleware('throttle:60,1')->name('api.platform.audit');
+            Route::post('/bitacora/verificar', [PlatformWatchController::class, 'verifyChains'])->middleware('throttle:3,1')->name('api.platform.audit.verify');
             Route::get('/organizaciones', [PlatformController::class, 'organizations'])->name('api.platform.orgs');
             Route::post('/organizaciones', [PlatformController::class, 'storeOrganization'])->name('api.platform.orgs.store');
             Route::patch('/organizaciones/{organization}', [PlatformController::class, 'updateOrganization'])->name('api.platform.orgs.update');

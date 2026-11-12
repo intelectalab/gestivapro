@@ -55,6 +55,7 @@ export type IssueRow = {
   points: number | null
   due_on: string | null
   start_on?: string | null
+  row_version?: number
   estimate_hours?: number | null
   rank: number
   labels: Label[]

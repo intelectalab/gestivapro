@@ -111,6 +111,7 @@ class User extends Authenticatable
             'mfa_required' => 'boolean',
             'locked_until' => 'datetime',
             'last_login_at' => 'datetime',
+            'dashboard_prefs' => 'array',
         ];
     }
 

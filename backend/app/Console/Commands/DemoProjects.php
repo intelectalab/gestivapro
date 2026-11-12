@@ -552,6 +552,10 @@ Acuerdos:
             $asset->forceFill(['auth_path' => $path, 'auth_sha256' => $sha, 'auth_expires_on' => $until->toDateString(), 'auth_uploaded_by' => $carla->id, 'auth_uploaded_at' => now()->subMonths(2)])->save();
         }
 
+        // S26: dominio de QA verificado por DNS; el de Producción, todavía sin verificar.
+        $qa->forceFill(['domain_token' => 'gestivapro-verificacion='.Str::lower(Str::random(32)), 'domain_method' => 'dns', 'domain_verified_at' => now()->subDays(12), 'domain_checked_at' => now()->subDays(12)])->save();
+        $prod->forceFill(['domain_token' => 'gestivapro-verificacion='.Str::lower(Str::random(32))])->save();
+
         // EPSS y KEV de ejemplo para los CVE de la demostración (en producción se descargan cada día).
         VulnIntel::upsert([
             ['cve' => 'CVE-2021-23337', 'epss' => 0.3412, 'percentile' => 0.97, 'epss_date' => today()->toDateString(), 'kev' => false, 'kev_date' => null, 'updated_at' => now()],

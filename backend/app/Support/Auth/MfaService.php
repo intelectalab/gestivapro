@@ -112,6 +112,6 @@ class MfaService
 
     private function hash(string $code): string
     {
-        return hash_hmac('sha256', Str::upper($code), (string) config('app.key'));
+        return hash_hmac('sha256', Str::upper($code), (string) config('app.signing_key'));
     }
 }

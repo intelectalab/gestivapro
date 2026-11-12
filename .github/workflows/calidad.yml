@@ -1,0 +1,246 @@
+# CI propio de GestivaPro (S27 · QA-01). Corre en cada push y en cada pull request.
+# El trabajo «calidad» es el que la protección de main exige en verde (ver .github/PROTEGER-MAIN.md).
+# Todo va fijado: las acciones por su commit y los motores por versión y huella SHA-256
+# (después del ataque a Trivy de 2026 no se usan etiquetas sueltas).
+# S35 (QA-03, S35-3): el backend corre en PHP 8.3 y 8.4 con PostgreSQL 16 (producción) y 17 (entorno local); las pruebas
+# marcadas como inestables van aparte y no bloquean (como máximo 5, con incidencia y 14 días de cuarentena).
+name: calidad
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: calidad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (PHP ${{ matrix.php }} · PostgreSQL ${{ matrix.pg }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.4', pg: '16' }
+          - { php: '8.3', pg: '16' }
+          - { php: '8.4', pg: '17' }
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: tfa_admin
+          POSTGRES_PASSWORD: ci-admin
+          POSTGRES_DB: taskflow_audit
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tfa_admin -d taskflow_audit"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPASSWORD: ci-admin
+      POSTGRES_USER: tfa_admin
+      APP_DB_USER: tfa_app
+      APP_DB_PASSWORD: ci-app
+      PLATFORM_DB_PASSWORD: ci-platform
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_pgsql, pgsql, intl, zip, gd, bcmath, sodium
+          coverage: none
+      - name: Base de datos (mismos usuarios que en local y producción)
+        run: sh docker/postgres/init/00_init.sh
+      - name: Dependencias
+        working-directory: backend
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Configuración
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          sed -i 's/^DB_PORT=.*/DB_PORT=5432/; s/^DB_PASSWORD=.*/DB_PASSWORD=ci-app/; s/^DB_PLATFORM_PASSWORD=.*/DB_PLATFORM_PASSWORD=ci-platform/' .env
+          php artisan key:generate --no-interaction
+      - name: Pruebas del backend (sin las que están en cuarentena)
+        working-directory: backend
+        run: php artisan test --compact --exclude-group inestable
+      - name: Pruebas en cuarentena (no bloquean; la lista queda publicada)
+        if: matrix.php == '8.4' && matrix.pg == '16'
+        working-directory: backend
+        continue-on-error: true
+        run: |
+          php artisan test --list-tests --group inestable | tee -a "$GITHUB_STEP_SUMMARY"
+          php artisan test --compact --group inestable
+
+  migraciones:
+    name: Migraciones (solo agregan; la versión anterior funciona sobre la base migrada)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tfa_admin
+          POSTGRES_PASSWORD: ci-admin
+          POSTGRES_DB: taskflow_audit
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tfa_admin -d taskflow_audit"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPASSWORD: ci-admin
+      POSTGRES_USER: tfa_admin
+      APP_DB_USER: tfa_app
+      APP_DB_PASSWORD: ci-app
+      PLATFORM_DB_PASSWORD: ci-platform
+      BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pgsql, intl, zip, gd, bcmath, sodium
+          coverage: none
+      - name: Base de datos
+        run: sh docker/postgres/init/00_init.sh
+      - name: Versión anterior (el commit antes de este cambio)
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then BEFORE=$(git rev-parse HEAD^); fi
+          git worktree add /tmp/anterior "$BEFORE"
+          echo "Versión anterior: $BEFORE"
+      - name: Migrar con la versión nueva y arrancar la anterior sobre esa base
+        run: |
+          for dir in backend /tmp/anterior/backend; do
+            (cd "$dir" && composer install --no-interaction --no-progress --prefer-dist -q && cp .env.example .env \
+              && sed -i 's/^DB_PORT=.*/DB_PORT=5432/; s/^DB_PASSWORD=.*/DB_PASSWORD=ci-app/; s/^DB_PLATFORM_PASSWORD=.*/DB_PLATFORM_PASSWORD=ci-platform/' .env \
+              && php artisan key:generate --no-interaction -q)
+          done
+          (cd backend && php artisan migrate --force --no-interaction)
+          # La versión anterior no conoce las tablas y columnas nuevas, pero debe arrancar y responder sobre la base migrada.
+          (cd /tmp/anterior/backend && php artisan migrate:status --no-interaction > /dev/null && php artisan tfa:health && php artisan route:list --json > /dev/null)
+
+  frontend:
+    name: Pantallas (tipos, revisión y Vitest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Tipos
+        working-directory: frontend
+        run: npx tsc -b --noEmit
+      - name: Revisión de código
+        working-directory: frontend
+        run: npm run lint
+      - name: Pruebas de pantallas
+        working-directory: frontend
+        run: npm test
+      - name: Compilación
+        working-directory: frontend
+        run: npm run build
+
+  seguridad:
+    name: Seguridad (Opengrep, Gitleaks y Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0 # Gitleaks revisa todo el historial
+      - name: Motores (versiones fijas, comprobadas por huella)
+        run: |
+          set -eu
+          mkdir -p /tmp/tfa && cd /tmp/tfa
+          curl -fsSLo opengrep https://github.com/opengrep/opengrep/releases/download/v1.31.0/opengrep_manylinux_x86
+          echo "dbbe3c2058dbe600c449a8ba22ea79a1643a6660658400090d0323a8d0d31147  opengrep" | sha256sum -c -
+          curl -fsSLo gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          curl -fsSLo trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.76.0/trivy_0.76.0_Linux-64bit.tar.gz
+          echo "e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7  trivy.tgz" | sha256sum -c -
+          chmod +x opengrep && tar -xzf gitleaks.tgz gitleaks && tar -xzf trivy.tgz trivy
+      - name: Opengrep con las reglas propias (falla con severidad ERROR)
+        env:
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+          PYTHONUTF8: '1'
+        run: /tmp/tfa/opengrep scan --config backend/resources/security/taskflow-owasp.yml --severity ERROR --error backend/app frontend/src runner
+      - name: 'Gitleaks en todo el historial (solo claves nuevas: la línea base está revisada)'
+        run: /tmp/tfa/gitleaks git . --redact --no-banner --baseline-path .gitleaks-baseline.json --exit-code 1
+      - name: Trivy en las dependencias (falla con críticas o altas que tengan arreglo)
+        run: /tmp/tfa/trivy fs --scanners vuln --skip-version-check --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --skip-dirs runner .
+
+  calidad:
+    name: calidad
+    runs-on: ubuntu-24.04
+    needs: [backend, migraciones, frontend, seguridad]
+    if: always()
+    steps:
+      - name: Todo en verde
+        run: |
+          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.migraciones.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.seguridad.result }}" = success ] \
+            || { echo "Falló: backend=${{ needs.backend.result }} migraciones=${{ needs.migraciones.result }} pantallas=${{ needs.frontend.result }} seguridad=${{ needs.seguridad.result }}"; exit 1; }
+
+  navegador:
+    name: Navegador (Playwright, escritorio)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    needs: [backend, frontend]
+    # Consume bastantes minutos: corre en main y en los pull requests hacia main, no en cada rama.
+    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tfa_admin
+          POSTGRES_PASSWORD: ci-admin
+          POSTGRES_DB: taskflow_audit
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tfa_admin -d taskflow_audit"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPASSWORD: ci-admin
+      POSTGRES_USER: tfa_admin
+      APP_DB_USER: tfa_app
+      APP_DB_PASSWORD: ci-app
+      PLATFORM_DB_PASSWORD: ci-platform
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pgsql, intl, zip, gd, bcmath, sodium
+          coverage: none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: sh docker/postgres/init/00_init.sh
+      - name: Backend con datos de demostración (claves aleatorias de esta corrida)
+        working-directory: backend
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env
+          sed -i 's/^DB_PORT=.*/DB_PORT=5432/; s/^DB_PASSWORD=.*/DB_PASSWORD=ci-app/; s/^DB_PLATFORM_PASSWORD=.*/DB_PLATFORM_PASSWORD=ci-platform/' .env
+          php artisan key:generate --no-interaction
+          sed -i "s/^DEMO_PASSWORD=.*/DEMO_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^DEMO_TOTP_SECRET=.*/DEMO_TOTP_SECRET=$(python3 -c 'import base64,os;print(base64.b32encode(os.urandom(20)).decode())')/" .env
+          php artisan migrate --force && php artisan tfa:demo
+      - name: Pruebas en el navegador
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test --project=escritorio

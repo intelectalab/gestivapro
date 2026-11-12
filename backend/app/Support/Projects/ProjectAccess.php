@@ -53,6 +53,10 @@ class ProjectAccess
             if (in_array('delivery_force_all', $orgPerms, true)) {
                 $perms[] = 'delivery_force';
             }
+            // S28 (D-16): el Director técnico dirige las entregas de todos los proyectos que ve.
+            if (in_array('delivery_lead_all', $orgPerms, true)) {
+                array_push($perms, 'delivery_policy', 'delivery_approve', 'delivery_exception', 'delivery_exception_critical', 'pentest_prep');
+            }
         }
         if ($project->visibility === 'organizacion' && $this->access->membership($user) !== null) {
             $perms[] = 'view';

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AiProvider;
 use App\Models\Audit;
 use App\Models\Project;
 use App\Models\User;
@@ -12,6 +13,7 @@ use App\Support\Audit\AuditLogger;
 use App\Support\Auth\Access;
 use App\Support\Organizations\OrgSettings;
 use App\Support\Projects\ProjectAccess;
+use App\Support\Tenancy\OrgContext;
 use App\Support\Vendors\VendorStats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,11 +75,11 @@ class VendorController extends Controller
 
     public function assistant(OrgSettings $settings): JsonResponse
     {
-        $cfg = $settings->get('ai');
+        $cfg = AiProvider::firstOrNew(['usage' => 'asistente'], ['daily_limit' => 200]);
 
         return response()->json(['data' => [
-            'enabled' => (bool) $cfg['enabled'], 'provider' => $cfg['provider'], 'model' => $cfg['model'], 'base_url' => $cfg['base_url'], 'daily_limit' => (int) $cfg['daily_limit'],
-            'has_key' => (bool) $cfg['api_key_encrypted'],
+            'enabled' => (bool) $cfg->enabled, 'provider' => $cfg->provider, 'model' => $cfg->model, 'base_url' => $cfg->base_url, 'daily_limit' => (int) $cfg->daily_limit,
+            'has_key' => (bool) $cfg->api_key_encrypted,
             'providers' => Assistant::PROVIDERS, 'default_models' => Assistant::DEFAULT_MODELS,
         ]]);
     }
@@ -92,21 +94,30 @@ class VendorController extends Controller
             'api_key' => ['nullable', 'string', 'min:10', 'max:500'],
             'daily_limit' => ['required', 'integer', 'min:1', 'max:5000'],
         ], ['base_url.url' => 'La dirección debe empezar con https://', 'model.regex' => 'El modelo solo lleva letras, números, punto, guion, dos puntos y barra.']);
-        $current = $settings->get('ai');
-        $key = ! empty($data['api_key']) ? Crypt::encryptString($data['api_key']) : $current['api_key_encrypted'];
+        $current = AiProvider::firstOrNew(['usage' => 'asistente']);
+        $key = ! empty($data['api_key']) ? Crypt::encryptString($data['api_key']) : $current->api_key_encrypted;
         if ($data['enabled'] && (empty($data['provider']) || empty($data['model']) || ! $key)) {
             return response()->json(['message' => 'Para activar el asistente elige el proveedor, el modelo y pega la clave de API.', 'errors' => ['provider' => ['Completa proveedor, modelo y clave.']]], 422);
         }
         if (($data['provider'] ?? null) === 'compatible' && $data['enabled'] && empty($data['base_url'])) {
             return response()->json(['message' => 'Un proveedor compatible necesita su dirección https://', 'errors' => ['base_url' => ['Escribe la dirección.']]], 422);
         }
-        $settings->put('ai', [
+        $before = $current->exists ? $current->only(['enabled', 'provider', 'model', 'base_url', 'daily_limit']) : null;
+        $current->fill([
             'enabled' => (bool) $data['enabled'], 'provider' => $data['provider'] ?? null, 'model' => $data['model'] ?? null,
             'base_url' => ($data['provider'] ?? null) === 'compatible' ? ($data['base_url'] ?? null) : null,
             'api_key_encrypted' => $key, 'daily_limit' => (int) $data['daily_limit'],
-        ], $data['enabled'] ? 'Activó o cambió el asistente con IA' : 'Apagó el asistente con IA');
+        ]);
+        $current->org_id = $this->orgId();
+        $current->save();
+        app(AuditLogger::class)->record('settings.ai', $data['enabled'] ? 'Activó o cambió el asistente con IA' : 'Apagó el asistente con IA', null, $before, $current->only(['enabled', 'provider', 'model', 'base_url', 'daily_limit']));
         $settings->put('modules', ['ai' => (bool) $data['enabled']], 'Módulo de asistente con IA');
 
         return response()->json(['message' => $data['enabled'] ? 'Asistente activado. La clave quedó cifrada y no se vuelve a mostrar.' : 'Asistente apagado.']);
+    }
+
+    private function orgId(): string
+    {
+        return (string) app(OrgContext::class)->orgId();
     }
 }

@@ -18,6 +18,10 @@ Schedule::command('tfa:intel-sync')->dailyAt('03:00')->withoutOverlapping();
 // S5: copia cifrada diaria, prueba de restauración semanal y chequeo de salud (avisa si algo se cae).
 Schedule::command('tfa:backup')->dailyAt('02:00')->withoutOverlapping();
 Schedule::command('tfa:backup-verify')->weeklyOn(0, '04:00')->withoutOverlapping();
+// S26 (TEC-10): revisión diaria de la bitácora encadenada.
+Schedule::command('tfa:audit-verify')->dailyAt('03:15')->withoutOverlapping();
+// S26 (SEC-16): dominios de los sitios a escanear, cada día (cada uno se revisa a los 30 días).
+Schedule::command('tfa:domain-check')->dailyAt('05:30')->withoutOverlapping();
 Schedule::command('tfa:health')->everyFiveMinutes()->withoutOverlapping();
 
 // S5: avisos de plazos y entregas (y reabre riesgos aceptados vencidos) y resumen de avisos por correo.

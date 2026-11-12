@@ -9,7 +9,8 @@ import './audits-public.css'
 
 type Report = { id: number; version: number; status: string; state: string; sha256: string; score: number; verdict: string; issued_at: string; valid_until: string; revoked_at: string | null; verify_url: string }
 type PortalAudit = { id: number; code: string; title: string; provider: string | null; project: string | null; status: string; progress: number; report: Report | null; open_findings: number; overdue: number }
-type PortalList = { audits: PortalAudit[]; verdicts: Record<string, string>; statuses: Record<string, string> }
+type PortalReport = { id: number; kind: string; title: string; verdict: string; warning: string | null; valid_until: string; sha256: string; verify: string }
+type PortalList = { audits: PortalAudit[]; reports?: PortalReport[]; verdicts: Record<string, string>; statuses: Record<string, string> }
 type ClientFinding = { id: number; title: string; priority: string; status: string; due_on: string | null }
 type Comment = { id: number; who: string; body: string; at: string }
 type PortalDetail = {
@@ -208,6 +209,16 @@ export function PortalListPage() {
           <div className="ap-grid">
             {data.audits.map((a) => <AuditCard key={a.id} a={a} />)}
           </div>
+        )}
+        {data?.reports && data.reports.length > 0 && (
+          <section className="card ap-card" aria-label="Informes publicados">
+            <b>Informes de preparación y de calidad</b>
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 8, fontSize: 14 }}>
+              {data.reports.map((r) => (
+                <li key={r.id}><b>{r.title}</b><div>{r.verdict}</div>{r.warning && <div className="muted" style={{ fontSize: 13 }}>{r.warning}</div>}<div className="muted" style={{ fontSize: 12 }}>Vigente hasta el {new Date(r.valid_until + 'T12:00:00').toLocaleDateString('es-PE')} · <a href={r.verify} target="_blank" rel="noreferrer">verificar</a></div></li>
+              ))}
+            </ul>
+          </section>
         )}
         {first && <AuditBody id={first.id} />}
       </div>

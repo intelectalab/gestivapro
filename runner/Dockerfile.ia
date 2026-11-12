@@ -1,0 +1,28 @@
+# S34 · Runner de IA de GestivaPro: promptfoo 0.125.1 (licencia MIT, confirmada en el archivo LICENSE de esa versión;
+# desde marzo de 2026 es de OpenAI y sigue siendo de código abierto). Prueba la seguridad de las aplicaciones con IA de
+# los clientes (IAS-02 e IAS-03). Base fijada por su huella; el paquete de promptfoo se comprueba con su huella SHA-512
+# del registro de npm antes de instalarlo. Sin telemetría ni generación de ataques en la nube de promptfoo (agent.py).
+FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+
+ARG PROMPTFOO_VERSION=0.125.1
+ARG PROMPTFOO_INTEGRITY=sha512-nogBhixdp69icwkg1EI0syZ4zAmAjJyWeLcqxAkTldbHi0qirOslwHvkUQhQmg65lQLrIKyMOMLXlBlSc6LRrg==
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/taskflow
+RUN npm pack "promptfoo@${PROMPTFOO_VERSION}" --silent \
+ && echo "${PROMPTFOO_INTEGRITY#sha512-}" | base64 -d | od -An -tx1 | tr -d ' \n' > /tmp/expected \
+ && sha512sum "promptfoo-${PROMPTFOO_VERSION}.tgz" | cut -d' ' -f1 > /tmp/actual \
+ && [ "$(cat /tmp/expected)" = "$(cat /tmp/actual)" ] \
+ && npm install -g "./promptfoo-${PROMPTFOO_VERSION}.tgz" --no-fund --no-audit \
+ && rm -f "promptfoo-${PROMPTFOO_VERSION}.tgz" /tmp/expected /tmp/actual \
+ && npm cache clean --force
+
+COPY agent.py /opt/taskflow/agent.py
+RUN useradd --create-home --uid 10001 runner
+USER runner
+ENV TFA_RUNNER_KIND=ia PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_DISABLE_SHARING=1 \
+    PROMPTFOO_DISABLE_REMOTE_GENERATION=true PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true
+ENTRYPOINT ["python3", "-u", "/opt/taskflow/agent.py"]

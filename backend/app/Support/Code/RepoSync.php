@@ -3,6 +3,7 @@
 namespace App\Support\Code;
 
 use App\Models\CiRun;
+use App\Models\Delivery;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Issue;
@@ -13,6 +14,8 @@ use App\Models\RepoPullRequest;
 use App\Models\RepoRelease;
 use App\Models\Repository;
 use App\Models\WorkflowState;
+use App\Support\Delivery\Deliveries;
+use App\Support\Delivery\DeliveryGate;
 use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Integrations\Webhooks;
 use App\Support\Projects\Activities;
@@ -20,6 +23,7 @@ use App\Support\Projects\IssueService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Trae de GitHub lo nuevo del repositorio de un proyecto (cada 5 minutos, con «Sincronizar ahora»
@@ -148,6 +152,18 @@ class RepoSync
             ])->save();
 
             $issueIds = $this->link($repo->project, $pr->title.' '.$pr->head_branch, fn (int $issueId) => ['issue_id' => $issueId, 'pull_request_id' => $pr->id]);
+
+            // S28 (ENT-01): el PR abre o actualiza su expediente de entrega (con los autores de sus commits).
+            try {
+                $authors = $state === 'abierto' || Delivery::where('pr_number', $pr->number)->where('project_id', $repo->project_id)->exists()
+                    ? array_map(fn (array $c) => (string) ($c['author']['login'] ?? $c['commit']['author']['email'] ?? ''), $client->pullCommits((int) $pr->number))
+                    : [];
+                $files = $state === 'abierto' && DeliveryGate::settings($repo->project_id)->gate_enabled
+                    ? array_map(fn (array $f) => (string) ($f['filename'] ?? ''), $client->pullFiles((int) $pr->number)) : null;
+                app(Deliveries::class)->fromPullRequest($repo, $pr, $full['base']['ref'] ?? null, [...$authors, (string) $pr->author_login], $files);
+            } catch (Throwable $e) {
+                report($e);
+            }
 
             // Automatismos: solo por lo que pasó después de conectar (no por PR antiguos).
             if ($isNew && $state === 'abierto' && $pr->opened_at?->gt($since)) {

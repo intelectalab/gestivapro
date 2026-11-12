@@ -59,3 +59,18 @@
 .as-switch { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .as-note { font-size: 13.5px; display: grid; gap: 6px; }
 @media (max-width: 600px) { .ai-trend text { font-size: 20px; } .ai-trend svg { max-height: 220px; } }
+
+/* S34 · Apps con IA */
+.ia-profile { display: grid; gap: 4px; font-size: 13.5px; }
+.ia-profile code { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; font-size: 12.5px; }
+.ia-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; }
+.ia-chart { margin: 0; max-width: 620px; }
+.ia-chart svg { width: 100%; height: auto; }
+.ia-chart figcaption { font-size: 12px; }
+.ia-grid { stroke: var(--line); stroke-dasharray: 3 3; }
+.ia-axis { font-size: 10px; fill: var(--text-muted); }
+.ia-line { fill: none; stroke: #2f80d1; stroke-width: 2; }
+.ia-dot { fill: #2f80d1; }
+.ia-dot.bad { fill: var(--danger); }
+.ia-results { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; max-height: 50vh; overflow: auto; }
+.ia-json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }

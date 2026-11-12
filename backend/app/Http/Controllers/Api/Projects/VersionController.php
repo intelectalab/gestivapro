@@ -7,6 +7,7 @@ use App\Models\Issue;
 use App\Models\Project;
 use App\Models\RepoRelease;
 use App\Models\Version;
+use App\Support\Delivery\ReleaseGate;
 use App\Support\Projects\Activities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,12 +69,19 @@ class VersionController extends ProjectBaseController
         }
 
         $before = $model->status;
+        // S29 (ENT-04): en un proyecto con la compuerta de entrega, liberar exige los expedientes y la evidencia F3/F4.
+        if (($data['status'] ?? null) === 'liberada' && $before !== 'liberada' && ($problems = app(ReleaseGate::class)->problems($project, $model)) !== []) {
+            return response()->json(['message' => 'No se puede liberar todavía: '.implode(' ', $problems), 'errors' => ['status' => $problems]], 422);
+        }
         $model->fill($data);
         if (isset($data['status']) && $data['status'] !== $before) {
             $model->forceFill($data['status'] === 'liberada' ? ['released_at' => now(), 'released_by' => $request->user()->id] : ['released_at' => null, 'released_by' => null]);
         }
         $model->save();
 
+        if ($model->wasChanged('status') && $model->status === 'liberada') {
+            app(ReleaseGate::class)->record($project, $model, $request->user());
+        }
         if ($model->wasChanged('status')) {
             $labels = ['planificada' => 'Planificada', 'en_curso' => 'En curso', 'liberada' => 'Liberada', 'cancelada' => 'Cancelada'];
             Activities::log($project, null, 'version.status', "Pasó la versión {$model->name} a «{$labels[$model->status]}»");

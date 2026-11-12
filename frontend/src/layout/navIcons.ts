@@ -1,9 +1,4 @@
-import {
-  Activity, BarChart3, Bell, BookOpen, Briefcase, CalendarDays, ClipboardCheck, ClipboardList, Code2, CreditCard, FileText,
-  Filter, FolderKanban, FolderOpen, GanttChart, GitBranch, Handshake, HelpCircle, Home, Import, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid,
-  LifeBuoy, ListChecks, Map, Network, PackageCheck, Rows3, Settings, Shield, ShieldAlert, Table2, Target, Timer, Trash2, Users,
-  UsersRound, Waypoints, Workflow, type LucideIcon,
-} from 'lucide-react'
+import { Activity, BarChart3, Bell, BookOpen, Briefcase, CalendarDays, ClipboardCheck, ClipboardList, Code2, CreditCard, FileText, Filter, FlaskConical, FolderKanban, FolderOpen, GanttChart, Gauge, GitBranch, GitPullRequestArrow, Handshake, HelpCircle, Home, Import, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid, LifeBuoy, ListChecks, Map, Network, PackageCheck, Repeat, Rows3, Settings, Shield, ShieldAlert, Table2, Target, Timer, Trash2, Users, UsersRound, Waypoints, Workflow, type LucideIcon } from 'lucide-react'
 
 /**
  * Ícono de cada opción del menú (rediseño estilo gestor EGGP, librería Lucide, licencia ISC).
@@ -23,7 +18,10 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   'menu.tiempo': Timer,
   'menu.filtros': Filter,
   'menu.notificaciones': Bell,
-  'menu.entregas': PackageCheck,
+  'menu.entregas': GitPullRequestArrow,
+  'menu.estandar_entrega': PackageCheck,
+  'menu.calidad': Gauge,
+  'menu.errores': Repeat,
   'menu.auditorias': ClipboardCheck,
   'menu.portal': Handshake,
   'menu.proveedores': Network,
@@ -48,6 +46,8 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   'proyecto.menu.codigo': Code2,
   'proyecto.menu.seguridad': Shield,
   'proyecto.menu.entrega': PackageCheck,
+  'proyecto.menu.entregas': GitPullRequestArrow,
+  'proyecto.menu.pruebas': FlaskConical,
   'proyecto.menu.modelo-amenazas': ShieldAlert,
   'proyecto.menu.documentacion': BookOpen,
   'proyecto.menu.archivos': FolderOpen,

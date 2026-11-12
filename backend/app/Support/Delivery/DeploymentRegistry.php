@@ -85,6 +85,6 @@ class DeploymentRegistry
             $d->source, $d->external_id ?? '', $d->deployed_by ?? '', $d->deployed_at?->copy()->utc()->format('Y-m-d\TH:i:s\Z'), $d->mfa_confirmed ? '1' : '0',
         ]);
 
-        return hash_hmac('sha256', $payload, hash('sha256', 'tfa-deployments|'.config('app.key')));
+        return hash_hmac('sha256', $payload, hash('sha256', 'tfa-deployments|'.config('app.signing_key')));
     }
 }

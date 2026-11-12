@@ -84,6 +84,9 @@ class CoverageAndThreatsTest extends TestCase
         $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $api])->assertStatus(422); // falta la carta
         $this->post("/api/proyectos/PCL/seguridad/activos/{$api}/carta", ['file' => UploadedFile::fake()->createWithContent('carta.pdf', "%PDF-1.4\nCarta\n%%EOF"), 'expires_on' => now()->addMonth()->toDateString()], ['Accept' => 'application/json'])->assertOk();
         $this->putJson("/api/proyectos/PCL/seguridad/activos/{$api}/credenciales", ['auth_header' => 'Bearer prueba.usuario.token'])->assertOk();
+        $this->verifyDomain('PCL', $api);
+        // S31: las pruebas activas de API necesitan su política.
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$api}/politica", ['windows' => [], 'max_rps' => 5, 'max_minutes' => 30, 'contact_name' => 'Ana (cliente)'])->assertOk();
         $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $api])->assertSuccessful();
 
         $apk = new \ZipArchive;

@@ -20,6 +20,7 @@ class SystemController extends Controller
 
     public function status(): JsonResponse
     {
-        return response()->json(['data' => ['ok' => true, 'version' => config('app.version')]]);
+        // S26 (REL-01): la versión no se muestra sin sesión (le diría a un atacante qué fallas buscar).
+        return response()->json(['data' => ['ok' => true] + (auth('sanctum')->check() ? ['version' => config('app.version')] : [])]);
     }
 }

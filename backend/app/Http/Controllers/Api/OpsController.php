@@ -10,8 +10,10 @@ use App\Support\Auth\MfaService;
 use App\Support\Ops\Backups;
 use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
+use App\Support\Ops\KeyRotation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -62,6 +64,15 @@ class OpsController extends Controller
             'health' => $health->checks(),
             'errors' => $errors->map(fn (ErrorEvent $e) => $e->only(['id', 'class', 'message', 'file', 'line', 'count']) + ['reference' => ErrorLog::code($e->hash), 'first_at' => $e->first_at->toIso8601String(), 'last_at' => $e->last_at->toIso8601String()])->values(),
             'keep' => config('backup.keep'),
+            // S26 (TEC-09): estado de la clave de cifrado.
+            'key' => [
+                'signing_separate' => KeyRotation::signingKeyIsSeparate(),
+                'rotated_at' => json_decode((string) DB::table('platform_settings')->where('key', 'key_rotation')->value('value'), true)['at'] ?? null,
+                'values' => app(KeyRotation::class)->status(),
+                'previous_keys' => count((array) config('app.previous_keys')),
+            ],
+            // S26 (TEC-10): última revisión de la bitácora encadenada.
+            'audit_chain' => json_decode((string) DB::table('platform_settings')->where('key', 'audit_chain')->value('value'), true),
         ]]);
     }
 

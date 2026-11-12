@@ -4,6 +4,7 @@
 #   TFA_RUNNER_TOKEN=tfr_…          (runner de código)
 #   TFA_DAST_TOKEN=tfr_…            (runner DAST)
 #   TFA_NUBE_TOKEN=tfr_…            (runner de nube, S13)
+#   TFA_IA_TOKEN=tfr_…              (runner de IA, S34: pruebas de apps con IA de los clientes)
 #   MOBSF_API_KEY=…                 (clave que se define para MobSF, S13)
 # Para más runners de código: docker compose up -d --scale runner-codigo=3
 # Los runners no tienen acceso a la base de datos: solo hablan con la API.
@@ -54,6 +55,20 @@ services:
       TFA_URL: ${TFA_URL}
       TFA_RUNNER_TOKEN: ${TFA_NUBE_TOKEN}
     tmpfs: [/tmp:size=1g]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  # S34: runner de IA con promptfoo 0.125.1 (MIT), sin telemetría. Solo prueba apps con carta, dominio y política vigentes.
+  runner-ia:
+    build: { context: ., dockerfile: Dockerfile.ia }
+    image: taskflow-runner-ia:1.0.0
+    restart: unless-stopped
+    profiles: [ia]
+    environment:
+      TFA_URL: ${TFA_URL}
+      TFA_RUNNER_TOKEN: ${TFA_IA_TOKEN}
+    read_only: true
+    tmpfs: [/tmp:size=512m, /home/runner:size=256m]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 

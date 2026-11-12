@@ -18,7 +18,7 @@ test('Proyectos muestra el semáforo real de la entrega y el resumen lo enlaza',
   await expect(page.getByRole('link', { name: 'Ver el Estándar mínimo' })).toBeVisible()
 
   await page.goto('/mi-trabajo')
-  await expect(page.getByText('Hallazgos de seguridad asignados', { exact: true })).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('heading', { name: 'Hallazgos de seguridad asignados' })).toBeVisible({ timeout: 20000 })
   await expect(page.getByText(/\(S\d+\)/)).toHaveCount(0)
 })
 

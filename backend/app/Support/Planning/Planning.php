@@ -4,7 +4,6 @@ namespace App\Support\Planning;
 
 use App\Models\Finding;
 use App\Models\Issue;
-use App\Models\IssueDependency;
 use App\Models\KeyResult;
 use App\Models\Membership;
 use App\Models\Objective;
@@ -34,28 +33,6 @@ class Planning
 
     public function __construct(private readonly Standard $standard) {}
 
-    /** @return array<string, mixed> */
-    public function gantt(Project $project): array
-    {
-        $issues = Issue::with(['status:id,name,category', 'assignee:id,name', 'type:id,key,name,color'])->where('project_id', $project->id)->orderBy('rank')->limit(1000)->get();
-        $deps = IssueDependency::where('project_id', $project->id)->get(['id', 'blocker_id', 'blocked_id']);
-        $byId = $issues->keyBy('id');
-        $row = fn (Issue $i) => ['id' => $i->id, 'number' => $i->number, 'key' => $project->key.'-'.$i->number, 'title' => $i->title, 'start_on' => $i->start_on?->toDateString(), 'due_on' => $i->due_on?->toDateString(), 'done' => $i->status?->category === 'terminado', 'status' => $i->status?->name, 'assignee' => $i->assignee?->name, 'sprint_id' => $i->sprint_id, 'version_id' => $i->version_id, 'type' => $i->type?->only(['key', 'name', 'color'])];
-
-        return [
-            'sprints' => Sprint::where('project_id', $project->id)->orderBy('starts_on')->get(['id', 'name', 'starts_on', 'ends_on', 'status'])->map(fn (Sprint $s) => ['id' => $s->id, 'name' => $s->name, 'start_on' => $s->starts_on?->toDateString(), 'end_on' => $s->ends_on?->toDateString(), 'status' => $s->status])->values(),
-            'versions' => Version::where('project_id', $project->id)->where('status', '!=', 'cancelada')->orderBy('release_on')->get(['id', 'name', 'release_on', 'status'])->map(fn (Version $v) => ['id' => $v->id, 'name' => $v->name, 'release_on' => $v->release_on?->toDateString(), 'status' => $v->status])->values(),
-            'issues' => $issues->filter(fn (Issue $i) => $i->start_on && $i->due_on)->map($row)->values(),
-            'undated' => $issues->filter(fn (Issue $i) => ! ($i->start_on && $i->due_on) && $i->status?->category !== 'terminado')->map($row)->values(),
-            'dependencies' => $deps->filter(fn ($d) => isset($byId[$d->blocker_id], $byId[$d->blocked_id]))->map(function ($d) use ($byId) {
-                $a = $byId[$d->blocker_id];
-                $b = $byId[$d->blocked_id];
-
-                return ['id' => $d->id, 'from' => $a->id, 'to' => $b->id, 'conflict' => $a->status?->category !== 'terminado' && $a->due_on && $b->start_on && $b->start_on->lt($a->due_on)];
-            })->values(),
-        ];
-    }
-
     /**
      * Calendario: vencimientos de incidencias, plazos de hallazgos, entregas y sprints entre dos fechas.
      *
@@ -71,7 +48,8 @@ class Planning
 
         Issue::with('status:id,category')->whereIn('project_id', $ids)->whereBetween('due_on', $range)->when($assigneeId, fn ($q) => $q->where('assignee_id', $assigneeId))->get()
             ->each(function (Issue $i) use (&$events, $keys) {
-                $events[] = ['date' => $i->due_on->toDateString(), 'kind' => 'incidencia', 'title' => "{$keys[$i->project_id]}-{$i->number} {$i->title}", 'link' => "/proyectos/{$keys[$i->project_id]}/incidencias/{$i->number}", 'done' => $i->status?->category === 'terminado', 'late' => $i->status?->category !== 'terminado' && $i->due_on->lt(today())];
+                // S33b: con lo necesario para arrastrarla a otro día (misma validación que el Gantt).
+                $events[] = ['date' => $i->due_on->toDateString(), 'kind' => 'incidencia', 'title' => "{$keys[$i->project_id]}-{$i->number} {$i->title}", 'link' => "/proyectos/{$keys[$i->project_id]}/incidencias/{$i->number}", 'done' => $i->status?->category === 'terminado', 'late' => $i->status?->category !== 'terminado' && $i->due_on->lt(today()), 'number' => $i->number, 'start_on' => $i->start_on?->toDateString(), 'row_version' => (int) $i->row_version, 'milestone' => (bool) $i->is_milestone, 'assignee_id' => $i->assignee_id];
             });
         Version::whereIn('project_id', $ids)->whereIn('status', ['planificada', 'en_curso'])->whereBetween('release_on', $range)->get()
             ->each(function (Version $v) use (&$events, $keys) {

@@ -58,6 +58,7 @@ class PeopleController extends Controller
             'email' => $isAdmin || $self ? $person->email : null,
             'role' => $membership->role?->name,
             'github_login' => $membership->github_login,
+            'github_verified' => $membership->github_verified_at !== null,
             'teams' => Team::whereIn('id', DB::table('team_members')->where('user_id', $user)->select('team_id'))->orderBy('name')->get(['id', 'name']),
             'metrics' => [
                 'open_issues' => $tasks->count(),
@@ -85,9 +86,17 @@ class PeopleController extends Controller
         if (! $membership) {
             return response()->json(['message' => 'No encontramos a esa persona en la organización.'], 404);
         }
-        $membership->update(['github_login' => $data['github_login'] ?: null]);
+        // S28-4: la cuenta queda confirmada solo si la anota el Administrador; si la cambia la propia persona,
+        // queda sin confirmar (y así no puede aprobar expedientes hasta que el Administrador la confirme).
+        $admin = $this->access->isOrgAdmin($request->user());
+        $changed = $membership->github_login !== ($data['github_login'] ?: null);
+        $membership->forceFill([
+            'github_login' => $data['github_login'] ?: null,
+            'github_verified_at' => $data['github_login'] && $admin ? now() : ($changed ? null : $membership->github_verified_at),
+            'github_verified_by' => $data['github_login'] && $admin ? $request->user()->id : ($changed ? null : $membership->github_verified_by),
+        ])->save();
 
-        return response()->json(['message' => 'Usuario de GitHub guardado.']);
+        return response()->json(['message' => $data['github_login'] && $admin ? 'Usuario de GitHub guardado y confirmado.' : ($data['github_login'] ? 'Usuario de GitHub guardado. Queda sin confirmar hasta que lo revise el Administrador.' : 'Usuario de GitHub quitado.')]);
     }
 
     // ---------- Equipos ----------

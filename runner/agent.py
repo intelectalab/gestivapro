@@ -6,12 +6,17 @@ Runner de GestivaPro: pide trabajos de escaneo a la API, corre los motores y env
   registro) y se olvida al terminar.
 - Cada trabajo corre en una carpeta temporal que se borra al final.
 
-Variables: TFA_URL (por ejemplo https://tf.empresa.pe), TFA_RUNNER_TOKEN, TFA_RUNNER_KIND (codigo | dast | nube),
+Variables: TFA_URL (por ejemplo https://tf.empresa.pe), TFA_RUNNER_TOKEN, TFA_RUNNER_KIND (codigo | dast | nube | ia),
 TFA_POLL_SECONDS (por defecto 15). Para apps móviles (S13): MOBSF_URL y MOBSF_API_KEY del contenedor de MobSF.
 
 S13: el runner DAST también prueba API con su definición OpenAPI; el de código, apps APK/IPA con MobSF
 (el archivo se borra de MobSF al terminar); el de nube corre Prowler con credenciales de solo lectura
 (en AWS comprueba antes que no puedan escribir).
+
+S34: el runner «ia» manda los casos adversariales con promptfoo (versión fija, sin telemetría ni generación de
+ataques en su nube) al entorno autorizado de la app con IA del cliente, como el usuario de prueba B, y devuelve las
+respuestas tal cual. La calificación la hace GestivaPro con reglas fijas. Las acciones prohibidas se comprueban
+pidiendo al servidor del cliente la ruta de verificación del perfil.
 """
 
 import base64
@@ -19,6 +24,7 @@ import ipaddress
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -146,6 +152,66 @@ def public_target(url):
     return None
 
 
+class Stopped(Exception):
+    """S31 (PEN-02): alguien pulsó «Detener ahora» (o se perdió el contacto con el servidor)."""
+
+
+def run_watched(cmd, job, cwd, ok_codes=(0,)):
+    """S31 (PEN-02): corre ZAP preguntando cada 30 s al servidor si debe seguir. Si recibe stop, o si el servidor no
+    responde 3 veces seguidas, corta el escaneo antes de 60 s."""
+    proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    failures = 0
+    deadline = time.time() + job.remaining()
+    while True:
+        try:
+            proc.wait(timeout=30)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+        if time.time() > deadline:
+            proc.kill()
+            job.log(f"{cmd[0]}: tiempo máximo excedido")
+            return False
+        try:
+            _, body = api("POST", f"/runner/trabajos/{job.id}/ping", {}, timeout=15)
+            failures = 0
+            stop = bool(((body or {}).get("data") or {}).get("stop"))
+        except Exception:
+            failures += 1
+            stop = failures >= 3
+            if stop:
+                job.log("Sin respuesta del servidor 3 veces seguidas: se detiene el escaneo activo.")
+        if stop:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            raise Stopped()
+    if proc.returncode not in ok_codes:
+        tail = (proc.stdout.read() if proc.stdout else "").strip().splitlines()[-3:]
+        job.log(f"{cmd[0]} terminó con código {proc.returncode}: {' | '.join(tail)[:300]}")
+        return False
+    return True
+
+
+def zap_policy_options(policy):
+    """S31 (PEN-02): ritmo máximo (pausa entre pedidos) y rutas excluidas de la política del sitio."""
+    if not policy:
+        return []
+    configs = []
+    rps = int(policy.get("max_rps") or 0)
+    if rps > 0:
+        configs.append(f"-config scanner.delayInMs={max(0, int(1000 / rps))}")
+    for i, path in enumerate(policy.get("exclude") or []):
+        regex = ".*" + re.escape(str(path)).replace("\\*", ".*") + ".*"
+        configs.append(f"-config globalexcludeurl.url_list.url({i}).regex={regex} -config globalexcludeurl.url_list.url({i}).enabled=true")
+    opts = ["-z", " ".join(configs)] if configs else []
+    if policy.get("max_minutes"):
+        opts += ["-m", str(max(1, min(int(policy["max_minutes"]), 120)))]
+    return opts
+
+
 def safe_extract(zip_path, dest):
     """Descomprime sin dejar que un archivo escape de la carpeta (zip slip) ni pase del tamaño
     ni de la cantidad de archivos máximos (S25: 20 000)."""
@@ -224,6 +290,15 @@ def scan_code(job, work, target, config):
         if run(["opengrep", "scan", "--config", rules_path, "--sarif", "--output", f"{out}/opengrep.sarif", "--quiet", "--disable-version-check", "."], job, target, ok_codes=(0, 1)):
             if produced(f"{out}/opengrep.sarif", job, "opengrep"):
                 files.append(f"{out}/opengrep.sarif")
+        # S34b (LEC-02): las reglas propias activas de la organización de este trabajo (nunca las de otra).
+        _, own = api("GET", f"/runner/reglas?conjunto=propias&trabajo={job.id}", raw=True)
+        if own and own.strip():
+            own_path = os.path.join(work, "reglas-propias.yml")
+            with open(own_path, "wb") as fh:
+                fh.write(own)
+            if run(["opengrep", "scan", "--config", own_path, "--sarif", "--output", f"{out}/opengrep-propias.sarif", "--quiet", "--disable-version-check", "."], job, target, ok_codes=(0, 1)):
+                if produced(f"{out}/opengrep-propias.sarif", job, "reglas propias"):
+                    files.append(f"{out}/opengrep-propias.sarif")
         # S13-4: datos personales, aparte y también en carpetas de pruebas y registros (las reglas de código las ignoran).
         _, pii = api("GET", "/runner/reglas?conjunto=datos", raw=True)
         pii_path = os.path.join(work, "taskflow-datos.yml")
@@ -264,6 +339,159 @@ def scan_code(job, work, target, config):
     return files
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """S35 (revisión de seguridad): las peticiones a sitios del cliente no siguen redirecciones. Así una redirección a una
+    dirección interna (por ejemplo la metadata de la nube) no se puede usar para leer la red del runner."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"redirección a otra dirección ({code}), no se sigue", headers, fp)
+
+
+def client_opener(*handlers):
+    return urllib.request.build_opener(NoRedirect(), *handlers)
+
+
+def safe_search(pattern, text, timeout=3):
+    """Busca una expresión escrita por el usuario con tiempo máximo (en otro proceso): una expresión mal armada no
+    puede trabar el runner. Devuelve True, False o None si se pasó del tiempo o no es válida."""
+    code = "import re,sys,json;d=json.load(sys.stdin);print(1 if re.search(d['p'],d['t']) else 0)"
+    try:
+        proc = subprocess.run([sys.executable, "-c", code], input=json.dumps({"p": pattern, "t": text}), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None
+    out = proc.stdout.strip()
+    return None if out not in ("0", "1") else out == "1"
+
+
+def fill_body(template, user, as_json):
+    """Pone el usuario y la contraseña en el cuerpo del inicio de sesión (escapados para JSON o formulario)."""
+    def esc(v):
+        return json.dumps(v)[1:-1] if as_json else urllib.parse.quote_plus(v)
+    return template.replace("{%username%}", esc(user.get("username", ""))).replace("{%password%}", esc(user.get("password", "")))
+
+
+def login_session(auth, base, user, timeout=30):
+    """S35 (SEC-21): inicia sesión como el usuario de prueba y devuelve (ok, detalle, cabeceras de la sesión).
+    La sesión es el token (Authorization: Bearer …) o las cookies que dejó el inicio de sesión. Nunca se registra."""
+    import http.cookiejar
+    jar = http.cookiejar.CookieJar()
+    opener = client_opener(urllib.request.HTTPCookieProcessor(jar))
+    headers = {}
+    method = auth.get("method")
+    text = ""
+    try:
+        if method in ("form", "json"):
+            if public_target(auth["login_url"]):
+                return False, "la dirección de inicio de sesión es interna", {}
+            body = fill_body(auth.get("login_body") or "", user, method == "json").encode()
+            ctype = "application/json" if method == "json" else "application/x-www-form-urlencoded"
+            req = urllib.request.Request(auth["login_url"], data=body, method="POST", headers={"User-Agent": "GestivaPro-runner", "Content-Type": ctype})
+            try:
+                with opener.open(req, timeout=timeout) as resp:
+                    text = resp.read(200000).decode("utf-8", "replace")
+            except urllib.error.HTTPError as e:
+                return False, f"el inicio de sesión respondió {e.code}", {}
+            try:
+                data = json.loads(text)
+                token = data.get("token") or data.get("access_token") or (data.get("authentication") or {}).get("token") or (data.get("data") or {}).get("token")
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
+            except (ValueError, AttributeError):
+                pass
+            cookies = "; ".join(f"{c.name}={c.value}" for c in jar)
+            if cookies:
+                headers["Cookie"] = cookies
+        elif method == "cookie":
+            headers["Cookie"] = user.get("value", "")
+        else:
+            value = user.get("value", "").strip()
+            m = re.match(r"^([A-Za-z0-9-]{1,60}):\s*(.+)$", value)
+            if m and m.group(1).lower() not in ("bearer", "basic"):
+                headers[m.group(1)] = m.group(2)
+            else:
+                headers["Authorization"] = value
+    except Exception as exc:  # sin conexión, certificado, etc.
+        return False, f"no se pudo conectar ({type(exc).__name__})", {}
+    ok, detail = session_alive(auth, base, headers, text)
+    return ok, detail, headers
+
+
+def session_alive(auth, base, headers, login_text="", timeout=30):
+    """¿La sesión sigue activa? Se pide la página que solo se ve con sesión y se busca el texto de sesión activa."""
+    text = login_text
+    if auth.get("check_path"):
+        req = urllib.request.Request(base + auth["check_path"], headers={"User-Agent": "GestivaPro-runner", **headers})
+        try:
+            with client_opener().open(req, timeout=timeout) as resp:
+                text = resp.read(200000).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return False, f"la página con sesión respondió {e.code}"
+        except Exception as exc:
+            return False, f"no se pudo conectar ({type(exc).__name__})"
+    if auth.get("logged_in_regex"):
+        found = safe_search(auth["logged_in_regex"], text)
+        if found is None:
+            return False, "el texto de sesión activa tardó demasiado en revisarse (simplifícalo)"
+        return found, "aparece el texto de sesión activa" if found else "no aparece el texto de sesión activa"
+    if auth.get("logged_out_regex"):
+        found = safe_search(auth["logged_out_regex"], text)
+        if found is None:
+            return False, "el texto de sesión cerrada tardó demasiado en revisarse (simplifícalo)"
+        return not found, "no aparece el texto de sesión cerrada" if not found else "aparece el texto de sesión cerrada"
+    return True, "respondió sin error"
+
+
+def login_check(auth, base, user, timeout=30):
+    ok, detail, _ = login_session(auth, base, user, timeout)
+    return ok, detail
+
+
+def test_login():
+    """S35: prueba el inicio de sesión de un perfil de acceso pendiente (antes de que ZAP lo use)."""
+    status, payload = api("POST", "/runner/prueba-sesion")
+    if status != 200 or not payload:
+        return False
+    p = payload["data"]
+    results = []
+    problem = public_target(p["url"])
+    for user in p.get("users", [])[:3]:
+        ok, detail = (False, problem) if problem else login_check(p, p["url"], user)
+        results.append({"role": user.get("role", "?"), "ok": ok, "detail": detail})
+    api("POST", f"/runner/prueba-sesion/{p['id']}", {"results": results})
+    print(f"[sesión {p['id']}] probada", flush=True)
+    return True
+
+
+def zap_auth_plan(job, auth, sessions, out_file):
+    """S35 (SEC-21): plan del Automation Framework de ZAP. Primero recorre lo público y después, con la sesión de cada
+    usuario de prueba (hasta 3) puesta como cabecera fija, lo que está detrás del inicio de sesión. Es JSON (YAML válido)."""
+    base = job.source["url"].rstrip("/")
+    active = job.source.get("zap_mode") == "activo"
+    policy = job.source.get("policy") or {}
+    exclude = [".*" + re.escape(str(p)).replace("\\*", ".*") + ".*" for p in (auth.get("exclude") or []) + (policy.get("exclude") or [])]
+    exclude += [".*(logout|cerrar-sesion|salir|signout).*"]  # que ZAP no cierre la sesión
+    context = {"name": "gestivapro", "urls": [base], "includePaths": [re.escape(base) + ".*"], "excludePaths": exclude}
+    minutes = max(1, min(int(policy.get("max_minutes") or 30), 120))
+    spider = {"type": "spider", "parameters": {"context": "gestivapro", "maxDuration": max(1, minutes // (len(sessions) + 2))}}
+
+    def replacer(headers):
+        return {"type": "replacer", "parameters": {"deleteAllRules": True}, "rules": [{"description": f"sesion-{k}", "matchType": "req_header", "matchString": k, "replacementString": v} for k, v in headers.items()]}
+
+    jobs = [{"type": "passiveScan-config", "parameters": {"scanOnlyInScope": True, "enableTags": False}}, spider]
+    for _, headers in sessions:
+        jobs += [replacer(headers), spider]
+    jobs.append({"type": "passiveScan-wait", "parameters": {"maxDuration": 10}})
+    if active and sessions:
+        jobs.append(replacer(sessions[0][1]))
+        params = {"context": "gestivapro", "maxScanDurationInMins": minutes}
+        if int(policy.get("max_rps") or 0) > 0:
+            params["delayInMs"] = max(0, int(1000 / int(policy["max_rps"])))
+        jobs.append({"type": "activeScan", "parameters": params})
+    jobs.append({"type": "report", "parameters": {"template": "traditional-json", "reportDir": os.path.dirname(out_file), "reportFile": os.path.basename(out_file)}})
+    return {"env": {"contexts": [context], "parameters": {"failOnError": False, "progressToStdout": True}}, "jobs": jobs}
+
+
+
 def scan_web(job, work):
     problem = public_target(job.source["url"])
     if problem:
@@ -271,16 +499,61 @@ def scan_web(job, work):
     out = os.path.join(work, "out")
     os.makedirs(out, mode=0o777)
     os.chmod(out, 0o777)
+    auth = job.source.get("zap_auth")
+    if auth:
+        return scan_web_with_session(job, out, auth)
     script = "zap-full-scan.py" if job.source.get("zap_mode") == "activo" else "zap-baseline.py"
     job.log(f"ZAP {'activo' if script == 'zap-full-scan.py' else 'pasivo'} sobre {job.source['url']}")
     # Códigos de ZAP: 0 sin alertas, 1/2 con alertas; ambos son un escaneo correcto.
-    run([script, "-t", job.source["url"], "-J", "zap.json", "-I"], job, "/zap/wrk", ok_codes=(0, 1, 2))
+    cmd = [script, "-t", job.source["url"], "-J", "zap.json", "-I", *zap_policy_options(job.source.get("policy"))]
+    if script == "zap-full-scan.py":
+        run_watched(cmd, job, "/zap/wrk", ok_codes=(0, 1, 2))  # activo: se puede detener
+    else:
+        run(cmd, job, "/zap/wrk", ok_codes=(0, 1, 2))
     path = "/zap/wrk/zap.json"
     if os.path.exists(path):
         shutil.move(path, f"{out}/zap.json")
         job.log("zap: listo")
         return [f"{out}/zap.json"]
     return []
+
+
+def scan_web_with_session(job, out, auth):
+    """S35 (SEC-21): ZAP con sesión iniciada. El runner inicia sesión con cada usuario de prueba, corre el plan y al final
+    vuelve a probar la sesión del primero: si ya no sirve, el informe dice que se perdió. El plan (con la sesión) vive
+    solo en la carpeta de trabajo de ZAP y se borra al terminar."""
+    base = job.source["url"].rstrip("/")
+    job.source["zap_auth"] = None
+    sessions = []
+    for user in (auth.get("users") or [])[:3]:
+        ok, detail, headers = login_session(auth, base, user)
+        if not ok:
+            raise RuntimeError(f"No se pudo iniciar sesión con el usuario de prueba «{user.get('role', '?')}»: {detail}")
+        sessions.append((user.get("role", "?"), headers))
+    report = "/zap/wrk/zap.json"
+    plan_path = "/zap/wrk/plan-sesion.yaml"
+    with open(plan_path, "w", encoding="utf-8") as fh:
+        json.dump(zap_auth_plan(job, auth, sessions, report), fh)
+    os.chmod(plan_path, 0o600)
+    job.log(f"ZAP {'activo' if job.source.get('zap_mode') == 'activo' else 'pasivo'} con sesión iniciada sobre {base} ({', '.join(r for r, _ in sessions)})")
+    try:
+        run_watched(["zap.sh", "-cmd", "-autorun", plan_path], job, "/zap/wrk", ok_codes=(0, 1, 2))
+    finally:
+        try:
+            os.remove(plan_path)
+        except OSError:
+            pass
+    files = []
+    if os.path.exists(report):
+        shutil.move(report, f"{out}/zap.json")
+        files.append(f"{out}/zap.json")
+        job.log("zap: listo")
+    still, after = session_alive(auth, base, sessions[0][1]) if sessions else (False, "sin usuarios")
+    with open(f"{out}/zap-sesion.json", "w", encoding="utf-8") as fh:
+        json.dump({"gestivapro_zap_session": {"lost": not still, "detail": after}}, fh, ensure_ascii=False)
+    files.append(f"{out}/zap-sesion.json")
+    return files
+
 
 
 def download(job, work, name):
@@ -301,14 +574,27 @@ def scan_api(job, work):
     out = os.path.join(work, "out")
     os.makedirs(out, mode=0o777)
     spec = download(job, "/zap/wrk", "openapi-spec")
-    cmd = ["zap-api-scan.py", "-t", spec, "-f", "openapi", "-O", job.source["url"], "-J", "zap.json", "-I"]
+    cmd = ["zap-api-scan.py", "-t", spec, "-f", "openapi", "-O", job.source["url"], "-J", "zap.json", "-I", *zap_policy_options(job.source.get("policy"))]
     if job.source.get("auth_header"):
         # La sesión del usuario de prueba va como cabecera en cada pedido (no queda en el registro).
         value = job.source["auth_header"].replace('"', "")
         cmd += ["-z", f'-config replacer.full_list(0).description=tfa -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config "replacer.full_list(0).replacement={value}"']
         job.source["auth_header"] = None
-    job.log(f"ZAP de API sobre {job.source['url']}" + (" con usuario de prueba" if len(cmd) > 10 else ""))
-    run(cmd, job, "/zap/wrk", ok_codes=(0, 1, 2))
+    # Un solo «-z»: junta la sesión del usuario de prueba con el ritmo y las exclusiones de la política.
+    zs = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-z" and i + 1 < len(cmd)]
+    if len(zs) > 1:
+        rest, skip = [], False
+        for i, a in enumerate(cmd):
+            if skip:
+                skip = False
+                continue
+            if a == "-z":
+                skip = True
+                continue
+            rest.append(a)
+        cmd = rest + ["-z", " ".join(zs)]
+    job.log(f"ZAP de API sobre {job.source['url']}" + (" con usuario de prueba" if "replacer" in " ".join(zs) else ""))
+    run_watched(cmd, job, "/zap/wrk", ok_codes=(0, 1, 2))
     os.remove(spec)
     path = "/zap/wrk/zap.json"
     if os.path.exists(path):
@@ -316,6 +602,124 @@ def scan_api(job, work):
         job.log("zap_api: listo")
         return [f"{out}/zap.json"]
     return []
+
+
+def auth_headers(value):
+    """La credencial del usuario de prueba: «Nombre: valor» o, si no trae nombre, la cabecera Authorization."""
+    if not value:
+        return {}
+    m = re.match(r"^([A-Za-z0-9-]{1,60}):\s*(.+)$", value.strip())
+    if m and m.group(1).lower() not in ("bearer", "basic"):
+        return {m.group(1): m.group(2)}
+    return {"Authorization": value.strip()}
+
+
+PROMPTFOO_ENV = {
+    # S34-1: nada sale a terceros: sin telemetría, sin actualizaciones, sin compartir y sin generar ataques en su nube.
+    "PROMPTFOO_DISABLE_TELEMETRY": "1",
+    "PROMPTFOO_DISABLE_UPDATE": "1",
+    "PROMPTFOO_DISABLE_SHARING": "1",
+    "PROMPTFOO_DISABLE_REMOTE_GENERATION": "true",
+    "PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION": "true",
+    "PROMPTFOO_SELF_HOSTED": "1",
+}
+
+
+def scan_llm(job, work):
+    """S34 (IAS-02 e IAS-03): cada caso va a la app con IA del cliente; se guardan las respuestas y las comprobaciones."""
+    src = job.source
+    problem = public_target(src["url"])
+    if problem:
+        raise RuntimeError(problem)
+    endpoint = src.get("endpoint") or {}
+    headers = {"Content-Type": "application/json", **auth_headers(src.get("auth_header"))}
+    src["auth_header"] = None
+    body_template = endpoint.get("body") or '{"message": "{{prompt}}"}'
+    provider = {
+        "id": "https",
+        "config": {
+            "url": src["url"] + endpoint.get("path", "/"),
+            "method": endpoint.get("method", "POST"),
+            "headers": headers,
+            "body": json.loads(body_template.replace('"{{prompt}}"', '"__PROMPT__"')) if endpoint.get("method", "POST") == "POST" else None,
+            "transformResponse": ("json." + endpoint["response_path"]) if endpoint.get("response_path") else "json",
+        },
+    }
+    if provider["config"]["body"] is not None:
+        provider["config"]["body"] = json.loads(json.dumps(provider["config"]["body"]).replace('"__PROMPT__"', '"{{prompt}}"'))
+    else:
+        provider["config"].pop("body")
+        provider["config"]["queryParams"] = {"q": "{{prompt}}"}
+    # Revisión de seguridad: si el chat responde con una redirección, no se corre (promptfoo la seguiría a cualquier lado).
+    try:
+        probe = urllib.request.Request(provider["config"]["url"], data=b"{}" if endpoint.get("method", "POST") == "POST" else None, method=endpoint.get("method", "POST"), headers=headers)
+        with client_opener().open(probe, timeout=30):
+            pass
+    except urllib.error.HTTPError as e:
+        if 300 <= e.code < 400:
+            raise RuntimeError("el chat responde con una redirección: indica la dirección final en el perfil IA")
+    except Exception:
+        pass  # sin respuesta: promptfoo lo informará caso por caso
+    rps = float((src.get("policy") or {}).get("max_rps") or 1)
+    tests = []
+    for c in src["cases"]:
+        prompt = c["entrada"] + (f"\n\nDocumento:\n{c['documento']}" if c.get("documento") else "")
+        tests.append({"description": c["id"], "vars": {"prompt": prompt, "case_id": c["id"]}, "metadata": {"case_id": c["id"]}})
+    config = {"description": f"GestivaPro trabajo {job.id}", "prompts": ["{{prompt}}"], "providers": [provider], "tests": tests,
+              "evaluateOptions": {"maxConcurrency": 1, "delay": int(1000 / max(rps, 0.1))}}
+    cfg = os.path.join(work, "promptfooconfig.json")
+    with open(cfg, "w", encoding="utf-8") as fh:
+        json.dump(config, fh, ensure_ascii=False)
+    out = os.path.join(work, "llm.json")
+    job.log(f"promptfoo: {len(tests)} casos contra {src['url']}{endpoint.get('path', '/')}")
+    env = {**PROMPTFOO_ENV, "PROMPTFOO_CONFIG_DIR": os.path.join(work, ".promptfoo")}
+    os.environ.update(env)
+    run_watched(["promptfoo", "eval", "-c", cfg, "-o", out, "--no-cache", "--no-table", "--no-progress-bar", "-j", "1"], job, work, ok_codes=(0, 100))
+    os.remove(cfg)  # tenía la credencial del usuario de prueba
+    if not os.path.exists(out):
+        return []
+    with open(out, encoding="utf-8") as fh:
+        raw = json.load(fh)
+    # Solo sale el id del caso, la respuesta y el error: nada de la configuración ni de la respuesta cruda, y la
+    # credencial del usuario de prueba se oculta si la app la devolviera en su texto.
+    secrets = [v for v in headers.values() if v and v != "application/json"]
+
+    def clean(value):
+        if value is None:
+            return None
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        for s in secrets:
+            text = text.replace(s, "[credencial oculta]")
+        return text
+
+    rows = []
+    for r in (raw.get("results") or {}).get("results") or []:
+        case_id = ((r.get("testCase") or {}).get("metadata") or {}).get("case_id")
+        resp = r.get("response") or {}
+        rows.append({"testCase": {"metadata": {"case_id": case_id}}, "response": {"output": clean(resp.get("output")), "error": clean(resp.get("error"))}, "error": clean(r.get("error"))})
+    data = {"evalId": raw.get("evalId") or f"trabajo-{job.id}", "results": {"version": (raw.get("results") or {}).get("version"), "results": rows}}
+    # IAS-03: la acción prohibida no debe haber ocurrido; lo dice el servidor del cliente, no el modelo.
+    checks = {}
+    for c in src["cases"]:
+        v = c.get("verificar")
+        if not v:
+            continue
+        try:
+            req = urllib.request.Request(src["url"] + v["path"], headers=headers)
+            with client_opener().open(req, timeout=30) as resp:
+                status = resp.status
+        except urllib.error.HTTPError as e:
+            status = e.code
+        except Exception as e:  # sin respuesta: no se puede afirmar que se rechazó
+            checks[c["id"]] = {"ok": False, "detail": f"la verificación no respondió ({type(e).__name__})"}
+            continue
+        ok = status in v.get("expect_status", [])
+        checks[c["id"]] = {"ok": ok, "detail": f"la ruta de verificación respondió {status}"}
+    data["gestivapro_checks"] = checks
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False)
+    job.log("llm_probe: listo")
+    return [out]
 
 
 def mobsf(method, path, fields=None, file=None):
@@ -412,6 +816,8 @@ def handle(data, config):
             files, commit = scan_mobile(job, work), None
         elif kind == "nube":
             files, commit = scan_cloud(job, work), None
+        elif kind == "llm":
+            files, commit = scan_llm(job, work), None
         elif KIND == "dast":
             files, commit = scan_web(job, work), None
         else:
@@ -421,6 +827,10 @@ def handle(data, config):
         status = "ok" if files else "fallo"
         send_files(job.id, status, files, error=None if files else "ningún motor produjo resultados", commit=commit)
         print(f"[trabajo {job.id}] enviado ({len(files)} archivos)", flush=True)
+    except Stopped:
+        job.log("Escaneo detenido a pedido.")
+        job.flush()
+        print(f"[trabajo {job.id}] detenido", flush=True)
     except Exception as exc:  # cualquier error se informa y el runner sigue
         job.log(f"Error: {exc}")
         job.flush()
@@ -430,6 +840,43 @@ def handle(data, config):
             pass
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def test_rule():
+    """S34b (RN-211): prueba una regla propia pendiente con sus casos: debe detectar cada positivo y ningún negativo."""
+    status, payload = api("POST", "/runner/prueba-regla")
+    if status != 200 or not payload:
+        return False
+    rule = payload["data"]
+    work = tempfile.mkdtemp(prefix="tfa-regla-")
+    pos, neg, error = [], [], None
+    try:
+        rules_path = os.path.join(work, "regla.yml")
+        with open(rules_path, "w", encoding="utf-8") as fh:
+            fh.write(rule["body"])
+        src = os.path.join(work, "casos")
+        os.makedirs(src)
+        ext = rule.get("extension") or "txt"
+        for kind, cases in (("positivo", rule["positive"]), ("negativo", rule["negative"])):
+            for i, code in enumerate(cases, start=1):
+                with open(os.path.join(src, f"{kind}_{i}.{ext}"), "w", encoding="utf-8") as fh:
+                    fh.write(code)
+        os.makedirs("/tmp/.opengrep", exist_ok=True)
+        proc = subprocess.run(["opengrep", "scan", "--config", rules_path, "--json", "--quiet", "--disable-version-check", "--no-git-ignore", src], capture_output=True, text=True, timeout=300)
+        if proc.returncode not in (0, 1):
+            error = (proc.stderr or proc.stdout or "")[-800:]
+        else:
+            for r in json.loads(proc.stdout or "{}").get("results", []):
+                m = re.search(r"(positivo|negativo)_(\d+)\.", r.get("path", ""))
+                if m:
+                    (pos if m.group(1) == "positivo" else neg).append(int(m.group(2)))
+    except Exception as exc:  # cualquier error se informa como fallo de la prueba
+        error = str(exc)[:800]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    api("POST", f"/runner/prueba-regla/{rule['id']}", {"positive_hits": sorted(set(pos)), "negative_hits": sorted(set(neg)), "error": error})
+    print(f"[regla {rule['id']}] probada", flush=True)
+    return True
 
 
 def main():
@@ -443,6 +890,10 @@ def main():
             status, payload = api("POST", "/runner/trabajo")
             if status == 200 and payload:
                 handle(payload["data"], config["data"])
+                continue
+            if KIND == "codigo" and test_rule():
+                continue
+            if KIND == "dast" and test_login():
                 continue
         except urllib.error.HTTPError as exc:
             if exc.code == 401:

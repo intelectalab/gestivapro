@@ -41,6 +41,46 @@ function scan(indent: string, project: string): string {
     '[ -n "${SCAN_PR:-}" ] && set -- "$@" -F "pr=$SCAN_PR" -F "source_branch=${SCAN_SOURCE:-}"',
     `curl -fsS -X POST "$GESTIVAPRO_URL/api/v1/escaneos" -H "Authorization: Bearer $GESTIVAPRO_TOKEN" \\`,
     `  -F project=${project} -F "commit=$SCAN_COMMIT" -F "branch=$SCAN_BRANCH" "$@"`,
+    '# S29: si las pruebas del CI dejan un JUnit (junit.xml o el de GESTIVAPRO_JUNIT), se envía al expediente.',
+    'J="${GESTIVAPRO_JUNIT:-junit.xml}"; if [ -s "$J" ]; then',
+    '  curl -fsS -X POST "$GESTIVAPRO_URL/api/v1/pruebas" -H "Authorization: Bearer $GESTIVAPRO_TOKEN" -F "commit=$SCAN_COMMIT" -F "branch=$SCAN_BRANCH" \\',
+    '    ${SCAN_PR:+-F "pr=$SCAN_PR" -F "source_branch=$SCAN_SOURCE"} -F suite=ci -F "file=@$J"',
+    'fi',
+  ].map((l) => indent + l).join('\n')
+}
+
+/**
+ * S28 (ENT-02 · compuerta en el repositorio del cliente): paso opcional que pregunta a GestivaPro si el commit puede
+ * fusionarse. Espera hasta 3 minutos a que se procese el escaneo; falla si la compuerta no está en «pass».
+ * Se activa con la variable GESTIVAPRO_GATE=true; para que impida fusionar, márcalo como verificación obligatoria.
+ */
+function gate(indent: string, project: string): string {
+  return [
+    `# Compuerta del expediente de entrega del proyecto ${project}`,
+    'for i in 1 2 3 4 5 6 7 8 9; do',
+    '  r=$(curl -fsS -H "Authorization: Bearer $GESTIVAPRO_TOKEN" "$GESTIVAPRO_URL/api/v1/compuerta?commit=$SCAN_COMMIT&pr=$SCAN_PR" | grep -o \'"result":"[a-z]*"\' | cut -d\'"\' -f4)',
+    '  echo "Compuerta GestivaPro: ${r:-sin respuesta}"',
+    '  [ "$r" = pass ] && exit 0',
+    '  [ "$r" = fail ] && { echo "Hay controles que fallan: revisa el expediente en GestivaPro."; exit 1; }',
+    '  sleep 20',
+    'done',
+    'echo "La compuerta sigue pendiente (falta un control o la aprobación). Vuelve a correr este paso cuando esté aprobado."; exit 1',
+  ].map((l) => indent + l).join('\n')
+}
+
+/**
+ * S34b (ARQ-01, DT-20): paso opcional que compara el OpenAPI de la rama base con el del PR usando oasdiff v1.37.0
+ * (Apache-2.0, imagen fijada por su huella) y envía los cambios a GestivaPro (control «Contrato de la API»).
+ * Se activa con la variable GESTIVAPRO_OPENAPI con la ruta del archivo (por ejemplo docs/openapi.yaml).
+ */
+const OASDIFF = 'tufin/oasdiff:v1.37.0@sha256:ff02af37a254b5199b9d72e7bba93dae5837a9119d59459168d1398893b47aea'
+
+function contract(indent: string): string {
+  return [
+    'git show "origin/$BASE_REF:$GESTIVAPRO_OPENAPI" > /tmp/openapi-base.yaml 2>/dev/null || { echo "La rama base no tiene $GESTIVAPRO_OPENAPI: no hay contra qué comparar."; exit 0; }',
+    'cp "$GESTIVAPRO_OPENAPI" /tmp/openapi-pr.yaml',
+    `docker run --rm -v /tmp:/tmp ${OASDIFF} changelog /tmp/openapi-base.yaml /tmp/openapi-pr.yaml --format json > /tmp/oasdiff.json`,
+    'curl -fsS -X POST "$GESTIVAPRO_URL/api/v1/contrato" -H "Authorization: Bearer $GESTIVAPRO_TOKEN" -F "commit=$SCAN_COMMIT" -F "pr=$SCAN_PR" -F "file=@/tmp/oasdiff.json"',
   ].map((l) => indent + l).join('\n')
 }
 
@@ -71,6 +111,28 @@ ${install('          ')}
           SCAN_SOURCE: \${{ github.head_ref }}
         run: |
 ${scan('          ', project)}
+      - name: Contrato de la API (opcional)
+        # Se activa con la variable GESTIVAPRO_OPENAPI (ruta del OpenAPI en el repositorio); solo en pull requests.
+        if: \${{ vars.GESTIVAPRO_OPENAPI != '' && github.event_name == 'pull_request' }}
+        env:
+          GESTIVAPRO_URL: \${{ secrets.GESTIVAPRO_URL }}
+          GESTIVAPRO_TOKEN: \${{ secrets.GESTIVAPRO_TOKEN }}
+          GESTIVAPRO_OPENAPI: \${{ vars.GESTIVAPRO_OPENAPI }}
+          BASE_REF: \${{ github.base_ref }}
+          SCAN_COMMIT: \${{ github.event.pull_request.head.sha }}
+          SCAN_PR: \${{ github.event.pull_request.number }}
+        run: |
+${contract('          ')}
+      - name: Compuerta GestivaPro (opcional)
+        # Se activa con la variable del repositorio GESTIVAPRO_GATE=true; solo en pull requests.
+        if: \${{ vars.GESTIVAPRO_GATE == 'true' && github.event_name == 'pull_request' }}
+        env:
+          GESTIVAPRO_URL: \${{ secrets.GESTIVAPRO_URL }}
+          GESTIVAPRO_TOKEN: \${{ secrets.GESTIVAPRO_TOKEN }}
+          SCAN_COMMIT: \${{ github.event.pull_request.head.sha }}
+          SCAN_PR: \${{ github.event.pull_request.number }}
+        run: |
+${gate('          ', project)}
 `
 }
 
@@ -92,5 +154,20 @@ ${install('      ')}
       SCAN_PR="\${CI_MERGE_REQUEST_IID:-}"
       SCAN_SOURCE="\${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}"
 ${scan('      ', project)}
+
+# Compuerta GestivaPro (opcional): se activa con la variable GESTIVAPRO_GATE=true, solo en merge requests.
+gestivapro-compuerta:
+  stage: test
+  needs: [gestivapro]
+  image: debian:bookworm-slim
+  rules:
+    - if: '$GESTIVAPRO_GATE == "true" && $CI_MERGE_REQUEST_IID'
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
+  script:
+    - |
+      SCAN_COMMIT="\${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+      SCAN_PR="$CI_MERGE_REQUEST_IID"
+${gate('      ', project)}
 `
 }

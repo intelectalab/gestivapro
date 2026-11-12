@@ -63,7 +63,7 @@ docker compose -f runner/docker-compose.yml ${created.kind === 'dast' ? '--profi
 
 /** Plataforma › Runners (superadministrador). */
 export function RunnersPage() {
-  const { data, reload } = useApi<{ runners: Runner[] }>('/plataforma/runners')
+  const { data, reload, error, loading } = useApi<{ runners: Runner[] }>('/plataforma/runners')
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const revoke = async (r: Runner) => {
@@ -79,7 +79,7 @@ export function RunnersPage() {
     <PlatformLayout title="Runners" intro="Los runners ejecutan los escáneres en contenedores aislados: no llegan a la base de datos y solo hablan con GestivaPro por la API. El de código se puede multiplicar; el de DAST va siempre con su propio ZAP." actions={<Button variant="accent" onClick={() => setOpen(!open)}>+ Nuevo runner</Button>}>
       {open && <Card title="Nuevo runner"><NewRunner endpoint="/plataforma/runners" onCreated={() => void reload()} /></Card>}
       <Card title="Runners">
-        <Table columns={runnerColumns((r) => void revoke(r))} rows={data?.runners ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay runners. Sin runners, los escaneos quedan en cola (el CI igual puede enviar resultados).' : 'Cargando…'} />
+        <Table columns={runnerColumns((r) => void revoke(r))} rows={data?.runners ?? []} rowKey={(r) => r.id} empty={data ? 'Todavía no hay runners. Sin runners, los escaneos quedan en cola (el CI igual puede enviar resultados).' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
       <Toast message={toast} onDone={() => setToast(null)} />
     </PlatformLayout>
@@ -105,7 +105,7 @@ const OPTIONAL = [
 /** Configuración › Integraciones externas. */
 export function IntegrationsConfigPage() {
   const { me } = useSession()
-  const { data, reload } = useApi<OrgIntegrations>('/org/integraciones')
+  const { data, reload, error, loading } = useApi<OrgIntegrations>('/org/integraciones')
   const [toast, setToast] = useState<string | null>(null)
   const [newRunner, setNewRunner] = useState(false)
   const [upload, setUpload] = useState<'epss' | 'kev' | null>(null)
@@ -179,7 +179,7 @@ export function IntegrationsConfigPage() {
         <span className="muted" style={{ fontSize: 13.5 }}>Además de los {data?.platform_runners ?? 0} runners de la plataforma, puedes registrar runners propios (por ejemplo, en una instalación dedicada) que solo atienden a tu organización.</span>
         {data?.can.runners && <div><Button small onClick={() => setNewRunner(!newRunner)}>+ Runner propio</Button></div>}
         {newRunner && <NewRunner endpoint="/org/runners" onCreated={() => void reload()} />}
-        <Table columns={runnerColumns((r) => { if (window.confirm(`¿Revocar ${r.name}?`)) void act(() => api.delete(`/org/runners/${r.id}`)) })} rows={data?.runners ?? []} rowKey={(r) => r.id} empty={data ? 'Sin runners propios.' : 'Cargando…'} />
+        <Table columns={runnerColumns((r) => { if (window.confirm(`¿Revocar ${r.name}?`)) void act(() => api.delete(`/org/runners/${r.id}`)) })} rows={data?.runners ?? []} rowKey={(r) => r.id} empty={data ? 'Sin runners propios.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
       {upload && <IntelUpload source={upload} onClose={() => setUpload(null)} onDone={(m) => { setUpload(null); setToast(m); void reload() }} />}
       <Toast message={toast} onDone={() => setToast(null)} />

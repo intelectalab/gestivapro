@@ -65,6 +65,8 @@ class ProjectFactory
             foreach ($template['labels'] ?? [] as $l) {
                 Label::create(['project_id' => $project->id, 'name' => $l['name'], 'color' => $l['color'] ?? '#2F80D1']);
             }
+            // S31-4 (QA-04): los defectos que escaparon a Producción se marcan con esta etiqueta.
+            Label::firstOrCreate(['project_id' => $project->id, 'name' => 'defecto-produccion'], ['color' => '#B42318']);
             foreach ($template['components'] ?? [] as $c) {
                 Component::create(['project_id' => $project->id, 'name' => $c['name'], 'description' => $c['description'] ?? null]);
             }

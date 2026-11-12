@@ -16,6 +16,7 @@ use App\Support\Delivery\DeliverySettings;
 use App\Support\Network\PublicAddress;
 use App\Support\Projects\Activities;
 use App\Support\Security\Coverage;
+use App\Support\Security\DomainVerifier;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
 use Illuminate\Http\JsonResponse;
@@ -100,11 +101,52 @@ class SecurityController extends ProjectBaseController
             $data['meta'] = ['provider' => strtok($data['ref'], ':')];
         }
         $asset = SecAsset::create($data + ['project_id' => $project->id, 'created_by' => $request->user()->id]);
+        if (in_array($asset->kind, SecAsset::NEEDS_LETTER, true)) {
+            $asset->forceFill(['domain_token' => DomainVerifier::newToken()])->save(); // S26: código para verificar el dominio
+        }
         ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => 'manual', 'timeout_min' => (int) DeliverySettings::forOrg($project->org_id)['scan_timeout'], 'zap_mode' => 'pasivo']);
         $audit->record('security.asset', "Registró el activo {$asset->name} en {$project->key}", $asset);
         Activities::log($project, null, 'security.asset', "Registró el activo {$asset->name}");
 
-        return response()->json(['data' => ['id' => $asset->id], 'message' => $asset->kind === 'url' ? 'Activo registrado. Sube la carta de autorización para poder usar ZAP.' : 'Activo registrado.'], 201);
+        return response()->json(['data' => ['id' => $asset->id], 'message' => in_array($asset->kind, SecAsset::NEEDS_LETTER, true) ? 'Activo registrado. Para usar ZAP sube la carta de autorización y verifica el dominio.' : 'Activo registrado.'], 201);
+    }
+
+    /** S26 (SEC-16): «Comprobar dominio» busca el código en el DNS TXT o en /.well-known/ del sitio. */
+    public function verifyDomain(Project $project, int $asset, DomainVerifier $verifier, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if (! in_array($model->kind, SecAsset::NEEDS_LETTER, true)) {
+            return response()->json(['message' => 'Solo los sitios web y las API verifican su dominio.'], 422);
+        }
+        $result = $verifier->check($model);
+        $audit->record('security.domain', ($result['ok'] ? 'Verificó el dominio de ' : 'Falló la verificación del dominio de ').$model->name, $model, null, $result);
+
+        return response()->json([
+            'data' => $result + ['domain' => $this->domainRow($model->fresh())],
+            'message' => $result['ok'] ? 'Dominio verificado ('.($result['method'] === 'dns' ? 'registro DNS TXT' : 'archivo en /.well-known/').'). Se vuelve a revisar cada 30 días.' : 'No se pudo verificar: '.$result['error'].'.',
+        ], $result['ok'] ? 200 : 422);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function domainRow(SecAsset $a): ?array
+    {
+        if (! in_array($a->kind, SecAsset::NEEDS_LETTER, true)) {
+            return null;
+        }
+
+        return [
+            'host' => DomainVerifier::host($a),
+            'token' => $a->domain_token,
+            'file' => 'https://'.DomainVerifier::host($a).DomainVerifier::WELL_KNOWN,
+            'verified' => $a->domain_verified_at !== null,
+            'method' => $a->domain_method,
+            'verified_at' => $a->domain_verified_at?->toIso8601String(),
+            'checked_at' => $a->domain_checked_at?->toIso8601String(),
+            'error' => $a->domain_error,
+            'grace_until' => $a->domain_grace_until?->toDateString(),
+            'allows_scan' => DomainVerifier::allowsScan($a),
+        ];
     }
 
     public function updateAsset(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
@@ -419,6 +461,7 @@ class SecurityController extends ProjectBaseController
             'environment' => $a->environment,
             'active' => $a->active,
             'internal' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) && PublicAddress::scanTargetProblem($a->ref, false, false) !== null,
+            'domain' => $this->domainRow($a),
             'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
             'file' => in_array($a->kind, SecAsset::WITH_FILE, true) ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256, 'name' => $a->meta['file_name'] ?? null] : null,
             'credentials' => in_array($a->kind, ['nube', 'api'], true) ? ['has' => $a->secret_encrypted !== null, 'provider' => $a->meta['provider'] ?? null] : null,

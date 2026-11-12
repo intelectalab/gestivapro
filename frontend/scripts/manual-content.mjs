@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S14 · Venta del SaaS: registro, prueba, planes y pagos'
+export const VERSION = 'S35 · Control de entregas, cronograma profesional, apps con IA y ZAP con sesión'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -64,7 +64,7 @@ export const SCREENS = {
   seguridadQa: { path: '/proyectos/PCL/seguridad', title: 'Seguridad para QA', as: 'qa', wait: 'Hallazgos abiertos por prioridad' },
   runners: { path: '/plataforma/runners', title: 'Plataforma · Runners', as: 'superadmin', wait: 'Runners' },
   integracionesExternas: { path: '/configuracion/integraciones', title: 'Integraciones externas', as: 'superadmin', wait: 'Modo sin internet' },
-  inicioLider: { path: '/', title: 'Inicio con métricas y semáforo', as: 'lider', wait: 'Avance de proyectos' },
+  inicioLider: { path: '/', title: 'Dashboard con tendencia y «Requiere atención»', as: 'lider', wait: 'Tendencia del periodo' },
   notificaciones: { path: '/notificaciones', title: 'Notificaciones', as: 'lider', wait: 'Notificaciones' },
   ayuda: { path: '/ayuda', title: 'Centro de ayuda', as: 'usuario', wait: 'Centro de ayuda' },
   hallazgos: { path: '/proyectos/PCL/seguridad/hallazgos', title: 'Hallazgos', as: 'lider', wait: 'Consulta SQL armada' },
@@ -72,13 +72,13 @@ export const SCREENS = {
   hallazgosDev: { path: '/proyectos/PCL/seguridad/hallazgos?sla=vencidos', title: 'Hallazgos con plazo vencido', as: 'dev', wait: 'Stripe' },
   entrega: { path: '/proyectos/PCL/entrega', title: 'Entrega · Estándar mínimo', as: 'lider', wait: 'Funcionamiento' },
   entregaQa: { path: '/proyectos/PCL/entrega', title: 'Verificar la entrega', as: 'qa', wait: 'Funcionamiento' },
-  semaforo: { path: '/entregas', title: 'Semáforo de entregas', as: 'revision', wait: 'CRM - Saas' },
+  semaforo: { path: '/estandar-entrega', title: 'Estándar de entrega', as: 'revision', wait: 'CRM - Saas' },
   configSeguridad: { path: '/configuracion/seguridad', title: 'Seguridad y entrega', as: 'superadmin', wait: 'Plazos de corrección' },
-  gantt: { path: '/proyectos/PCL/gantt', title: 'Gantt', as: 'lider', wait: 'PCL-87' },
+  gantt: { path: '/proyectos/PCL/gantt', title: 'Cronograma (Gantt)', as: 'lider', wait: 'Fin planificado' },
   dependencias: { path: '/proyectos/PCL/dependencias', title: 'Dependencias', as: 'lider', wait: 'PCL-94' },
   riesgos: { path: '/proyectos/PCL/riesgos', title: 'Riesgos', as: 'lider', wait: 'Proveedor de pagos' },
   cargaProyecto: { path: '/proyectos/PCL/carga', title: 'Carga del sprint', as: 'lider', wait: 'Luis' },
-  calendario: { path: '/proyectos/PCL/calendario', title: 'Calendario del proyecto', as: 'dev', wait: 'Calendario' },
+  calendario: { path: '/proyectos/PCL/calendario', title: 'Calendario del proyecto', as: 'dev', wait: 'Agenda' },
   hojaDeRuta: { path: '/hoja-de-ruta', title: 'Hoja de ruta', as: 'lider', wait: 'Portal de Pagos PCL' },
   objetivos: { path: '/objetivos', title: 'Objetivos', as: 'lider', wait: 'Entregar sin observaciones' },
   portafolios: { path: '/portafolios', title: 'Portafolios', as: 'lider', wait: 'SaaS propios' },
@@ -114,7 +114,7 @@ export const SCREENS = {
   portal: { path: '/portal', title: 'Portal del cliente', as: 'clienteAuditado', wait: 'Intranet de RR. HH.' },
   riesgoIa: { path: '/proyectos/PCL/seguridad/riesgo-ia', title: 'Riesgo del código hecho con IA', as: 'lider', wait: 'Índice' },
   proveedores: { path: '/proveedores', title: 'Proveedores', as: 'revision', wait: 'DevSur SAC' },
-  asistenteIa: { path: '/configuracion/asistente-ia', title: 'Asistente con IA', as: 'superadmin', wait: 'Qué se envía' },
+  asistenteIa: { path: '/configuracion/asistente-ia', title: 'Inteligencia artificial', as: 'superadmin', wait: 'Qué se envía' },
   cobertura: { path: '/proyectos/PCL/seguridad/cobertura', title: 'Cobertura ampliada', as: 'lider', wait: 'OWASP API Security Top 10' },
   modeloAmenazas: { path: '/proyectos/PCL/modelo-amenazas', title: 'Modelo de amenazas', as: 'lider', wait: 'Suplantar a un cliente' },
   copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
@@ -124,6 +124,14 @@ export const SCREENS = {
   negocio: { path: '/plataforma/negocio', title: 'Plataforma · Negocio y planes', as: 'superadmin', wait: 'Moda Lima SAC' },
   cobros: { path: '/plataforma/cobros', title: 'Plataforma · Cobros y facturación', as: 'superadmin', wait: 'Activar facturación electrónica' },
   correoPlataforma: { path: '/plataforma/correo', title: 'Plataforma · Correo', as: 'superadmin', wait: 'Llenar con Elastic Email' },
+  // S26 a S35 · Control de entregas, cronograma, apps con IA y errores recurrentes.
+  entregasOrg: { path: '/entregas', title: 'Entregas (expedientes de todos los proyectos)', as: 'lider', wait: 'Expedientes' },
+  entregasProyecto: { path: '/proyectos/PCL/entregas', title: 'Expedientes de entrega del proyecto', as: 'lider', wait: 'Política de entregas' },
+  pruebas: { path: '/proyectos/PCL/pruebas', title: 'Pruebas del proyecto', as: 'lider', wait: 'Pruebas' },
+  calidad: { path: '/calidad', title: 'Centro de calidad', as: 'lider', wait: 'Lo mío' },
+  matriz: { path: '/proyectos/PCL/seguridad/matriz', title: 'Matriz de controles para pentest', as: 'lider', wait: 'Matriz de controles' },
+  appsIa: { path: '/proyectos/PCL/seguridad/ia', title: 'Seguridad de apps con IA', as: 'lider', wait: 'Casos base de GestivaPro' },
+  errores: { path: '/errores-recurrentes', title: 'Errores recurrentes', as: 'lider', wait: 'Biblioteca' },
 }
 
 const P = (heading, paragraphs, screen) => ({ heading, paragraphs, screen })
@@ -201,7 +209,7 @@ const LEAD = [
     'Ordena el backlog arrastrando con el asa de puntos. Con el selector «Sprint» de cada fila mueves una incidencia a un sprint o la devuelves al backlog.',
     'Crea sprints, inicia uno (solo puede haber uno activo; dura lo que diga la configuración) y ciérralo: lo que no terminó pasa al backlog o al siguiente sprint.',
   ], 'backlog'),
-  P('Tabla', ['La tabla permite editar en la misma fila el título, el tipo, la prioridad, el responsable, los puntos, el vencimiento y el estado. Con «Columnas» eliges qué ver y con «Exportar» bajas un archivo para Excel.'], 'tabla'),
+  P('Tabla', ['La tabla permite editar en la misma fila el título, el tipo, la prioridad, el responsable, los puntos, el vencimiento y el estado. Con «Columnas» eliges qué ver y con «Exportar» bajas un archivo para Excel.', 'Marca varias filas para cambiarlas en lote: asignar, mover de sprint, cambiar el estado o agregar una etiqueta. Antes de aplicar ves cuántas cambian; se aplican las mismas reglas de la ficha y las que no se pudieron cambiar se informan.'], 'tabla'),
   P('Equipo', [
     'Con «+ Invitar al proyecto» escribe el correo y el rol en el proyecto. Si la persona ya está en tu organización, entra al momento; si no, le llega una invitación y queda en el proyecto al aceptarla.',
     'Puedes cambiar el rol de cada integrante o quitarlo. El líder no se puede quitar: primero elige otro líder en Configuración.',
@@ -267,6 +275,8 @@ const SEC_LEAD = [
   P('Activos', [
     'Registra lo que se evalúa: el repositorio, las direcciones web, las imágenes de contenedor o un ZIP con el código de una entrega.',
     'Una dirección web solo se escanea con ZAP si tiene la carta de autorización del dueño vigente (PDF). Cuando vence, ZAP se deshabilita hasta que subas otra.',
+    'Además de la carta, ZAP pide verificar el dominio: con «Verificar dominio» ves un código para poner en un registro DNS TXT del mismo nombre o en el archivo /.well-known/gestivapro-verificacion.txt del sitio. Se vuelve a revisar cada 30 días y cada nombre se verifica aparte. Los sitios que ya estaban registrados tienen 30 días de plazo.',
+    'Con «Sesión de ZAP» de un sitio, ZAP revisa también lo que está detrás del inicio de sesión: hasta 3 usuarios de prueba con roles distintos, cifrados. El runner prueba el inicio de sesión antes de usarlo y avisa si la sesión se perdió; en producción, con sesión solo se escanea en pasivo salvo que el líder autorice el activo por 24 horas.',
     'Solo se escanean sitios públicos: no se aceptan redes privadas, la propia máquina (localhost), CGNAT ni la metadata de la nube. Si un activo antiguo apunta a una dirección interna, aparece como «Dirección interna · No se escanea».',
   ], 'activos'),
   P('Perfiles y escaneos', [
@@ -293,8 +303,36 @@ const SEC_LEAD = [
   ], 'entrega'),
 ]
 
+const DELIVERY_LEAD = [
+  P('Expedientes de entrega', [
+    'Cada pull request tiene su expediente: se abre solo cuando el CI envía el escaneo o las pruebas del PR. Muestra los controles del commit vigente (secretos, código, dependencias, pruebas, cobertura de criterios, rama protegida, revisión de código, suites afectadas, supervisor IA, revisión de diseño, contrato de la API, QA, seguridad y aprobación).',
+    'En «Política de entregas» enciendes la compuerta, eliges el nivel de riesgo del proyecto (decide qué controles son obligatorios) y anotas las rutas sensibles: un PR que las toque pide una revisión de diseño que aprueba otra persona.',
+    'La aprobación independiente la hace alguien que no es autor del PR, con su segundo factor, y queda atada al commit: un commit nuevo la anula. Las excepciones tienen responsable y vencimiento; los secretos nunca admiten excepción.',
+  ], 'entregasProyecto'),
+  P('Entregas de todos los proyectos', ['En el menú Entregas ves los expedientes de los proyectos donde ves el código, con su estado y su compuerta.'], 'entregasOrg'),
+  P('Pruebas', ['Los resultados JUnit que envía el CI quedan por commit, con los criterios de aceptación que cubre cada prueba. QA registra los casos manuales con su evidencia; el mapa de suites dice qué pruebas corren según los archivos que toca un PR.'], 'pruebas'),
+  P('Centro de calidad', ['Una bandeja por rol con lo que te toca revisar (dirección técnica, QA, seguridad y lo tuyo) e indicadores: defectos escapados a Producción, hallazgos reabiertos y fusionados sin aprobación.'], 'calidad'),
+  P('Matriz de controles e informes para pentest', ['En Seguridad › Matriz de controles armas la lista permanente del proyecto (ASVS 5.0 en español) según el nivel y la tecnología. En Informes emites el informe de preparación para pentest y el de calidad por versión, con huella y QR; se publican en el portal del cliente solo a mano.'], 'matriz'),
+]
+
+const AI_LEAD = [
+  P('Seguridad de apps con IA', [
+    'Si el cliente tiene un chatbot, un RAG o un agente, registra su perfil IA en Seguridad › Apps con IA: modelos, RAG, herramientas, cómo se le habla y la credencial del usuario de prueba B. Siembra el canario que muestra la pantalla en la cuenta de prueba A.',
+    'El runner de IA corre los casos (inyección, fugas, aislamiento entre empresas, acciones prohibidas, salida insegura) solo con carta, dominio verificado y política vigentes; en producción lo autoriza el líder con un motivo. Las fallas son hallazgos «Apps con IA» y una caída de más de 5 puntos es una regresión.',
+  ], 'appsIa'),
+  P('Errores recurrentes', [
+    'En el menú Errores recurrentes registras defectos (desde un hallazgo, un defecto escapado o una observación confirmada del supervisor) con su causa raíz y su lección; quedan en borrador hasta que alguien los cura.',
+    'Conviértelos en reglas propias de Opengrep con casos positivos y negativos: el runner las prueba y solo se activan si pasan; las activa otra persona, no quien las escribió. La reincidencia se ve por tecnología y equipo; por persona, solo con el permiso «Errores recurrentes».',
+  ], 'errores'),
+]
+
 const PLAN_LEAD = [
-  P('Gantt', ['Muestra los sprints, las entregas (rombo) y las incidencias con inicio y vencimiento. Arrastra una barra para mover sus fechas o su borde para alargarla. Las flechas son dependencias: en rojo si una empieza antes de que termine la que la bloquea. Las incidencias sin fechas están abajo con «Poner fechas».'], 'gantt'),
+  P('Cronograma (Gantt)', [
+    'La tabla de tareas y la línea de tiempo se desplazan juntas. Las fechas son las mismas de la Lista y la ficha; los plazos se cuentan en días hábiles (sin fines de semana ni feriados de Perú, con Jueves y Viernes Santo de cada año). En «Calendario» se agregan feriados propios del proyecto.',
+    'Una tarea con subtareas es un resumen (va del primer inicio al último fin de sus subtareas). Un hito dura 0 días y se ve como rombo. Las dependencias pueden ser FS, SS, FF o SF, con desfase en días hábiles; no se permiten ciclos.',
+    'Arrastra una barra o usa Alt + flechas para moverla un día hábil (con Shift, una semana; con Ctrl, cambia la duración). Si mueve a otras tareas, se muestra la lista y eliges «Mover las siguientes» o «Solo esta». «Deshacer» o Ctrl + Z vuelve atrás. Si otra persona cambió la tarea, no se guarda nada y aparece «Cargar la versión nueva».',
+    'La ruta crítica (barras naranjas) se calcula contra la entrega elegida o el fin de la última tarea; la holgura dice cuántos días puede atrasarse una tarea. Guarda líneas base para comparar (columna de desviación), vistas con tus filtros, exporta a CSV o Excel e imprime en A3.',
+  ], 'gantt'),
   P('Dependencias', ['«PCL-92 bloquea a PCL-94». Arriba está la cadena de la entrega: qué incidencias corrigen hallazgos que hacen fallar un punto del Estándar. De fábrica las dependencias solo avisan; en Configuración del proyecto puedes impedir cerrar una incidencia mientras otra abierta la bloquee.'], 'dependencias'),
   P('Carga del sprint', ['Puntos asignados a cada persona en el sprint frente a su capacidad en puntos (la editas aquí). En rojo, quien está sobrecargado.'], 'cargaProyecto'),
   P('Riesgos', ['Registra cada riesgo con probabilidad e impacto de 1 a 5; la matriz de calor los ubica. Desde 15 puntos se marca «alto» y te llega un aviso. Si hay hallazgos críticos abiertos, el sistema sugiere un riesgo que puedes registrar con un clic.'], 'riesgos'),
@@ -337,13 +375,13 @@ const MODELO_AMENAZAS = P('Modelo de amenazas', [
 ], 'modeloAmenazas')
 const PLAN_WORK = [
   P('Registrar tus horas', ['En la ficha de la incidencia, pestaña Tiempo, inicia y detén el temporizador o anota las horas a mano. En el menú Tiempo ves tu semana y puedes corregir lo de los últimos 7 días; después solo lo corrige el líder.'], 'tiempo'),
-  P('Calendario', ['Vencimientos, entregas, fin de sprint y plazos de hallazgos, por dos semanas o por mes.'], 'calendario'),
+  P('Calendario', ['Vencimientos, entregas, fin de sprint y plazos de hallazgos, por dos semanas, por mes o en agenda (en el celular abre en agenda). Filtra por tipo, por persona y «solo pendientes». Los feriados y días no hábiles se ven sombreados.', 'En el proyecto, arrastra una incidencia a otro día para moverla (o Alt + flechas): se usan las mismas reglas que el Gantt.'], 'calendario'),
 ]
 
 const ADMIN = [
   P('Usuarios e invitaciones', [
     'En Configuración · Usuarios ves a las personas de tu organización, su rol, si usan segundo factor, si están bloqueadas y su último ingreso.',
-    'Para cambiar el rol de alguien elígelo en la lista. Con «Suspender» la persona deja de entrar a tu organización sin borrar nada. No puedes cambiar tu propio rol, y siempre debe quedar al menos un Administrador.',
+    'Para cambiar el rol de alguien elígelo en la lista. Con «Desactivar» la persona deja de entrar a tu organización y se conserva todo su historial (nadie se borra). La lista muestra si tiene segundo factor, si está bloqueada por intentos y su último ingreso. No puedes cambiar tu propio rol, y siempre debe quedar al menos un Administrador.',
   ], 'usuarios'),
   P('Invitar a una persona', [
     'Pulsa «+ Invitar usuario», escribe su correo y elige su rol en la organización: Administrador, Área de revisión o Usuario. El rol dentro de cada proyecto se asigna en el proyecto.',
@@ -352,6 +390,7 @@ const ADMIN = [
   P('Roles y permisos', [
     'Hay dos niveles. Los roles de la organización dicen qué puede hacer alguien en toda la organización. Los roles de proyecto dicen qué puede hacer dentro de cada proyecto donde participa.',
     'Marca o desmarca los permisos de cada rol; el cambio se guarda al momento y queda en la bitácora. El rol Administrador siempre tiene todos los permisos. Con «Nuevo rol» creas roles propios.',
+    'Arriba hay un buscador de permisos y «Comparar»: eliges dos roles del mismo tipo y ves qué tiene solo cada uno y qué comparten. En toda la Configuración, el buscador de ajustes te lleva a la sección donde está cada uno (por ejemplo «contraseña» o «SLA»).',
   ], 'roles'),
   P('Datos de la organización', ['En Configuración · General están el nombre, el RUC, la URL pública y la zona horaria.'], 'general'),
   P('Apariencia, etiquetas y módulos', [
@@ -365,7 +404,7 @@ const ADMIN = [
   P('Correo', [
     'Por defecto los avisos salen del correo de la plataforma. Si quieres que salgan de tu propio correo, elige «Servidor SMTP propio» y prueba con «Enviar correo de prueba». La contraseña del correo se guarda cifrada y no se vuelve a mostrar.',
   ], 'correo'),
-  P('Bitácora', ['En Configuración · Auditoría queda registrado quién hizo qué, cuándo y con qué valores antes y después. Nadie puede modificarla ni borrarla.'], 'bitacora'),
+  P('Bitácora', ['En Configuración · Auditoría queda registrado quién hizo qué, cuándo y con qué valores antes y después. Nadie puede modificarla ni borrarla. Cada registro guarda la huella del anterior: con «Verificar ahora» se revisa que nadie la haya alterado por fuera del sistema (también se revisa sola cada día).', 'Filtra por persona, módulo y fechas, y exporta a CSV para un auditor externo: cada fila lleva su huella y la del anterior para comprobar la cadena. Las acciones del soporte de la plataforma aparecen como «Superadministrador».'], 'bitacora'),
   P('Recordatorios y plantillas de correo', ['En Recordatorios eliges los avisos de fábrica de la organización (resumen de tareas, incidencias por vencer, entregas con pendientes, plazos de hallazgos); cada persona puede apagar los suyos. En Plantillas de correo cambias el asunto y el texto de los correos con variables como {nombre}; en los de seguridad, el código o el enlace los pone siempre el sistema.'], 'plantillasCorreo'),
   P('Seguridad y entrega', [
     'Define los plazos de corrección por prioridad, cuándo un CVSS o un EPSS suben la prioridad, desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes de una entrega se avisa. Los plazos nuevos se aplican a los hallazgos que aparezcan desde ahora.',
@@ -373,7 +412,7 @@ const ADMIN = [
     'En Escaneos y archivos fijas cuántos días se guarda el fragmento de código de los hallazgos cerrados (365 de fábrica, de 90 a 1825). Después se borra el fragmento, el hallazgo queda y su ficha dice «Fragmento borrado por retención».',
     'Al final está el dictamen de las auditorías (Aprobado desde 80, Con observaciones desde 60) y la vigencia del informe (12 meses); se aplica a los informes que se emitan desde ahora.',
   ], 'configSeguridad'),
-  P('Asistente con IA', ['Viene apagado. Para activarlo elige el proveedor (Anthropic, OpenAI, Google u otro compatible), el modelo y pega la clave de API de tu organización: se guarda cifrada y nadie la vuelve a ver. Tu organización paga su propio consumo. Fija cuántas consultas se permiten por día. Cada consulta queda en la bitácora.'], 'asistenteIa'),
+  P('Inteligencia artificial', ['Viene apagada. Hay un proveedor por uso: asistente de hallazgos, supervisor de pull requests y propuestas de casos de prueba. Para cada uno elige el proveedor (Anthropic, OpenAI, Google u otro compatible), el modelo y pega la clave de API de tu organización: se guarda cifrada y nadie la vuelve a ver. Tu organización paga su propio consumo.', 'El supervisor y las propuestas envían código y criterios (sin claves ni datos personales): para activarlos un administrador acepta la política de datos. Conviene que el supervisor use una IA distinta de la que usa el equipo para programar.', 'El tope mensual de tokens vale para todas las IA juntas: al 80 % se avisa y al 100 % se detiene. Lo enviado y lo respondido se borra a los 90 días. La precisión del supervisor (confirmadas ÷ confirmadas + descartadas) ayuda a decidir si vale lo que cuesta.'], 'asistenteIa'),
   PROVEEDORES,
   P('Tipos de incidencia', ['En Configuración · Tipos de incidencia cambias el nombre y el color de cada tipo o lo desactivas. Un tipo desactivado no se ofrece al crear, pero las incidencias que ya lo usan no cambian.'], 'tipos'),
 ]
@@ -451,7 +490,7 @@ export const ROLES = [
     file: 'Manual-Lider-de-proyecto',
     name: 'Líder de proyecto',
     intro: 'Dirige sus proyectos: equipo, sprints, flujo y entregas. En la organización tiene el rol «Líder de proyectos» (puede crear proyectos); en sus proyectos, el rol «Líder de proyecto».',
-    sections: [P('Inicio', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...S7B_S10, ...WORK, ...PLAN_WORK, ...CODE_WORK, RIESGO_IA, ASISTENTE_HALLAZGO, COBERTURA, MODELO_AMENAZAS],
+    sections: [P('Dashboard', ['Al entrar ves tus incidencias abiertas, los hallazgos con plazo vencido, las entregas de los próximos 14 días, los proyectos en rojo y el avance de cada proyecto con su semáforo. Cada número lleva a su lista.', 'Elige el periodo (7, 30 o 90 días, o la versión actual): cada indicador se compara con el periodo anterior y dice cómo se calcula. «Requiere atención» junta lo vencido, lo bloqueado y los hallazgos críticos, cada uno con su acción. Con «Ordenar bloques» subes, bajas u ocultas cada bloque.'], 'inicioLider'), ...LEAD, ...CODE_LEAD, ...SEC_LEAD, ...DELIVERY_LEAD, ...PLAN_LEAD, ...COLLAB_LEAD, ...S7B_S10, ...WORK, ...PLAN_WORK, ...CODE_WORK, RIESGO_IA, ASISTENTE_HALLAZGO, COBERTURA, MODELO_AMENAZAS, ...AI_LEAD],
     coming: [],
   },
   {

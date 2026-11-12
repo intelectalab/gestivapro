@@ -53,3 +53,62 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
     </div>
   )
 }
+
+/**
+ * S27 (UX-01): estado de una carga: «Cargando…», el error con «Reintentar», o vacío con su mensaje.
+ * Uso: <LoadState loading={!data && !error} error={error} onRetry={reload} empty={rows.length === 0 && 'Todavía no hay…'} />
+ */
+export function LoadState({ loading, error, onRetry, empty }: { loading?: boolean; error?: string | null; onRetry?: () => void; empty?: ReactNode | false }) {
+  if (error) {
+    return (
+      <div className="tf-state tf-state-error" role="alert">
+        <span>{error}</span>
+        {onRetry && <Button small onClick={onRetry}>Reintentar</Button>}
+      </div>
+    )
+  }
+  if (loading) {
+    return <div className="tf-state" role="status" aria-live="polite"><span className="tf-spinner" aria-hidden="true" /> Cargando…</div>
+  }
+  if (empty) {
+    return <div className="tf-state tf-state-empty">{empty}</div>
+  }
+  return null
+}
+
+/** S27 (UX-01): «Otra persona cambió esto» (respuesta 409): ofrece recargar sin perder lo que se ve. */
+export function ConflictNotice({ message, onReload }: { message: string | null; onReload: () => void }) {
+  if (!message) return null
+  return (
+    <div className="notice notice-error tf-conflict" role="alert">
+      <span>{message}</span>
+      <Button small onClick={onReload}>Cargar la versión nueva</Button>
+    </div>
+  )
+}
+
+/** S27 (UX-01): panel lateral para ver o editar sin salir de la lista. En el celular ocupa toda la pantalla. */
+export function SidePanel({ title, open, onClose, children, footer }: { title: string; open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    ref.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      previous?.focus()
+    }
+  }, [open, onClose])
+  if (!open) return null
+  return (
+    <div className="tf-panel-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside ref={ref} className="tf-panel" role="dialog" aria-modal="true" aria-label={title}>
+        <header><h2 style={{ fontSize: 17, margin: 0 }}>{title}</h2><Button small onClick={onClose} aria-label="Cerrar panel">✕</Button></header>
+        <div className="tf-panel-body">{children}</div>
+        {footer && <footer>{footer}</footer>}
+      </aside>
+    </div>
+  )
+}

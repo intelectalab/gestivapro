@@ -80,7 +80,7 @@ class OrgUsersController extends Controller
         $status = $data['status'] ?? $membership->status;
 
         if ($membership->user_id === $request->user()->id) {
-            return response()->json(['message' => 'No puedes cambiar tu propio rol ni suspenderte.'], 422);
+            return response()->json(['message' => 'No puedes cambiar tu propio rol ni desactivarte.'], 422);
         }
 
         $losesAdmin = $membership->role->key === 'admin' && ($role->key !== 'admin' || $status !== 'activa');

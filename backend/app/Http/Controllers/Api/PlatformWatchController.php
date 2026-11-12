@@ -10,6 +10,7 @@ use App\Support\Ops\PlatformDb;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
@@ -113,6 +114,17 @@ class PlatformWatchController extends Controller
     }
 
     /** Bitácora de todas las organizaciones. Cada consulta queda registrada («quién miró qué»). */
+    /** S26 (TEC-10): revisa todas las cadenas de la bitácora (plataforma y organizaciones). */
+    public function verifyChains(): JsonResponse
+    {
+        Artisan::call('tfa:audit-verify');
+        $result = json_decode((string) DB::table('platform_settings')->where('key', 'audit_chain')->value('value'), true) ?: [];
+        $broken = count($result['broken'] ?? []);
+        $this->audit->record('platform.audit_verify', 'Revisó la bitácora encadenada: '.($broken ? "{$broken} cadenas alteradas" : 'todas intactas'));
+
+        return response()->json(['data' => $result, 'message' => $broken ? "{$broken} cadena(s) alterada(s). Revisa el detalle." : "Bitácora intacta: {$result['chains']} cadenas y {$result['rows']} registros revisados."], $broken ? 409 : 200);
+    }
+
     public function audit(Request $request): JsonResponse|Response
     {
         $f = $request->validate([

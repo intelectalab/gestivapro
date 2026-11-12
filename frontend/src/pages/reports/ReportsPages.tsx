@@ -19,7 +19,7 @@ type Template = { key: string; title: string; subtitle: string; security: boolea
 type Schedule = { id: number; report: string; title: string; frequency: 'semanal' | 'mensual'; filters: Filters; last_sent_at: string | null; last_error: string | null }
 type Index = { templates: Template[]; coming: { title: string; subtitle: string; sprint: string }[]; projects: { key: string; name: string }[]; people: { id: number; name: string }[]; schedules: Schedule[] }
 type Chart = { kind: 'bar' | 'donut'; unit?: string; max?: number; series: Datum[] } | null
-type Report = { key: string; title: string; subtitle: string; filters: Record<string, string>; columns: string[]; rows: (string | number | null)[][]; summary: { label: string; value: string | number }[]; chart: Chart }
+type Report = { key: string; title: string; subtitle: string; how?: string[]; filters: Record<string, string>; columns: string[]; rows: (string | number | null)[][]; summary: { label: string; value: string | number }[]; chart: Chart }
 
 // ---------- Apoyo ----------
 
@@ -205,6 +205,12 @@ export function ReportDetailPage() {
   return (
     <AppShell crumb="Proyectos › Reportes" title={report?.title ?? 'Reporte'} actions={<span className="rp-actions">{FORMATS.map(([f, label]) => <a key={f} className="btn" href={exportUrl(key, f, effective)} download>{label}</a>)}</span>}>
       <p className="muted" style={{ margin: 0 }}>{report?.subtitle ?? ''} · Solo incluye lo que puedes ver.</p>
+      {report?.how && report.how.length > 0 && (
+        <details className="rp-how">
+          <summary>Cómo se calcula</summary>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 14 }}>{report.how.map((h) => <li key={h}>{h}</li>)}</ul>
+        </details>
+      )}
       {error && <Notice>{error}</Notice>}
       <Card title="Filtros">
         <div className="rp-filters">

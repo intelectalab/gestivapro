@@ -41,6 +41,19 @@ class Reports
         'proveedores' => ['Proveedores', 'Puntaje medio, días para corregir y plazos cumplidos por proveedor', 'audit'],
     ];
 
+    /** S33 (UX-03): «Cómo se calcula» cada reporte, visible junto al gráfico. */
+    public const HOW = [
+        'avance' => ['Avance = incidencias en un estado terminado ÷ todas las incidencias del proyecto (sin las de la papelera).', 'Atrasadas: abiertas con vencimiento anterior a hoy.', 'Próxima versión: la planificada o en curso con la fecha de entrega más cercana.'],
+        'horas' => ['Horas registradas: suma del tiempo cargado en el periodo elegido.', 'Estimado: suma de las horas estimadas de las incidencias con tiempo registrado en el periodo.'],
+        'sprints' => ['Velocidad: puntos de las incidencias terminadas al cerrar cada sprint.', 'Burndown: puntos pendientes al final de cada día del sprint (foto diaria).'],
+        'hallazgos' => ['Hallazgos abiertos, en corrección o reabiertos, por prioridad y estado.', 'Solo de los proyectos donde tienes «Ver seguridad».'],
+        'sla' => ['Cumplido: corregido antes o el mismo día de su plazo según su prioridad (Configuración › Seguridad y entrega).', 'Vencido: abierto con el plazo ya pasado, o corregido después del plazo.'],
+        'entregas' => ['Semáforo del Estándar mínimo de cada proyecto: verde si cumple todos los puntos obligatorios, amarillo si falta alguno no bloqueante, rojo si falta alguno que bloquea Producción.'],
+        'incidencias' => ['Lista de incidencias con los filtros elegidos, hasta 5000 filas.'],
+        'auditorias' => ['Puntaje: el del informe vigente de cada auditoría (sin los reemplazados).', 'Vigencia: hasta la fecha que indica el informe.'],
+        'proveedores' => ['Puntaje medio: promedio de los informes vigentes de sus auditorías.', 'Días para corregir: promedio entre que se detecta y se corrige un hallazgo.', 'Plazos cumplidos: hallazgos corregidos dentro del plazo ÷ hallazgos corregidos.'],
+    ];
+
     public const MAX_ROWS = 5000;
 
     private const PRIORITY = ['critica' => 'Crítica', 'alta' => 'Alta', 'media' => 'Media', 'baja' => 'Baja'];
@@ -49,7 +62,7 @@ class Reports
 
     /**
      * @param  array{projects?: list<string>, from?: string, to?: string, assignee_id?: int, priority?: string, state?: string, q?: string}  $f
-     * @return array{key: string, title: string, subtitle: string, filters: array<string, string>, columns: list<string>, rows: list<list<string|int|float|null>>, summary: list<array{label: string, value: string|int}>, chart: array<string, mixed>|null}
+     * @return array{key: string, title: string, subtitle: string, how: list<string>, filters: array<string, string>, columns: list<string>, rows: list<list<string|int|float|null>>, summary: list<array{label: string, value: string|int}>, chart: array<string, mixed>|null}
      */
     public function build(string $key, User $user, array $f): array
     {
@@ -68,7 +81,7 @@ class Reports
             'proveedores' => $this->vendors($projects),
         };
 
-        return ['key' => $key, 'title' => $title, 'subtitle' => $subtitle, 'filters' => $this->describe($f, $projects, $from, $to, in_array($key, ['horas', 'sla'], true))] + $data;
+        return ['key' => $key, 'title' => $title, 'subtitle' => $subtitle, 'how' => self::HOW[$key] ?? [], 'filters' => $this->describe($f, $projects, $from, $to, in_array($key, ['horas', 'sla'], true))] + $data;
     }
 
     /** @return Collection<int, Project> */

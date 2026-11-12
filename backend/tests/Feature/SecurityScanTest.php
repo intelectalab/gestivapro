@@ -66,6 +66,9 @@ class SecurityScanTest extends TestCase
 
         $pdf = UploadedFile::fake()->createWithContent('carta.pdf', "%PDF-1.7\n% carta firmada\n");
         $this->post("/api/proyectos/PCL/seguridad/activos/{$id}/carta", ['file' => $pdf, 'expires_on' => now()->addMonth()->toDateString()], ['Accept' => 'application/json'])->assertOk();
+        // S26: con carta pero sin verificar el dominio, tampoco.
+        $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertStatus(422)->assertJsonPath('errors.asset_id.0', fn (string $m) => str_contains($m, 'verificar el dominio'));
+        $this->verifyDomain('PCL', $id);
         $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertCreated();
         $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertStatus(422); // ya hay uno en cola
         $this->assertTrue($this->asSystem(fn () => AuditLog::where('action', 'security.authorization')->exists()));
@@ -289,6 +292,7 @@ class SecurityScanTest extends TestCase
     {
         $url = $this->postJson('/api/proyectos/PCL/seguridad/activos', ['kind' => 'url', 'ref' => 'https://qa.pagos-pcl.pe', 'criticality' => 'alta'])->json('data.id');
         $this->post("/api/proyectos/PCL/seguridad/activos/{$url}/carta", ['file' => UploadedFile::fake()->createWithContent('c.pdf', '%PDF-1.4 x'), 'expires_on' => now()->addDay()->toDateString()], ['Accept' => 'application/json'])->assertOk();
+        $this->verifyDomain('PCL', $url);
         $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $url])->assertCreated();
         $this->asSystem(fn () => SecAsset::whereKey($url)->update(['auth_expires_on' => now()->subDay()->toDateString()]));
 

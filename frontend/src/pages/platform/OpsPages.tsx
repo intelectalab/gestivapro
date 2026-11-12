@@ -16,7 +16,7 @@ import { PlatformLayout } from './PlatformPages'
 type Backup = { id: number; created_at: string; bytes: number; origin: 'automatica' | 'manual'; weekly: boolean; note: string | null; status: 'ok' | 'fallo'; error: string | null; by: string | null; restore: { at: string; ok: boolean; detail: string } | null }
 type Check = { key: string; label: string; ok: boolean; detail: string }
 type ErrorRow = { id: number; reference: string; class: string; message: string; file: string | null; line: number | null; count: number; first_at: string; last_at: string }
-type OpsData = { backups: Backup[]; health: Check[]; errors: ErrorRow[]; keep: { daily: number; weekly: number; manual: number } }
+type OpsData = { backups: Backup[]; health: Check[]; errors: ErrorRow[]; keep: { daily: number; weekly: number; manual: number }; key?: { signing_separate: boolean; rotated_at: string | null; values: { current: number; previous: number; unreadable: number }; previous_keys: number }; audit_chain?: { at: string; chains: number; rows: number; broken: { chain: string; broken_at: number; reason: string }[] } | null }
 
 function size(bytes: number): string {
   if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`
@@ -156,6 +156,17 @@ export function BackupsPage() {
           ))}
         </ul>
       </Card>
+
+      {data?.key && (
+        <Card title="Clave de cifrado">
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, fontSize: 14 }}>
+            <li><Chip tone={data.key.signing_separate ? 'ok' : 'media'}>{data.key.signing_separate ? 'Separada' : 'Sin separar'}</Chip> Las firmas (despliegues, códigos de recuperación, formularios) {data.key.signing_separate ? 'usan su propia clave: rotar la de cifrado no las cambia.' : 'todavía usan la clave de cifrado. La primera rotación las separa sola.'}</li>
+            <li><Chip tone={data.key.values.previous === 0 && data.key.values.unreadable === 0 ? 'ok' : 'crit'}>{data.key.values.current} con la clave actual</Chip> {data.key.values.previous > 0 && <>{data.key.values.previous} pendientes de re-cifrar · </>}{data.key.values.unreadable > 0 && <b>{data.key.values.unreadable} que no se pueden leer · </b>}Última rotación: {data.key.rotated_at ? backupDate(data.key.rotated_at) : 'nunca'}{data.key.previous_keys > 0 ? ` · ${data.key.previous_keys} clave(s) anterior(es) guardadas` : ''}</li>
+            {data.audit_chain && <li><Chip tone={data.audit_chain.broken.length ? 'crit' : 'ok'}>{data.audit_chain.broken.length ? 'Bitácora alterada' : 'Bitácora intacta'}</Chip> {data.audit_chain.chains} cadenas y {data.audit_chain.rows} registros revisados el {backupDate(data.audit_chain.at)}</li>}
+          </ul>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>La rotación se hace desde la consola del servidor, con una copia del <code>.env</code> guardada antes: <code>php artisan tfa:key-rotate</code>. Re-cifra todo con la clave nueva y deja la anterior para que nada se pierda. Después guarda la clave nueva fuera del servidor.</p>
+        </Card>
+      )}
 
       <Card title="Copias">
         <Table columns={columns} rows={data?.backups ?? []} rowKey={(b) => b.id} empty={data ? 'Todavía no hay copias. La automática corre todos los días a las 02:00.' : 'Cargando…'} />

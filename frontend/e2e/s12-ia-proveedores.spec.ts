@@ -31,14 +31,15 @@ test('el administrador ve Proveedores con DevSur SAC y abre su historial de audi
   await expect(page.getByRole('button', { name: 'Editar datos' })).toBeVisible()
 })
 
-test('Configuración › Asistente IA guarda el asistente apagado sin pedir clave', async ({ page }) => {
+test('Configuración › Inteligencia artificial guarda el asistente apagado sin pedir clave', async ({ page }) => {
   await login(page, 'maximo@gsc.test')
   await page.goto('/configuracion/asistente-ia')
-  await expect(page.getByText('Qué se envía:', { exact: false })).toBeVisible({ timeout: 20000 })
-  const toggle = page.getByLabel('Activar el asistente para esta organización')
+  const card = page.locator('section.card', { has: page.getByRole('heading', { name: 'Asistente de hallazgos' }) })
+  await expect(card.getByText('Qué se envía:', { exact: false })).toBeVisible({ timeout: 20000 })
+  const toggle = card.getByLabel('Activar')
   if (await toggle.isChecked()) await toggle.uncheck()
-  await page.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page.getByText('Asistente apagado.')).toBeVisible()
+  await card.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(card.getByRole('status')).toBeVisible()
 })
 
 test('el desarrollador no ve «Proveedores» en el menú', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
-import { Modal, Notice, Toast } from '../../components/feedback'
+import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
@@ -34,7 +34,7 @@ const GATE: Record<GateRow['state'], [string, ChipTone]> = { cumple: ['cumple', 
 type PortfolioRow = { key: string; name: string; model: string; phase: string | null; gates_passed: number; gates_total: number; blocked_by: string | null }
 
 export function LifecyclePortfolioPage() {
-  const { data } = useApi<PortfolioRow[]>('/ciclo-de-vida')
+  const { data, reload, error, loading } = useApi<PortfolioRow[]>('/ciclo-de-vida')
   const cols: Column<PortfolioRow>[] = [
     { key: 'p', title: 'Proyecto', render: (r) => <Link to={`/proyectos/${r.key}/ciclo`}>{r.name}</Link> },
     { key: 'm', title: 'Modelo', render: (r) => r.model },
@@ -46,7 +46,7 @@ export function LifecyclePortfolioPage() {
     <AppShell crumb="Proyectos" title="Ciclo de vida">
       <p className="muted" style={{ margin: '0 0 4px', fontSize: 14 }}>Fase de cada proyecto y sus puertas de calidad.</p>
       <Card title="Proyectos por fase">
-        <Table columns={cols} rows={data ?? []} rowKey={(r) => r.key} empty={data ? 'No ves el ciclo de vida de ningún proyecto.' : 'Cargando…'} />
+        <Table columns={cols} rows={data ?? []} rowKey={(r) => r.key} empty={data ? 'No ves el ciclo de vida de ningún proyecto.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
     </AppShell>
   )
@@ -110,7 +110,7 @@ const PHASE: Record<PhaseRow['status'], [string, ChipTone]> = { aprobada: ['Apro
 
 function SummaryTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<Cycle>(`/proyectos/${project.key}/ciclo`)
+  const { data, reload, error, loading } = useApi<Cycle>(`/proyectos/${project.key}/ciclo`)
   const [toast, setToast] = useState<string | null>(null)
   const act = async (fn: () => Promise<{ data: { message: string } }>) => {
     try {
@@ -155,7 +155,7 @@ function SummaryTab() {
           </section>
         )
       })}
-      {!data && <p className="muted">Cargando…</p>}
+      {!data && <LoadState loading={loading} error={error} onRetry={() => void reload()} />}
       <Link to={`/proyectos/${project.key}/entrega`} style={{ fontSize: 13 }}>Ir al Estándar mínimo</Link>
       <Toast message={toast} onDone={() => setToast(null)} />
     </CycleShell>
@@ -172,7 +172,7 @@ const DEPLOY: Record<DeployRow['status'], [string, ChipTone]> = { correcto: ['Co
 
 function EnvironmentsTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<Envs>(`/proyectos/${project.key}/entornos`)
+  const { data, reload, error, loading } = useApi<Envs>(`/proyectos/${project.key}/entornos`)
   const [open, setOpen] = useState(false)
   const [envOpen, setEnvOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -206,14 +206,14 @@ function EnvironmentsTab() {
   return (
     <CycleShell slug="entornos" intro="Qué versión está en cada entorno. GestivaPro registra los despliegues; no instala nada en los servidores.">
       <Card title="Entornos">
-        <Table columns={envCols} rows={data?.environments ?? []} rowKey={(e) => e.id} empty={data ? 'Sin entornos.' : 'Cargando…'} />
+        <Table columns={envCols} rows={data?.environments ?? []} rowKey={(e) => e.id} empty={data ? 'Sin entornos.' : 'Cargando…'} state={{ loading, error, reload }} />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {(data?.can.deploy || data?.can.deploy_prod) && <Button variant="primary" onClick={() => setOpen(true)}>Registrar despliegue</Button>}
           {data?.can.manage && <Button onClick={() => setEnvOpen(true)}>+ Agregar entorno</Button>}
         </div>
       </Card>
       <Card title="Historial de despliegues">
-        <Table columns={histCols} rows={data?.history ?? []} rowKey={(d) => d.id} empty={data ? 'Todavía no hay despliegues registrados.' : 'Cargando…'} />
+        <Table columns={histCols} rows={data?.history ?? []} rowKey={(d) => d.id} empty={data ? 'Todavía no hay despliegues registrados.' : 'Cargando…'} state={{ loading, error, reload }} />
         <span className="muted" style={{ fontSize: 12.5 }}>Cada registro va firmado: si alguien lo cambiara por fuera del sistema, la firma deja de coincidir. Solo se puede cambiar su estado.</span>
       </Card>
       {data && open && <DeployModal envs={data} onClose={() => setOpen(false)} onDone={(m) => { setOpen(false); setToast(m); void reload() }} />}
@@ -296,7 +296,7 @@ type TraceRow = { key: string; number: number; title: string; done: boolean; iss
 
 function TraceTab() {
   const { project } = useProject()
-  const { data } = useApi<TraceRow[]>(`/proyectos/${project.key}/ciclo/trazabilidad`)
+  const { data, reload, error, loading } = useApi<TraceRow[]>(`/proyectos/${project.key}/ciclo/trazabilidad`)
   const cols: Column<TraceRow>[] = [
     { key: 'r', title: 'Requisito', render: (r) => <Link to={`/proyectos/${project.key}/incidencias/${r.number}`}>{r.key} {r.title.replace(/^Requisito:\s*/i, '')}</Link> },
     { key: 'i', title: 'Incidencias', render: (r) => (r.issues.length ? r.issues.map((i, n) => <span key={i.key}>{n > 0 && ', '}<Link to={`/proyectos/${project.key}/incidencias/${i.number}`}>{i.key}</Link></span>) : <span className="muted">Ninguna</span>) },
@@ -307,7 +307,7 @@ function TraceTab() {
   return (
     <CycleShell slug="trazabilidad" intro="Requisito → incidencia → PR → prueba → despliegue. Las pruebas cuentan los criterios de aceptación cumplidos; los resultados del CI llegan en S4.">
       <Card title="Matriz de trazabilidad">
-        <Table columns={cols} rows={data ?? []} rowKey={(r) => r.key} empty={data ? 'Todavía no hay requisitos. Crea una incidencia de tipo «Requisito» y, en cada incidencia, marca qué requisito cubre.' : 'Cargando…'} />
+        <Table columns={cols} rows={data ?? []} rowKey={(r) => r.key} empty={data ? 'Todavía no hay requisitos. Crea una incidencia de tipo «Requisito» y, en cada incidencia, marca qué requisito cubre.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
     </CycleShell>
   )
@@ -363,8 +363,8 @@ type EditPhase = { id: number | null; name: string; status: PhaseRow['status'] |
 
 function OrchestrationTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<Cycle>(`/proyectos/${project.key}/ciclo`)
-  if (!data) return <CycleShell slug="orquestacion"><p className="muted">Cargando…</p></CycleShell>
+  const { data, reload, error, loading } = useApi<Cycle>(`/proyectos/${project.key}/ciclo`)
+  if (!data) return <CycleShell slug="orquestacion"><LoadState loading={loading} error={error} onRetry={() => void reload()} /></CycleShell>
   return <OrchestrationEditor key={JSON.stringify(data.phases.map((p) => [p.id, p.name, p.gates.length])) + data.model + data.block} data={data} reload={reload} />
 }
 

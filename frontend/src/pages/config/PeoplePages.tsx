@@ -63,7 +63,7 @@ export function UsersPage() {
         ),
     },
     { key: 'mfa', title: 'Segundo factor', render: (m) => <Chip tone={m.mfa ? 'ok' : 'gris'}>{m.mfa ? 'Activo' : 'No'}</Chip> },
-    { key: 'status', title: 'Estado', render: (m) => (m.locked ? <Chip tone="alta">Bloqueado por intentos</Chip> : <Chip tone={m.status === 'activa' ? 'ok' : 'crit'}>{m.status === 'activa' ? 'Activo' : 'Suspendido'}</Chip>) },
+    { key: 'status', title: 'Estado', render: (m) => (m.locked ? <Chip tone="alta">Bloqueado por intentos</Chip> : <Chip tone={m.status === 'activa' ? 'ok' : 'crit'}>{m.status === 'activa' ? 'Activo' : 'Desactivado'}</Chip>) },
     { key: 'last', title: 'Último ingreso', render: (m) => date(m.last_login_at) },
     {
       key: 'actions',
@@ -71,7 +71,7 @@ export function UsersPage() {
       render: (m) =>
         m.email !== me?.user.email && (
           <Button small onClick={() => void act(() => api.patch(`/org/usuarios/${m.id}`, { status: m.status === 'activa' ? 'suspendida' : 'activa' }))}>
-            {m.status === 'activa' ? 'Suspender' : 'Reactivar'}
+            {m.status === 'activa' ? 'Desactivar' : 'Reactivar'}
           </Button>
         ),
     },
@@ -153,6 +153,9 @@ export function RolesPage() {
   const [name, setName] = useState('')
   const create = useSubmit()
   const editable = can('roles_manage')
+  const [search, setSearch] = useState('')
+  const [cmp, setCmp] = useState<{ a: string; b: string }>({ a: '', b: '' })
+  const match = (p: { name: string; description: string; key: string }) => { const s = search.trim().toLowerCase(); return !s || `${p.name} ${p.description} ${p.key}`.toLowerCase().includes(s) }
 
   const toggle = async (role: Role, perm: string) => {
     const permissions = role.permissions.includes(perm) ? role.permissions.filter((p) => p !== perm) : [...role.permissions, perm]
@@ -181,7 +184,7 @@ export function RolesPage() {
             </tr>
           </thead>
           <tbody>
-            {data.catalog[scope].map((p) => (
+            {data.catalog[scope].filter(match).map((p) => (
               <tr key={p.key}>
                 <td title={p.description}>
                   {p.name}
@@ -208,6 +211,10 @@ export function RolesPage() {
 
   return (
     <ConfigLayout title="Roles y permisos" intro="Roles de proyecto y de la organización, con sus permisos. El servidor revisa estos permisos en cada acción.">
+      <Card title="Buscar y comparar">
+        <input className="in" type="search" placeholder="Buscar un permiso (por ejemplo «seguridad» o «aprobar»)…" aria-label="Buscar permiso" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {data && <RoleCompare roles={data.roles} catalog={data.catalog} value={cmp} onChange={setCmp} />}
+      </Card>
       <Card title="Roles de proyecto">
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>Se asignan a cada persona dentro de cada proyecto (desde S2).</p>
         {matrix('project') ?? <p className="muted">Cargando…</p>}
@@ -240,7 +247,38 @@ export function RolesPage() {
   )
 }
 
-type LogRow = { id: number; at: string; user: string; summary: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null; ip: string | null }
+/** S33b (UX-03): compara dos roles del mismo alcance y muestra solo lo que cambia. */
+function RoleCompare({ roles, catalog, value, onChange }: { roles: Role[]; catalog: Record<'org' | 'project', { key: string; name: string; description: string }[]>; value: { a: string; b: string }; onChange: (v: { a: string; b: string }) => void }) {
+  const a = roles.find((r) => String(r.id) === value.a)
+  const b = roles.find((r) => String(r.id) === value.b)
+  const sameScope = a && b && a.scope === b.scope
+  const list = sameScope ? catalog[a.scope as 'org' | 'project'] : []
+  const onlyA = list.filter((p) => a!.permissions.includes(p.key) && !b!.permissions.includes(p.key))
+  const onlyB = list.filter((p) => b!.permissions.includes(p.key) && !a!.permissions.includes(p.key))
+  const both = list.filter((p) => a!.permissions.includes(p.key) && b!.permissions.includes(p.key))
+  const options = (exclude?: string) => roles.filter((r) => String(r.id) !== exclude).map((r) => <option key={r.id} value={r.id}>{r.name} ({r.scope === 'org' ? 'organización' : 'proyecto'})</option>)
+  return (
+    <div style={{ display: 'grid', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <b style={{ fontSize: 14 }}>Comparar</b>
+        <select className="in" style={{ width: 'auto' }} aria-label="Primer rol" value={value.a} onChange={(e) => onChange({ ...value, a: e.target.value })}><option value="">Elige un rol…</option>{options(value.b)}</select>
+        <span className="muted">con</span>
+        <select className="in" style={{ width: 'auto' }} aria-label="Segundo rol" value={value.b} onChange={(e) => onChange({ ...value, b: e.target.value })}><option value="">Elige otro rol…</option>{options(value.a)}</select>
+      </div>
+      {a && b && !sameScope && <p className="muted" style={{ margin: 0 }}>Solo se comparan roles del mismo tipo (los dos de proyecto o los dos de la organización).</p>}
+      {sameScope && (
+        <div className="role-compare">
+          <div><b>Solo {a!.name} ({onlyA.length})</b><ul>{onlyA.map((p) => <li key={p.key}>{p.name}</li>)}</ul>{!onlyA.length && <span className="muted">Nada.</span>}</div>
+          <div><b>Solo {b!.name} ({onlyB.length})</b><ul>{onlyB.map((p) => <li key={p.key}>{p.name}</li>)}</ul>{!onlyB.length && <span className="muted">Nada.</span>}</div>
+          <div><b>Los dos ({both.length})</b><ul>{both.map((p) => <li key={p.key}>{p.name}</li>)}</ul></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+type LogRow = { id: number; at: string; user: string; action: string; summary: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null; ip: string | null }
+type LogFilters = { q: string; usuario: string; modulo: string; desde: string; hasta: string }
 
 const show = (v: Record<string, unknown> | null) =>
   v ? Object.entries(v).map(([k, x]) => `${k}: ${typeof x === 'object' ? JSON.stringify(x) : String(x)}`).join(' · ') : '—'
@@ -249,15 +287,46 @@ const show = (v: Record<string, unknown> | null) =>
 export function AuditLogPage() {
   const [rows, setRows] = useState<LogRow[] | null>(null)
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 })
-  const [q, setQ] = useState('')
+  const [f, setF] = useState<LogFilters>({ q: '', usuario: '', modulo: '', desde: '', hasta: '' })
+  const [options, setOptions] = useState<{ modules: Record<string, string>; users: { id: number; name: string }[] }>({ modules: {}, users: [] })
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [check, setCheck] = useState<{ ok: boolean; message: string } | null>(null)
+  const [checking, setChecking] = useState(false)
 
-  const load = useCallback((page: number, query: string) =>
-    api.get<{ data: LogRow[]; meta: typeof meta }>('/org/bitacora', { params: { page, q: query } }).then(({ data }) => { setRows(data.data); setMeta(data.meta) }), [])
+  const verify = async () => {
+    setChecking(true)
+    try {
+      setCheck({ ok: true, message: (await api.post<{ message: string }>('/org/bitacora/verificar')).data.message })
+    } catch (e) {
+      setCheck({ ok: false, message: readError(e).message })
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const params = (filters: LogFilters) => Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== ''))
+  const load = useCallback((page: number, filters: LogFilters) =>
+    api.get<{ data: LogRow[]; meta: typeof meta; filters: typeof options }>('/org/bitacora', { params: { page, ...params(filters) } })
+      .then(({ data }) => { setRows(data.data); setMeta(data.meta); setOptions(data.filters); setLoadError(null) })
+      .catch((e) => setLoadError(readError(e).message)), [])
 
   useEffect(() => {
-    const t = setTimeout(() => void load(1, q), 250)
+    const t = setTimeout(() => void load(1, f), 250)
     return () => clearTimeout(t)
-  }, [q, load])
+  }, [f, load])
+
+  const exportCsv = async () => {
+    try {
+      const res = await api.get<Blob>('/org/bitacora/exportar', { params: params(f), responseType: 'blob' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(res.data)
+      a.download = 'bitacora.csv'
+      a.click()
+      URL.revokeObjectURL(a.href)
+    } catch (e) {
+      setLoadError(readError(e).message)
+    }
+  }
 
   const cols: Column<LogRow>[] = [
     { key: 'at', title: 'Fecha', render: (r) => date(r.at) },
@@ -269,14 +338,33 @@ export function AuditLogPage() {
 
   return (
     <ConfigLayout title="Auditoría" intro="Bitácora de acciones de la organización: quién, qué, cuándo, valor anterior y nuevo. No se puede modificar ni borrar.">
+      <Card title="Integridad">
+        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Cada registro guarda la huella del anterior: si alguien cambiara o borrara uno por fuera del sistema, la cadena se rompe en ese punto. Se revisa sola cada día.</p>
+        <div><Button small disabled={checking} onClick={() => void verify()}>{checking ? 'Verificando…' : 'Verificar ahora'}</Button></div>
+        {check && <Notice tone={check.ok ? 'ok' : 'error'}>{check.message}</Notice>}
+      </Card>
       <Card title="Bitácora">
-        <input className="in" placeholder="Filtrar por texto…" aria-label="Filtrar" value={q} onChange={(e) => setQ(e.target.value)} />
-        {rows ? <Table columns={cols} rows={rows} rowKey={(r) => r.id} empty="Todavía no hay acciones registradas." /> : <p className="muted">Cargando…</p>}
+        <div className="log-filters">
+          <input className="in" placeholder="Buscar en la acción…" aria-label="Buscar" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+          <select className="in" aria-label="Usuario" value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value })}>
+            <option value="">Todas las personas</option>
+            {options.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select>
+          <select className="in" aria-label="Módulo" value={f.modulo} onChange={(e) => setF({ ...f, modulo: e.target.value })}>
+            <option value="">Todos los módulos</option>
+            {Object.entries(options.modules).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <label className="log-date">Desde <input className="in" type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} /></label>
+          <label className="log-date">Hasta <input className="in" type="date" value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} /></label>
+          <Button small onClick={() => void exportCsv()}>Exportar CSV</Button>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>La exportación incluye la huella de cada registro y la del anterior, para que un auditor externo compruebe la cadena.</p>
+        <Table columns={cols} rows={rows ?? []} rowKey={(r) => r.id} empty="No hay acciones con estos filtros." state={{ loading: !rows && !loadError, error: loadError, reload: () => load(1, f) }} />
         {meta.pages > 1 && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <Button small disabled={meta.page <= 1} onClick={() => void load(meta.page - 1, q)}>Anterior</Button>
+            <Button small disabled={meta.page <= 1} onClick={() => void load(meta.page - 1, f)}>Anterior</Button>
             <span className="muted" style={{ fontSize: 13 }}>Página {meta.page} de {meta.pages} · {meta.total} acciones</span>
-            <Button small disabled={meta.page >= meta.pages} onClick={() => void load(meta.page + 1, q)}>Siguiente</Button>
+            <Button small disabled={meta.page >= meta.pages} onClick={() => void load(meta.page + 1, f)}>Siguiente</Button>
           </div>
         )}
       </Card>

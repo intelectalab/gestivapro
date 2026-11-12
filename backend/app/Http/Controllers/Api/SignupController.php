@@ -40,7 +40,7 @@ class SignupController extends Controller
             'enabled' => true,
             'trial_days' => (int) config('billing.trial_days'),
             'legal' => collect(LegalDocument::current())->map(fn (LegalDocument $d, string $kind) => ['kind' => $kind, 'name' => LegalDocument::KINDS[$kind], 'version' => $d->version, 'body' => $d->body])->values(),
-            'stamp' => $t.'.'.hash_hmac('sha256', 'registro|'.$t, (string) config('app.key')),
+            'stamp' => $t.'.'.hash_hmac('sha256', 'registro|'.$t, (string) config('app.signing_key')),
             'trap' => self::TRAP,
         ]]);
     }
@@ -124,7 +124,7 @@ class SignupController extends Controller
             throw ValidationException::withMessages(['form' => 'No se pudo enviar.']);
         }
         [$t, $sig] = array_pad(explode('.', (string) $request->input('stamp'), 2), 2, '');
-        $valid = ctype_digit($t) && hash_equals(hash_hmac('sha256', 'registro|'.$t, (string) config('app.key')), $sig);
+        $valid = ctype_digit($t) && hash_equals(hash_hmac('sha256', 'registro|'.$t, (string) config('app.signing_key')), $sig);
         $age = now()->timestamp - (int) $t;
         if (! $valid || $age > self::MAX_AGE) {
             throw ValidationException::withMessages(['form' => 'El formulario venció. Recarga la página y vuelve a enviarlo.']);

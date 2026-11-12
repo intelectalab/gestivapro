@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Models\DastPolicy;
 use App\Models\Finding;
 use App\Models\Organization;
 use App\Models\Repository;
@@ -11,9 +12,13 @@ use App\Models\ScanProfile;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Models\User;
+use App\Models\ZapAuthProfile;
+use App\Support\AiAppSec\AiAppTests;
+use App\Support\Audit\AuditLogger;
 use App\Support\Billing\PlanLimits;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Network\PublicAddress;
+use App\Support\Pentest\DastPolicies;
 use App\Support\Projects\Activities;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\Crypt;
@@ -62,6 +67,10 @@ class Scanning
             $engines === [] => 'El perfil del activo no tiene motores.',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($asset->ref)) !== null => $internal,
+            ($domain = DomainVerifier::problem($asset)) !== null => $domain,
+            ($active = DastPolicies::problem($asset, $asset->kind === 'url' ? ($profile?->zap_mode ?? 'pasivo') : null)) !== null => $active,
+            // S35-2: con sesión iniciada en producción, solo pasivo, salvo autorización vigente del líder.
+            $asset->kind === 'url' && ($profile?->zap_mode ?? 'pasivo') === 'activo' && ($auth = ZapAuthProfile::where('asset_id', $asset->id)->where('enabled', true)->where('test_status', 'ok')->first()) && ! $auth->activeAllowed() => 'Con sesión iniciada en producción solo se escanea en pasivo. El escaneo activo lo autoriza el líder con un motivo (Activos › Sesión de ZAP).',
             $asset->kind === 'zip' && ! $asset->file_path => 'Primero sube el archivo ZIP del activo.',
             $asset->kind === 'api' && ! $asset->file_path => 'Primero sube la definición OpenAPI de la API.',
             $asset->kind === 'movil' && ! $asset->file_path => 'Primero sube el archivo de la app (APK o IPA).',
@@ -71,6 +80,10 @@ class Scanning
             default => app(PlanLimits::class)->limitMessage('scan_minutes', 0, $this->context->runAsSystem(fn () => Organization::find($asset->org_id))),
         };
         if ($problem) {
+            // S31 (PEN-02): una prueba activa rechazada por la política queda en la bitácora.
+            if (isset($active) && $active === $problem) {
+                app(AuditLogger::class)->record('security.dast_rejected', "Rechazó un escaneo activo de {$asset->name}: {$problem}", $asset);
+            }
             throw ValidationException::withMessages(['asset_id' => $problem]);
         }
 
@@ -108,10 +121,13 @@ class Scanning
                     ->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))
                     // DAST: sitios y API (ZAP); nube: Prowler; código: lo demás (incluida la app móvil con MobSF).
                     ->whereHas('asset', fn ($q) => match ($runner->kind) {
-                        'dast' => $q->whereIn('kind', SecAsset::NEEDS_LETTER),
+                        'dast', 'ia' => $q->whereIn('kind', SecAsset::NEEDS_LETTER),
                         'nube' => $q->where('kind', 'nube'),
                         default => $q->whereNotIn('kind', [...SecAsset::NEEDS_LETTER, 'nube']),
                     })
+                    // S34: las pruebas de IA solo las toma el runner «ia» (y el DAST nunca las toma).
+                    ->when($runner->kind === 'ia', fn ($q) => $q->whereJsonContains('engines', 'llm_probe'))
+                    ->when($runner->kind === 'dast', fn ($q) => $q->whereJsonDoesntContain('engines', 'llm_probe'))
                     ->orderBy('queued_at')->lock('for update skip locked')->first(); // dos runners no toman el mismo
                 if (! $job) {
                     return null;
@@ -120,6 +136,20 @@ class Scanning
                 if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ! $job->asset->authorizationValid()) {
                     $job->appendLog('No se ejecutó: la carta de autorización ya no está vigente.');
                     $job->forceFill(['status' => 'fallo', 'error' => 'La carta de autorización venció.', 'finished_at' => now()])->save();
+
+                    return null;
+                }
+                // S31 (PEN-02): la ventana de la política pudo cerrarse mientras esperaba.
+                if (($window = $this->context->runForOrg($job->org_id, fn () => DastPolicies::problem($job->asset, $job->zap_mode))) !== null) {
+                    $job->appendLog('No se ejecutó: '.$window);
+                    $job->forceFill(['status' => 'fallo', 'error' => 'Fuera de la ventana o sin política de pruebas activas.', 'finished_at' => now()])->save();
+
+                    return null;
+                }
+                // S26 (SEC-16): el dominio pudo dejar de estar verificado mientras esperaba.
+                if (($domain = DomainVerifier::problem($job->asset)) !== null) {
+                    $job->appendLog('No se ejecutó: '.$domain);
+                    $job->forceFill(['status' => 'fallo', 'error' => 'El dominio no está verificado.', 'finished_at' => now()])->save();
 
                     return null;
                 }
@@ -197,16 +227,36 @@ class Scanning
     private function payload(ScanJob $job): array
     {
         $asset = $job->asset;
+        $zapAuth = null;
+        if ($asset->kind === 'url' && ($auth = $this->context->runForOrg($job->org_id, fn () => ZapAuthProfile::where('asset_id', $asset->id)->where('enabled', true)->where('test_status', 'ok')->first()))) {
+            // S35 (SEC-21): la sesión de ZAP va solo en este trabajo; el runner no la escribe en su registro.
+            $zapAuth = ['method' => $auth->method, 'login_url' => $auth->login_url, 'login_body' => $auth->login_body, 'logged_in_regex' => $auth->logged_in_regex, 'logged_out_regex' => $auth->logged_out_regex, 'check_path' => $auth->check_path, 'exclude' => $auth->exclude_paths ?? [], 'users' => $auth->users()];
+            $job->forceFill(['with_session' => true])->save();
+            $job->appendLog('Con sesión iniciada: '.count($auth->users()).' usuario(s) de prueba ('.implode(', ', array_column($auth->users(), 'role')).').');
+        }
+        if (in_array('llm_probe', $job->engines ?? [], true)) {
+            $source = $this->context->runForOrg($job->org_id, fn () => app(AiAppTests::class)->payload($job));
+            if (($policy = DastPolicy::where('asset_id', $asset->id)->first())) {
+                $source['policy'] = ['max_rps' => $policy->max_rps, 'max_minutes' => $policy->max_minutes];
+            }
+
+            return ['id' => $job->id, 'engines' => $job->engines, 'timeout_min' => $job->timeout_min, 'source' => $source];
+        }
         $source = match ($asset->kind) {
             'repo' => ['type' => 'git', 'url' => $asset->ref.'.git', 'branch' => $job->branch, 'token' => $this->repoToken($asset)],
             'zip' => ['type' => 'zip', 'download' => "/api/runner/trabajos/{$job->id}/archivo", 'sha256' => $asset->file_sha256],
             'image' => ['type' => 'image', 'image' => $asset->ref],
-            'url' => ['type' => 'url', 'url' => $asset->ref, 'zap_mode' => $job->zap_mode],
+            'url' => ['type' => 'url', 'url' => $asset->ref, 'zap_mode' => $job->zap_mode, 'zap_auth' => $zapAuth],
             // S13: la definición OpenAPI y la app se bajan con el token del runner; las credenciales van solo en este trabajo.
             'api' => ['type' => 'api', 'url' => $asset->ref, 'spec' => "/api/runner/trabajos/{$job->id}/archivo", 'auth_header' => $asset->secret_encrypted ? Crypt::decryptString($asset->secret_encrypted) : null],
             'movil' => ['type' => 'movil', 'download' => "/api/runner/trabajos/{$job->id}/archivo", 'name' => $asset->meta['file_name'] ?? 'app.apk', 'sha256' => $asset->file_sha256],
             'nube' => ['type' => 'nube', 'provider' => $asset->meta['provider'] ?? 'aws', 'credentials' => $asset->secret_encrypted ? json_decode(Crypt::decryptString($asset->secret_encrypted), true) : null],
         };
+
+        // S31 (PEN-02): rutas, ritmo y tiempo máximo de las pruebas activas.
+        if (DastPolicies::isActive($asset, $job->zap_mode) && ($policy = DastPolicy::where('asset_id', $asset->id)->first())) {
+            $source['policy'] = ['include' => $policy->include_paths ?? [], 'exclude' => $policy->exclude_paths ?? [], 'max_rps' => $policy->max_rps, 'max_minutes' => $policy->max_minutes];
+        }
 
         return ['id' => $job->id, 'engines' => $job->engines, 'timeout_min' => $job->timeout_min, 'source' => $source];
     }

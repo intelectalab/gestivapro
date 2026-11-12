@@ -12,7 +12,9 @@ use App\Support\Audit\AuditLogger;
 use App\Support\Notify\Notifier;
 use App\Support\Planning\Dependencies;
 use App\Support\Planning\Planning;
+use App\Support\Planning\WorkCalendar;
 use App\Support\Projects\Activities;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -27,19 +29,22 @@ use RuntimeException;
  */
 class PlanningController extends ProjectBaseController
 {
-    public function gantt(Project $project, Planning $planning): JsonResponse
-    {
-        $this->authorizeProject($project);
-
-        return response()->json(['data' => $planning->gantt($project) + ['can_edit' => $this->projects->can(request()->user(), $project, 'edit_all')]]);
-    }
-
     public function calendar(Request $request, Project $project, Planning $planning): JsonResponse
     {
         $this->authorizeProject($project);
         [$from, $to] = $this->range($request);
 
-        return response()->json(['data' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'events' => $planning->calendar(collect([$project]), $from, $to, $this->projects->can($request->user(), $project, 'sec_view'))]]);
+        // S33b (UX-02): feriados y días hábiles del calendario laboral para sombrearlos; filtro por persona.
+        $cal = WorkCalendar::forProject($project);
+        $person = $request->integer('persona') ?: null;
+
+        return response()->json(['data' => [
+            'from' => $from->toDateString(), 'to' => $to->toDateString(),
+            'events' => $planning->calendar(collect([$project]), $from, $to, $this->projects->can($request->user(), $project, 'sec_view'), $person),
+            'calendar' => ['workdays' => $cal->workdays(), 'holidays' => $cal->holidaysBetween(CarbonImmutable::parse($from), CarbonImmutable::parse($to))],
+            'can_edit' => $this->projects->can($request->user(), $project, 'edit_all') && ! $project->isArchived(),
+            'reschedule' => $project->gantt_reschedule ?? 'avisar',
+        ]]);
     }
 
     public function dependencies(Project $project, Dependencies $deps): JsonResponse

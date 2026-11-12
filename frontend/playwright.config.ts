@@ -10,6 +10,8 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   timeout: 90_000,
+  // El servidor local (php artisan serve, sin opcache) tarda unos 0,3 s por pedido: 15 s para que aparezca algo.
+  expect: { timeout: 15_000 },
   use: {
     baseURL: 'http://localhost:5173',
     locale: 'es-PE',

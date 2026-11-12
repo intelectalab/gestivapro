@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useParams, useSearchParams } from 'react-router'
-import { Modal, Notice, Toast } from '../../components/feedback'
+import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } from '../../components/ui'
 import { api, readError } from '../../lib/api'
@@ -11,9 +11,12 @@ import { useSubmit } from '../../lib/useSubmit'
 import { githubActions, gitlabCi } from './ciTemplates'
 import { FindingsTab } from './FindingsPages'
 import { SbomTab } from './SbomPage'
+import { AiAppsTab } from '../ai/AiAppsTab'
 import { AiRiskTab } from '../ai/AiRiskTab'
 import { CoverageTab } from './CoveragePage'
+import { MatrixTab, PolicyModal, ReportsTab } from './PentestPages'
 import { ProjectShell } from './ProjectRoute'
+import { ZapSessionModal } from './ZapSessionModal'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
 
@@ -26,6 +29,9 @@ const TABS = [
   { slug: 'ci', label: 'Conectar CI', title: 'Conectar CI' },
   { slug: 'riesgo-ia', label: 'Riesgo IA', title: 'Riesgo del código hecho con IA' },
   { slug: 'cobertura', label: 'Cobertura ampliada', title: 'Cobertura ampliada' },
+  { slug: 'ia', label: 'Apps con IA', title: 'Seguridad de apps con IA' },
+  { slug: 'matriz', label: 'Matriz de controles', title: 'Matriz de controles' },
+  { slug: 'informes', label: 'Informes', title: 'Preparación para pentest y calidad' },
 ] as { slug: string; label: string; title: string; sprint?: string }[]
 
 export type Kind = 'repo' | 'url' | 'image' | 'zip' | 'api' | 'movil' | 'nube'
@@ -75,11 +81,13 @@ export type Asset = {
   environment: string | null
   active: boolean
   internal?: boolean
+  domain?: null | DomainInfo
   authorization: null | { has: boolean; expires_on: string | null; valid: boolean }
   file: null | { has: boolean; bytes: number | null; sha256: string | null; name?: string | null }
   credentials?: null | { has: boolean; provider: string | null }
   open: number
 }
+type DomainInfo = { host: string; token: string | null; file: string; verified: boolean; method: string | null; verified_at: string | null; checked_at: string | null; error: string | null; grace_until: string | null; allows_scan: boolean }
 type JobSummary = { id: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados?: number; ya_no_aparecen?: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; scope?: 'principal' | 'rama'; pr?: number | null; source_branch?: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
 type Can = { scan: boolean; manage: boolean }
 
@@ -110,6 +118,9 @@ export function SecurityRoute() {
     case 'componentes': return <SbomTab />
     case 'riesgo-ia': return <AiRiskTab />
     case 'cobertura': return <CoverageTab />
+    case 'ia': return <AiAppsTab />
+    case 'matriz': return <MatrixTab />
+    case 'informes': return <ReportsTab />
     default: return <SummaryTab />
   }
 }
@@ -155,7 +166,7 @@ type Summary = { open: Record<'critica' | 'alta' | 'media' | 'baja', number>; ke
 
 function SummaryTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<Summary>(`/proyectos/${project.key}/seguridad`)
+  const { data, reload, error, loading } = useApi<Summary>(`/proyectos/${project.key}/seguridad`)
   const [toast, setToast] = useState<string | null>(null)
   const total = data ? Object.values(data.open).reduce((a, b) => a + b, 0) : 0
 
@@ -218,7 +229,7 @@ function SummaryTab() {
         <span className="muted" style={{ fontSize: 13.5 }}>El semáforo de la versión con el Estándar mínimo está en <Link to={`/proyectos/${project.key}/entrega`}>Entrega</Link>.</span>
       </Card>
       <Card title="Último escaneo por activo">
-        <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos.' : 'Cargando…'} />
+        <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos.' : 'Cargando…'} state={{ loading, error, reload }} />
         <Link to={`/proyectos/${project.key}/seguridad/activos`} style={{ fontSize: 13.5 }}>Administrar activos</Link>
       </Card>
       <Toast message={toast} onDone={() => setToast(null)} />
@@ -232,15 +243,20 @@ type AssetsData = { assets: (Asset & { last_scan_at: string | null; profile: Pro
 
 function AssetsTab() {
   const { project } = useProject()
-  const { data, reload } = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
-  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds'; asset: Asset }>(null)
+  const { data, reload, error, loading } = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
+  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds' | 'domain' | 'policy' | 'session'; asset: Asset }>(null)
   const [toast, setToast] = useState<string | null>(null)
   const done = (m: string) => { setModal(null); setToast(m); void reload() }
 
   const auth = (a: Asset) => {
     if (a.internal) return <><Chip tone="crit">Dirección interna</Chip><div className="muted" style={{ fontSize: 12 }}>No se escanea</div></>
     if (!NEEDS_LETTER.includes(a.kind) || !a.authorization) return <span className="muted">No aplica</span>
-    if (a.authorization.valid) return <Chip tone="ok">Vigente · {dateEs(a.authorization.expires_on)}</Chip>
+    const domain = a.domain && (
+      <div className="muted" style={{ fontSize: 12 }}>
+        {a.domain.verified ? `Dominio verificado (${a.domain.method === 'dns' ? 'DNS' : 'archivo'})` : a.domain.allows_scan && a.domain.grace_until ? `Dominio sin verificar · plazo hasta ${dateEs(a.domain.grace_until)}` : 'Dominio sin verificar: ZAP bloqueado'}
+      </div>
+    )
+    if (a.authorization.valid) return <><Chip tone={a.domain && !a.domain.allows_scan ? 'media' : 'ok'}>Vigente · {dateEs(a.authorization.expires_on)}</Chip>{domain}</>
     return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>ZAP deshabilitado</div></>
   }
 
@@ -260,6 +276,9 @@ function AssetsTab() {
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Link className="btn s" to={`/proyectos/${project.key}/seguridad/escaneos?activo=${a.id}`}>Perfil</Link>
             {data?.can.manage && NEEDS_LETTER.includes(a.kind) && <Button small onClick={() => setModal({ type: 'letter', asset: a })}>{a.authorization?.has ? 'Renovar carta' : 'Subir carta'}</Button>}
+            {data?.can.manage && a.domain && !a.internal && <Button small onClick={() => setModal({ type: 'domain', asset: a })}>{a.domain.verified ? 'Dominio' : 'Verificar dominio'}</Button>}
+            {NEEDS_LETTER.includes(a.kind) && !a.internal && <Button small onClick={() => setModal({ type: 'policy', asset: a })}>Política</Button>}
+            {a.kind === 'url' && !a.internal && <Button small onClick={() => setModal({ type: 'session', asset: a })}>Sesión de ZAP</Button>}
             {data?.can.manage && WITH_FILE.includes(a.kind) && <Button small onClick={() => setModal({ type: 'file', asset: a })}>{a.file?.has ? FILE_LABEL[a.kind]?.change : FILE_LABEL[a.kind]?.new}</Button>}
             {data?.can.manage && (a.kind === 'nube' || a.kind === 'api') && <Button small onClick={() => setModal({ type: 'creds', asset: a })}>{a.credentials?.has ? (a.kind === 'nube' ? 'Cambiar credenciales' : 'Cambiar usuario de prueba') : a.kind === 'nube' ? 'Credenciales' : 'Usuario de prueba'}</Button>}
             {data?.can.manage && <Button small onClick={async () => { if (!window.confirm(`¿Retirar el activo ${a.name}? Deja de escanearse; sus hallazgos se conservan.`)) return; try { setToast((await api.patch<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${a.id}`, { active: false })).data.message); await reload() } catch (e) { setToast(readError(e).message) } }}>Retirar</Button>}
@@ -275,11 +294,14 @@ function AssetsTab() {
       actions={data?.can.manage ? <Button variant="accent" onClick={() => setModal({ type: 'new' })}>+ Nuevo activo</Button> : <></>}
     >
       <Card title="Activos">
-        <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos. Empieza por el repositorio del proyecto.' : 'Cargando…'} />
+        <Table columns={cols} rows={data?.assets ?? []} rowKey={(a) => a.id} empty={data ? 'Todavía no hay activos. Empieza por el repositorio del proyecto.' : 'Cargando…'} state={{ loading, error, reload }} />
       </Card>
       {modal?.type === 'new' && <NewAssetModal repo={data?.repository ?? null} onClose={() => setModal(null)} onDone={done} />}
       {modal && (modal.type === 'letter' || modal.type === 'file') && <FileModal kind={modal.type} asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'creds' && <CredentialsModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'domain' && <DomainModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'session' && <ZapSessionModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'policy' && <PolicyModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </SecurityShell>
   )
@@ -435,6 +457,7 @@ function ScansTab() {
       render: (j) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {can?.scan && j.status === 'en_cola' && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/cancelar`))}>Cancelar</Button>}
+          {can?.manage && j.status === 'corriendo' && <Button small onClick={() => window.confirm('¿Detener este escaneo ahora? El runner lo corta en menos de un minuto.') && void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/detener`))}>Detener ahora</Button>}
           {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
           {j.scope === 'rama' && j.status === 'terminado' && <Button small onClick={() => setCompare(j)}>Comparación</Button>}
           {j.log && <Button small aria-expanded={openLog === j.id} onClick={() => setOpenLog(openLog === j.id ? null : j.id)}>Bitácora</Button>}
@@ -475,13 +498,34 @@ function ScansTab() {
   )
 }
 
+/** S26 (SEC-16): cómo verificar el dominio de un sitio o API antes de usar ZAP. */
+function DomainModal({ asset, onClose, onDone }: { asset: Asset; onClose: () => void; onDone: (m: string) => void }) {
+  const { project } = useProject()
+  const form = useSubmit()
+  const d = asset.domain
+  if (!d) return null
+  return (
+    <Modal title={`Verificar dominio · ${d.host}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cerrar</Button><Button variant="primary" disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/dominio`)).data.message; onDone(m); return m })}>{form.busy ? 'Comprobando…' : 'Comprobar ahora'}</Button></>}>
+      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Demuestra que el sitio es tuyo (o de tu cliente) antes de atacarlo con ZAP. Usa una de las dos formas; se vuelve a revisar sola cada 30 días. Cada nombre se verifica aparte: <b>{d.host}</b> no cubre sus subdominios.</p>
+      <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 8, fontSize: 13.5 }}>
+        <li>Registro DNS de tipo <b>TXT</b> en <code>{d.host}</code> con este valor:<pre className="code-block" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0 0' }}>{d.token}</pre></li>
+        <li>O un archivo de texto con ese mismo valor en:<pre className="code-block" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0 0' }}>{d.file}</pre></li>
+      </ol>
+      {d.verified && <Notice tone="ok">Verificado {d.method === 'dns' ? 'por DNS' : 'con el archivo'}{d.checked_at ? ` · última revisión ${new Date(d.checked_at).toLocaleDateString('es-PE')}` : ''}.</Notice>}
+      {!d.verified && d.error && <Notice>Última revisión: {d.error}.</Notice>}
+      {!d.verified && d.grace_until && d.allows_scan && <Notice tone="info">Este sitio ya estaba registrado: ZAP sigue funcionando hasta el {dateEs(d.grace_until)}. Después se bloquea hasta verificar.</Notice>}
+      <Notice>{form.error ? form.error.message : null}</Notice>
+    </Modal>
+  )
+}
+
 type DiffItem = { title: string; severity?: string; priority?: string; engine: string; file?: string | null; line?: number | null; location?: string | null; id?: number }
 type JobDetail = JobSummary & { asset: { name: string; branch: string | null } | null; diff: null | { new_count: number; gone_count: number; new: DiffItem[]; gone: DiffItem[] } }
 
 /** S25 (SEC-17): lo que trae una rama o un pull request frente a la rama principal (no cambia sus hallazgos). */
 function CompareModal({ job, onClose }: { job: Job; onClose: () => void }) {
   const { project } = useProject()
-  const { data } = useApi<JobDetail>(`/proyectos/${project.key}/seguridad/escaneos/${job.id}`)
+  const { data, error } = useApi<JobDetail>(`/proyectos/${project.key}/seguridad/escaneos/${job.id}`)
   const where = (i: DiffItem) => (i.file ? `${i.file}${i.line ? `:${i.line}` : ''}` : i.location ?? '')
   const level = (i: DiffItem) => LEVEL[i.severity ?? i.priority ?? '']?.[0] ?? i.severity ?? i.priority ?? ''
   const list = (items: DiffItem[], link: boolean) => (
@@ -500,7 +544,7 @@ function CompareModal({ job, onClose }: { job: Job; onClose: () => void }) {
       <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
         Este escaneo no cambia los hallazgos de {main}: no crea, no cierra ni reabre, y no cuenta para plazos, Estándar ni puertas. Al fusionar, el escaneo de {main} los registra de verdad.
       </p>
-      {!data ? <p className="muted">Cargando…</p> : !data.diff ? <p className="muted">Este escaneo no tiene comparación.</p> : (
+      {!data ? <LoadState loading={!error} error={error} /> : !data.diff ? <p className="muted">Este escaneo no tiene comparación.</p> : (
         <>
           <h3 style={{ margin: '8px 0 0', fontSize: 15 }}>{newCount(data.diff.new_count)} respecto a {main}</h3>
           {data.diff.new.length ? list(data.diff.new, false) : <span className="muted">Ninguno: no agrega problemas.</span>}

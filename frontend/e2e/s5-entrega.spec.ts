@@ -30,7 +30,7 @@ test('el desarrollador no ve «Forzar entrega» ni marca evidencias', async ({ p
 
 test('el Área de revisión ve el semáforo, abre «Forzar entrega» y usa la campana', async ({ page }) => {
   await login(page, 'ricardo@gsc.test')
-  await page.goto('/entregas')
+  await page.goto('/estandar-entrega')
   await expect(page.getByRole('row', { name: /CRM - Saas/ })).toContainText('Verde')
   await expect(page.getByRole('row', { name: /TECSUR/ })).toContainText('Rojo')
   await page.getByRole('button', { name: 'Solo en rojo' }).click()

@@ -42,7 +42,7 @@ class Forms
     {
         $t = (string) now()->timestamp;
 
-        return $t.'.'.hash_hmac('sha256', $form->token.'|'.$t, (string) config('app.key'));
+        return $t.'.'.hash_hmac('sha256', $form->token.'|'.$t, (string) config('app.signing_key'));
     }
 
     /** @return array<string, mixed> campos para mostrar (sin datos internos) */
@@ -112,7 +112,7 @@ class Forms
                 }
             }
 
-            FormSubmission::create(['form_id' => $form->id, 'issue_id' => $issue->id, 'user_id' => $user?->id, 'ip_hash' => $user ? null : hash('sha256', $request->ip().'|'.config('app.key'))]);
+            FormSubmission::create(['form_id' => $form->id, 'issue_id' => $issue->id, 'user_id' => $user?->id, 'ip_hash' => $user ? null : hash('sha256', $request->ip().'|'.config('app.signing_key'))]);
             $form->increment('submissions');
             $this->notifier->send($this->notifier->projectLeads($project), 'form_submission', "Nuevo envío de «{$form->name}»: {$issue->key()}", "/proyectos/{$project->key}/incidencias/{$issue->number}", $project, false, "form:{$form->id}:{$issue->id}");
 
@@ -126,7 +126,7 @@ class Forms
             throw ValidationException::withMessages(['form' => 'No se pudo enviar.']); // robot: no se explica más
         }
         [$t, $sig] = array_pad(explode('.', (string) $request->input('stamp'), 2), 2, '');
-        $valid = ctype_digit($t) && hash_equals(hash_hmac('sha256', $form->token.'|'.$t, (string) config('app.key')), $sig);
+        $valid = ctype_digit($t) && hash_equals(hash_hmac('sha256', $form->token.'|'.$t, (string) config('app.signing_key')), $sig);
         $age = now()->timestamp - (int) $t;
         if (! $valid || $age > self::MAX_AGE) {
             throw ValidationException::withMessages(['form' => 'El formulario venció. Recarga la página y vuelve a enviarlo.']);

@@ -113,6 +113,7 @@ class BranchScansAndHardeningTest extends TestCase
         $id = $this->postJson('/api/proyectos/PCL/seguridad/activos', ['kind' => 'url', 'ref' => 'https://qa.pagos-pcl.pe', 'criticality' => 'alta'])->assertCreated()->json('data.id');
         $pdf = UploadedFile::fake()->createWithContent('carta.pdf', "%PDF-1.7\n% carta firmada\n");
         $this->post("/api/proyectos/PCL/seguridad/activos/{$id}/carta", ['file' => $pdf, 'expires_on' => now()->addMonth()->toDateString()], ['Accept' => 'application/json'])->assertOk();
+        $this->verifyDomain('PCL', $id);
         $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertCreated();
 
         // El nombre pasó a apuntar a una red interna mientras esperaba: el runner no lo recibe.

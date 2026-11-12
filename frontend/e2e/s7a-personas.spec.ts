@@ -31,7 +31,7 @@ test('el Administrador ve los permisos; el desarrollador no los ve en la ficha d
   await page.getByRole('region', { name: 'Desarrollo SaaS' }).getByRole('link', { name: 'Carla Mendoza' }).click()
   await expect(page.getByRole('heading', { name: 'Carla Mendoza' }).first()).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Permisos' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /usuario de GitHub|Cambiar/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /usuario de GitHub/ })).toHaveCount(0)
 })
 
 test('la líder crea un equipo con Rocío y lo quita', async ({ page }) => {

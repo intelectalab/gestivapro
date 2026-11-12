@@ -32,6 +32,7 @@ class Webhooks
         'deployment.created' => 'Despliegue registrado',
         'lifecycle.phase' => 'Cambio de fase del ciclo de vida',
         'release.published' => 'Release publicado en GitHub',
+        'gate_exception.expired' => 'Venció una excepción de la compuerta de entrega',
     ];
 
     /** @param  array<string, mixed>  $data */

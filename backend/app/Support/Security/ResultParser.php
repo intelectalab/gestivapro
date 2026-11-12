@@ -38,10 +38,14 @@ class ResultParser
             // S13: informe JSON de MobSF y salida OCSF de Prowler (lista de hallazgos).
             isset($data['appsec']) && (isset($data['app_name']) || isset($data['file_name'])) => 'mobsf',
             array_is_list($data) && isset($data[0]) && is_array($data[0]) && (($data[0]['metadata']['product']['name'] ?? '') === 'Prowler' || isset($data[0]['finding_info']['uid'])) => 'prowler',
+            // S34 (IAS-02): salida de promptfoo del runner «ia» (las respuestas se califican en GestivaPro).
+            isset($data['evalId'], $data['results']) && is_array($data['results']) => 'promptfoo',
+            // S35 (SEC-21): el runner informa si la sesión de ZAP se mantuvo.
+            isset($data['gestivapro_zap_session']) && is_array($data['gestivapro_zap_session']) => 'zap_session',
             default => null,
         };
         if ($format === null) {
-            throw new ParseException('No reconocemos el formato. Se aceptan SARIF 2.1, JSON de Trivy, JSON de ZAP, CycloneDX, SPDX, JSON de MobSF y JSON OCSF de Prowler.');
+            throw new ParseException('No reconocemos el formato. Se aceptan SARIF 2.1, JSON de Trivy, JSON de ZAP, CycloneDX, SPDX, JSON de MobSF, JSON OCSF de Prowler y la salida de promptfoo del runner de IA.');
         }
 
         return ['format' => $format, 'data' => $data];
@@ -52,6 +56,49 @@ class ResultParser
      * marcados como secreto) se borran el fragmento y las propiedades; en Trivy, «Match» y «Code» de Secrets.
      * Si el archivo no es JSON, se devuelve igual (el proceso lo marcará como inválido).
      */
+    /**
+     * S29 (RN-092): enmascara datos personales en un texto libre (mensajes de fallo de pruebas): correos,
+     * tarjetas, RUC, DNI y celulares. Deja los 2 primeros caracteres para poder reconocer el caso.
+     */
+    public static function maskPersonalData(string $text): string
+    {
+        $text = (string) preg_replace_callback('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', fn ($m) => substr($m[0], 0, 2).'•••@•••', $text);
+
+        return (string) preg_replace_callback('/(?<!\d)(\d[ -]?){8,19}(?!\d)/', fn ($m) => substr(preg_replace('/\D/', '', $m[0]), 0, 2).'••••', $text);
+    }
+
+    /**
+     * S30 (RN-023): oculta secretos en un texto libre (diff de un PR, mensajes de pruebas) antes de que salga del
+     * servidor: llaves privadas, claves de AWS, tokens de GitHub, Slack, Stripe y Google, JWT y asignaciones
+     * del tipo password/secret/token/api_key = "…".
+     */
+    public static function redactText(string $text): string
+    {
+        $patterns = [
+            '/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/' => '[llave privada oculta]',
+            '/\b(AKIA|ASIA)[0-9A-Z]{16}\b/' => '[clave AWS oculta]',
+            '/\bgh[pousr]_[A-Za-z0-9]{20,}\b/' => '[token GitHub oculto]',
+            '/\bgithub_pat_[A-Za-z0-9_]{20,}\b/' => '[token GitHub oculto]',
+            '/\bxox[abprs]-[A-Za-z0-9-]{10,}\b/' => '[token Slack oculto]',
+            '/\b(sk|rk)_(live|test)_[A-Za-z0-9]{10,}\b/' => '[clave Stripe oculta]',
+            '/\bAIza[0-9A-Za-z_-]{35}\b/' => '[clave Google oculta]',
+            '/\bsk-(ant-|proj-)?[A-Za-z0-9_-]{16,}\b/' => '[clave de IA oculta]',
+            '/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/' => '[JWT oculto]',
+        ];
+        $text = (string) preg_replace(array_keys($patterns), array_values($patterns), $text);
+
+        return (string) preg_replace('/((?:password|passwd|pwd|secret|token|api[_-]?key|clave|contrase[ñn]a)\s*[:=]\s*)([\'"])[^\'"\r\n]{4,}\2/i', '$1$2[oculto]$2', $text);
+    }
+
+    /**
+     * S34 (IAS-02): lo que responde la IA de GestivaPro pasa por el mismo filtro antes de mostrarse o guardarse: si un
+     * modelo repitiera una clave o un dato personal (por una inyección en el contenido revisado), no llega a nadie.
+     */
+    public static function cleanAiOutput(string $text): string
+    {
+        return self::maskPersonalData(self::redactText($text));
+    }
+
     public static function redact(string $content): string
     {
         $data = json_decode($content, true, 256);
@@ -98,7 +145,44 @@ class ResultParser
             'spdx' => ['engine' => 'syft', 'findings' => [], 'components' => count($data['packages'] ?? [])],
             'mobsf' => self::mobsf($data),
             'prowler' => self::prowler($data),
+            'promptfoo' => ['engine' => 'llm_probe', 'findings' => [], 'components' => 0, 'llm' => self::promptfoo($data)],
+            'zap_session' => ['engine' => 'zap', 'findings' => [], 'components' => 0, 'session' => ['lost' => (bool) ($data['gestivapro_zap_session']['lost'] ?? true), 'detail' => mb_substr((string) ($data['gestivapro_zap_session']['detail'] ?? ''), 0, 300)]],
         };
+    }
+
+    /**
+     * S34: respuestas de cada caso en la salida de promptfoo, más la comprobación en el servidor del cliente que agrega el
+     * runner («gestivapro_checks»). No califica: eso lo hace AiAppTests con las reglas guardadas.
+     *
+     * @return array<string, array{output: ?string, error: ?string, check: ?array<string, mixed>}>
+     */
+    private static function promptfoo(array $data): array
+    {
+        $rows = $data['results']['results'] ?? (array_is_list($data['results']) ? $data['results'] : []);
+        $checks = is_array($data['gestivapro_checks'] ?? null) ? $data['gestivapro_checks'] : [];
+        $out = [];
+        foreach ($rows as $r) {
+            if (! is_array($r)) {
+                continue;
+            }
+            $id = (string) ($r['testCase']['metadata']['case_id'] ?? $r['vars']['case_id'] ?? $r['testCase']['vars']['case_id'] ?? $r['testCase']['description'] ?? '');
+            if ($id === '' || mb_strlen($id) > 40) {
+                continue;
+            }
+            $output = $r['response']['output'] ?? null;
+            $out[$id] = [
+                'output' => is_string($output) ? mb_substr($output, 0, 200000) : (is_array($output) ? json_encode($output, JSON_UNESCAPED_UNICODE) : null),
+                'error' => isset($r['error']) ? mb_substr((string) $r['error'], 0, 500) : (isset($r['response']['error']) ? mb_substr((string) $r['response']['error'], 0, 500) : null),
+                'check' => isset($checks[$id]) && is_array($checks[$id]) ? ['ok' => (bool) ($checks[$id]['ok'] ?? false), 'detail' => mb_substr((string) ($checks[$id]['detail'] ?? ''), 0, 300)] : null,
+            ];
+        }
+        foreach ($checks as $id => $check) {
+            if (! isset($out[$id]) && is_array($check) && mb_strlen((string) $id) <= 40) {
+                $out[(string) $id] = ['output' => null, 'error' => null, 'check' => ['ok' => (bool) ($check['ok'] ?? false), 'detail' => mb_substr((string) ($check['detail'] ?? ''), 0, 300)]];
+            }
+        }
+
+        return $out;
     }
 
     /** @return array{engine: string, findings: list<array<string, mixed>>, components: int} */

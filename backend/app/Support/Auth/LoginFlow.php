@@ -223,7 +223,7 @@ class LoginFlow
 
     private function hashCode(string $code): string
     {
-        return hash_hmac('sha256', trim($code), (string) config('app.key'));
+        return hash_hmac('sha256', trim($code), (string) config('app.signing_key'));
     }
 
     private function log(string $email, ?User $user, Request $request, bool $success, ?string $reason): void

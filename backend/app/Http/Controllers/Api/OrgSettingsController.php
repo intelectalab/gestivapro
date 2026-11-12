@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeliveryGateProfile;
 use App\Models\Organization;
 use App\Models\OrgSetting;
+use App\Models\ProjectDeliverySetting;
 use App\Support\Audit\AuditLogger;
+use App\Support\Delivery\DeliveryGate;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Mail\OrgMailer;
 use App\Support\Network\PublicAddress;
@@ -183,6 +186,37 @@ class OrgSettingsController extends Controller
         $this->settings->put('access', $data, 'Cambió la seguridad de acceso');
 
         return response()->json(['message' => 'Seguridad de acceso guardada.']);
+    }
+
+    /** S28 (ENT-02): controles obligatorios por nivel de riesgo (los de fábrica, con los cambios de la organización). */
+    public function deliveryProfiles(): JsonResponse
+    {
+        $levels = array_keys(ProjectDeliverySetting::LEVELS);
+
+        return response()->json(['data' => [
+            'levels' => ProjectDeliverySetting::LEVELS,
+            'controls' => collect(DeliveryGate::CONTROLS)->map(fn ($c, $key) => ['control' => $key, 'label' => $c[0], 'automatic' => $c[1], 'factory' => $c[2]])->values(),
+            'required' => collect($levels)->mapWithKeys(fn ($l) => [$l => DeliveryGate::required($l)]),
+        ]]);
+    }
+
+    public function updateDeliveryProfiles(Request $request): JsonResponse
+    {
+        $controls = array_keys(DeliveryGate::CONTROLS);
+        $data = $request->validate(['required' => ['required', 'array'], 'required.*' => ['array'], 'required.*.*' => ['string', Rule::in($controls)]]);
+        $before = collect(array_keys(ProjectDeliverySetting::LEVELS))->mapWithKeys(fn ($l) => [$l => DeliveryGate::required($l)])->all();
+        foreach (array_keys(ProjectDeliverySetting::LEVELS) as $level) {
+            $wanted = (array) ($data['required'][$level] ?? []);
+            foreach ($controls as $control) {
+                $row = DeliveryGateProfile::firstOrNew(['risk_level' => $level, 'control' => $control]);
+                $row->required = in_array($control, $wanted, true);
+                $row->org_id = $this->context->orgId();
+                $row->save();
+            }
+        }
+        app(AuditLogger::class)->record('settings.delivery_profiles', 'Cambió los controles obligatorios de entrega por nivel de riesgo', null, $before, $data['required']);
+
+        return response()->json(['message' => 'Controles por nivel guardados. Se aplican en la próxima evaluación de cada expediente.']);
     }
 
     /** S5 · «Seguridad y entrega»: plazos, prioridad, bloqueo y avisos. Se aplica a los hallazgos nuevos. */

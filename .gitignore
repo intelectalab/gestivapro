@@ -40,3 +40,4 @@ Thumbs.db
 # Caché de Python
 __pycache__/
 *.pyc
+/deploy/historial.log

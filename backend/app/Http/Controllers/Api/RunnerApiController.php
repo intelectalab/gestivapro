@@ -3,9 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrgRule;
 use App\Models\ScanJob;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
+use App\Models\ZapAuthProfile;
+use App\Support\Defects\Defects;
+use App\Support\Network\PublicAddress;
+use App\Support\Security\DomainVerifier;
 use App\Support\Security\IntelSync;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
@@ -37,12 +42,95 @@ class RunnerApiController extends Controller
     /** Reglas propias de Opengrep (se descargan en cada trabajo: se actualizan sin reconstruir el runner). */
     public function rules(Request $request): Response
     {
-        $this->runner($request);
+        $runner = $this->runner($request);
+
+        // S34b (LEC-02): ?conjunto=propias&trabajo=ID: las reglas activas de la organización de ESE trabajo (nunca de otra).
+        if ($request->query('conjunto') === 'propias') {
+            $job = $this->ownJob($request, (int) $request->query('trabajo'));
+            $yaml = $this->context->runForOrg($job->org_id, fn () => Defects::activeRulesYaml());
+
+            return response($yaml, 200, ['Content-Type' => 'text/yaml; charset=UTF-8']);
+        }
 
         // ?conjunto=datos: reglas de datos personales (S13-4), que se corren aparte.
         $file = $request->query('conjunto') === 'datos' ? 'taskflow-datos.yml' : 'taskflow-owasp.yml';
 
         return response(file_get_contents(resource_path('security/'.$file)), 200, ['Content-Type' => 'text/yaml; charset=UTF-8']);
+    }
+
+    /**
+     * S34b (RN-211): el runner de código toma una regla propia que espera su prueba (la más antigua de las organizaciones
+     * que puede atender) y recibe sus casos positivos y negativos.
+     */
+    public function claimRuleTest(Request $request): JsonResponse|Response
+    {
+        $runner = $this->runner($request);
+        if ($runner->kind !== 'codigo') {
+            return response()->noContent();
+        }
+        $rule = $this->context->runAsSystem(fn () => OrgRule::where('test_status', 'en_prueba')->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))->orderBy('updated_at')->first());
+        if (! $rule) {
+            return response()->noContent();
+        }
+
+        return response()->json(['data' => ['id' => $rule->id, 'body' => $rule->body, 'language' => $rule->language, 'extension' => Defects::LANGUAGES[$rule->language] ?? 'txt', 'positive' => $rule->positive_cases, 'negative' => $rule->negative_cases]]);
+    }
+
+    public function ruleTestResult(Request $request, int $rule, Defects $defects): JsonResponse
+    {
+        $runner = $this->runner($request);
+        $data = $request->validate(['positive_hits' => ['present', 'array'], 'positive_hits.*' => ['integer', 'min:1'], 'negative_hits' => ['present', 'array'], 'negative_hits.*' => ['integer', 'min:1'], 'error' => ['nullable', 'string', 'max:1000']]);
+        $model = $this->context->runAsSystem(fn () => OrgRule::where('test_status', 'en_prueba')->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))->find($rule));
+        if (! $model) {
+            return response()->json(['message' => 'Esa regla no espera prueba.'], 404);
+        }
+        $this->context->runForOrg($model->org_id, fn () => $defects->recordTest($model, $data['positive_hits'], $data['negative_hits'], $data['error'] ?? null));
+
+        return response()->json(['message' => 'Prueba registrada.']);
+    }
+
+    /**
+     * S35 (SEC-21): el runner DAST toma un perfil de acceso que espera su prueba de inicio de sesión. Las credenciales
+     * viajan solo en esta respuesta (nunca se escriben en la bitácora).
+     */
+    public function claimLoginTest(Request $request): JsonResponse|Response
+    {
+        $runner = $this->runner($request);
+        if ($runner->kind !== 'dast') {
+            return response()->noContent();
+        }
+        $p = $this->context->runAsSystem(fn () => ZapAuthProfile::with('asset')->where('test_status', 'en_prueba')->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))->orderBy('updated_at')->first());
+        if (! $p || ! $p->asset) {
+            return response()->noContent();
+        }
+        $problem = match (true) {
+            ! $p->asset->authorizationValid() => 'falta la carta de autorización vigente',
+            ($d = DomainVerifier::problem($p->asset)) !== null => $d,
+            ($i = PublicAddress::scanTargetProblem($p->asset->ref)) !== null => $i,
+            default => null,
+        };
+        if ($problem !== null) {
+            $this->context->runAsSystem(fn () => $p->forceFill(['test_status' => 'falla', 'test_detail' => 'No se probó: '.$problem, 'tested_at' => now()])->save());
+
+            return response()->noContent();
+        }
+
+        return response()->json(['data' => ['id' => $p->id, 'url' => rtrim($p->asset->ref, '/'), 'method' => $p->method, 'login_url' => $p->login_url, 'login_body' => $p->login_body, 'logged_in_regex' => $p->logged_in_regex, 'logged_out_regex' => $p->logged_out_regex, 'check_path' => $p->check_path, 'users' => $p->users()]]);
+    }
+
+    public function loginTestResult(Request $request, int $profile): JsonResponse
+    {
+        $runner = $this->runner($request);
+        $data = $request->validate(['results' => ['required', 'array', 'max:3'], 'results.*.role' => ['required', 'string', 'max:60'], 'results.*.ok' => ['required', 'boolean'], 'results.*.detail' => ['nullable', 'string', 'max:300']]);
+        $p = $this->context->runAsSystem(fn () => ZapAuthProfile::where('test_status', 'en_prueba')->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))->find($profile));
+        if (! $p) {
+            return response()->json(['message' => 'Ese perfil no espera prueba.'], 404);
+        }
+        $ok = collect($data['results'])->every(fn ($r) => $r['ok']);
+        $detail = collect($data['results'])->map(fn ($r) => $r['role'].': '.($r['ok'] ? 'inicia sesión' : 'no inicia sesión').(empty($r['detail']) ? '' : ' ('.$r['detail'].')'))->implode(' · ');
+        $this->context->runAsSystem(fn () => $p->forceFill(['test_status' => $ok ? 'ok' : 'falla', 'test_detail' => mb_substr($detail, 0, 1000), 'tested_at' => now()])->save());
+
+        return response()->json(['message' => 'Prueba registrada.']);
     }
 
     /** Toma el siguiente trabajo (204 si no hay). */
@@ -115,6 +203,24 @@ class RunnerApiController extends Controller
 
             return response()->json(['message' => 'Resultados recibidos.'], 202);
         });
+    }
+
+    /**
+     * S31 (PEN-02): el runner pregunta cada 30 s durante un escaneo dinámico si debe seguir. Si alguien pulsó
+     * «Detener ahora», responde stop y el runner corta ZAP y cierra el trabajo como cancelado.
+     */
+    public function ping(Request $request, int $job): JsonResponse
+    {
+        $model = $this->ownJob($request, $job);
+        $stop = $model->stop_requested_at !== null || $model->status === 'cancelado';
+        if ($stop && $model->status === 'corriendo') {
+            $this->context->runForOrg($model->org_id, function () use ($model): void {
+                $model->appendLog('Detenido a pedido: el runner corta el escaneo.');
+                $model->forceFill(['status' => 'cancelado', 'error' => 'Detenido a pedido («Detener ahora»).', 'finished_at' => now()])->save();
+            });
+        }
+
+        return response()->json(['data' => ['stop' => $stop]]);
     }
 
     /** Valida el token del runner y anota su último contacto. */

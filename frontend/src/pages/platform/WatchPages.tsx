@@ -190,6 +190,18 @@ export function GlobalAuditPage() {
   const { data, error } = useApi<AuditData>(`/plataforma/bitacora?${query.toString()}&page=${page}`)
   const [busy, setBusy] = useState(false)
   const [csvError, setCsvError] = useState<string | null>(null)
+  const [chain, setChain] = useState<{ ok: boolean; message: string } | null>(null)
+
+  const verifyChains = async () => {
+    setBusy(true)
+    try {
+      setChain({ ok: true, message: (await api.post<{ message: string }>('/plataforma/bitacora/verificar')).data.message })
+    } catch (e) {
+      setChain({ ok: false, message: readError(e).message })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const download = async () => {
     setBusy(true)
@@ -236,8 +248,9 @@ export function GlobalAuditPage() {
   ]
 
   return (
-    <PlatformLayout title="Auditoría global" intro="Bitácora de todas las organizaciones (solo superadministrador)." actions={<Button onClick={() => void download()} disabled={busy}>Descargar CSV</Button>}>
+    <PlatformLayout title="Auditoría global" intro="Bitácora de todas las organizaciones (solo superadministrador)." actions={<><Button onClick={() => void verifyChains()} disabled={busy}>Verificar integridad</Button><Button onClick={() => void download()} disabled={busy}>Descargar CSV</Button></>}>
       {error && <Notice>{error}</Notice>}
+      {chain && <Notice tone={chain.ok ? 'ok' : 'error'}>{chain.message}</Notice>}
       {csvError && <Notice>{csvError}</Notice>}
       <Card title="Bitácora global">
         <form

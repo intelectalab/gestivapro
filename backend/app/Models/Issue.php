@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Tenancy\BelongsToOrg;
+use App\Support\Testing\Criteria;
 use App\Support\Trash\RecordsDeleter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,7 +18,7 @@ class Issue extends Model
 
     public const PRIORITIES = ['critica', 'alta', 'media', 'baja'];
 
-    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id', 'start_on', 'estimate_hours'];
+    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id', 'start_on', 'estimate_hours', 'is_milestone', 'date_locked', 'progress'];
 
     protected function casts(): array
     {
@@ -30,6 +31,10 @@ class Issue extends Model
             'approved_at' => 'datetime',
             'resolved_at' => 'datetime',
             'rank' => 'float',
+            'is_milestone' => 'boolean',
+            'date_locked' => 'boolean',
+            'progress' => 'integer',
+            'row_version' => 'integer',
         ];
     }
 
@@ -113,6 +118,22 @@ class Issue extends Model
     public function key(): string
     {
         return $this->project->key.'-'.$this->number;
+    }
+
+    /** S29 (S29-1): al guardar, cada criterio de la lista queda con su número en acceptance_criteria. */
+    protected static function booted(): void
+    {
+        // S32 (S32-4, RN-134): cada cambio de fechas sube la versión de la fila, la guarde quien la guarde.
+        static::updating(function (Issue $issue): void {
+            if ($issue->isDirty(['start_on', 'due_on']) && ! $issue->isDirty('row_version')) {
+                $issue->row_version = (int) $issue->getOriginal('row_version') + 1;
+            }
+        });
+        static::saved(function (Issue $issue): void {
+            if ($issue->wasChanged('acceptance_criteria') || $issue->wasRecentlyCreated) {
+                Criteria::sync($issue);
+            }
+        });
     }
 
     /** Todos los criterios de aceptación marcados (sin criterios = cumplido). */
