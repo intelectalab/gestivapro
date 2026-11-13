@@ -162,9 +162,9 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::put('/seguridad-entrega', [OrgSettingsController::class, 'updateDelivery'])->name('api.org.delivery');
                 Route::get('/entregas/perfiles', [OrgSettingsController::class, 'deliveryProfiles'])->name('api.org.delivery_profiles');
                 // S30 · IA por uso, política de datos y tope mensual (SUP-01).
-                Route::get('/ia', [AiSettingsController::class, 'index'])->name('api.org.ai');
-                Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai.budget');
-                Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', ['asistente', 'supervisor', 'pruebas'])->name('api.org.ai.update');
+                Route::get('/ia', [AiSettingsController::class, 'index'])->name('api.org.ai_settings');
+                Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai_settings.budget');
+                Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', ['asistente', 'supervisor', 'pruebas'])->name('api.org.ai_settings.update');
                 Route::put('/entregas/perfiles', [OrgSettingsController::class, 'updateDeliveryProfiles'])->name('api.org.delivery_profiles.update');
                 Route::put('/politica-licencias', [SbomController::class, 'updatePolicy'])->name('api.org.licenses');
                 Route::put('/auditorias', [OrgSettingsController::class, 'updateAudits'])->name('api.org.audits');
