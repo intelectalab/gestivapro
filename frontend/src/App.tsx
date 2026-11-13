@@ -1,8 +1,4 @@
-import type { ReactNode } from 'react'
-import { DefectsPage } from './pages/delivery/DefectsPage'
-import { QualityCenterPage } from './pages/delivery/QualityCenterPage'
-import { TestingPage } from './pages/delivery/TestingPages'
-import { DeliveryRecordPage, OrgDeliveriesPage, ProjectDeliveriesPage } from './pages/delivery/DeliveryRecordPages'
+import { Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { AppearanceProvider } from './components/AppearanceProvider'
 import { SessionGuard } from './components/SessionGuard'
@@ -13,56 +9,97 @@ import { ChooseOrgPage, ForcedPasswordPage } from './pages/auth/AccountSetupPage
 import { InvitationPage } from './pages/auth/InvitationPage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RecoverPage, ResetPage } from './pages/auth/RecoveryPages'
-import { ComponentsPage } from './pages/ComponentsPage'
 import { PendingConfigTab } from './pages/config/ConfigLayout'
 import { CONFIG_TABS } from './pages/config/configTabs'
-import { AuditLogPage, RolesPage, UsersPage } from './pages/config/PeoplePages'
-import { AccessPage, AppearancePage, GeneralPage, MailPage } from './pages/config/SettingsPages'
-import { DeliveryPage } from './pages/delivery/DeliveryPage'
-import { NoticesPage } from './pages/delivery/NoticesPages'
 import { FiltersPage, SearchPage, TrashPage } from './pages/search/SearchPages'
-import { ObjectivesPage, PortfoliosPage, RoadmapPage, TimePage, WorkloadPage } from './pages/planning/OrgPlanningPages'
-import { DeliverySettingsPage, HomeDashboard, SemaphorePage } from './pages/delivery/OrgDeliveryPages'
 import { NoAccessPage, PendingPage } from './pages/PendingPage'
-import { GlobalAuditPage, IncidentsPage, ActivityPage as PlatformActivityPage } from './pages/platform/WatchPages'
-import { DashboardsPage, ReportDetailPage, ReportsPage } from './pages/reports/ReportsPages'
-import { ProjectReportsPage } from './pages/projects/ReportsPage'
-import { OrganizationsPage, PendingPlatformTab, PlatformUsersPage } from './pages/platform/PlatformPages'
-import { BackupsPage } from './pages/platform/OpsPages'
-import { BusinessPage } from './pages/platform/BusinessPage'
-import { PlatformMailPage } from './pages/platform/MailPage'
-import { PaymentsPage } from './pages/platform/PaymentsPage'
-import { IntegrationsConfigPage, RunnersPage } from './pages/platform/RunnersPages'
 import { HelpPage } from './help/HelpPage'
-import { PlanPage } from './pages/billing/PlanPage'
-import { SignupConfirmPage, SignupPage } from './pages/billing/SignupPages'
-import { SecurityRoute } from './pages/projects/SecurityPages'
-import { ThreatModelPage } from './pages/projects/ThreatModelPage'
-import { DocsPage, FilesPage, FormsPage, ImportPage } from './pages/collab/CollabPages'
-import { PublicFormPage } from './pages/collab/PublicFormPage'
-import { FindingDetailPage } from './pages/projects/FindingsPages'
 import { BacklogPage } from './pages/projects/BacklogPage'
 import { BoardPage } from './pages/projects/BoardPage'
-import { CodeRoute } from './pages/projects/CodePages'
-import { CycleRoute, LifecyclePortfolioPage } from './pages/projects/LifecyclePages'
 import { IssuePage } from './pages/projects/IssuePage'
 import { ListPage, TablePage } from './pages/projects/ListPages'
 import { MyWorkPage, TypesPage } from './pages/projects/MyWorkPage'
-import { ProjectConfigRoute } from './pages/projects/ProjectConfigPages'
-import { EmailTemplatesPage, RemindersPage } from './pages/automation/AutomationPages'
 import { ProjectRoute, ProjectShell } from './pages/projects/ProjectRoute'
 import { ProjectsPage, SummaryPage, TemplatesPage } from './pages/projects/ProjectsPages'
 import { ActivityPage, TeamPage } from './pages/projects/TeamPages'
-import { DependenciesPage, GanttPage, ProjectCalendarPage, ProjectWorkloadPage, RisksPage } from './pages/projects/PlanningPages'
 import { VersionsPage } from './pages/projects/VersionsPage'
 import { EmptyState } from './components/ui'
 import { findNav } from './layout/navigation'
-import { PersonPage, TeamsPage } from './pages/people/PeoplePages'
-import { AuditDetailPage, AuditsPage } from './pages/audits/AuditPages'
-import { AssistantConfigPage } from './pages/ai/AssistantConfigPage'
-import { VendorsPage } from './pages/ai/VendorsPage'
-import { PortalDetailPage, PortalListPage } from './pages/audits/PortalPages'
-import { VerifyPage } from './pages/audits/VerifyPage'
+import { lazyPage } from './lib/lazyPage'
+import { PageErrorBoundary } from './components/PageErrorBoundary'
+
+// S36 · D-36-5: secciones que se cargan recién al abrirlas (cada una en su propio archivo).
+const SecurityRoute = lazyPage(() => import('./pages/projects/SecurityPages'), (m) => m.SecurityRoute)
+const CodeRoute = lazyPage(() => import('./pages/projects/CodePages'), (m) => m.CodeRoute)
+const CycleRoute = lazyPage(() => import('./pages/projects/LifecyclePages'), (m) => m.CycleRoute)
+const LifecyclePortfolioPage = lazyPage(() => import('./pages/projects/LifecyclePages'), (m) => m.LifecyclePortfolioPage)
+const ProjectConfigRoute = lazyPage(() => import('./pages/projects/ProjectConfigPages'), (m) => m.ProjectConfigRoute)
+const EmailTemplatesPage = lazyPage(() => import('./pages/automation/AutomationPages'), (m) => m.EmailTemplatesPage)
+const RemindersPage = lazyPage(() => import('./pages/automation/AutomationPages'), (m) => m.RemindersPage)
+const AuditLogPage = lazyPage(() => import('./pages/config/PeoplePages'), (m) => m.AuditLogPage)
+const RolesPage = lazyPage(() => import('./pages/config/PeoplePages'), (m) => m.RolesPage)
+const UsersPage = lazyPage(() => import('./pages/config/PeoplePages'), (m) => m.UsersPage)
+const AccessPage = lazyPage(() => import('./pages/config/SettingsPages'), (m) => m.AccessPage)
+const AppearancePage = lazyPage(() => import('./pages/config/SettingsPages'), (m) => m.AppearancePage)
+const GeneralPage = lazyPage(() => import('./pages/config/SettingsPages'), (m) => m.GeneralPage)
+const MailPage = lazyPage(() => import('./pages/config/SettingsPages'), (m) => m.MailPage)
+const PersonPage = lazyPage(() => import('./pages/people/PeoplePages'), (m) => m.PersonPage)
+const TeamsPage = lazyPage(() => import('./pages/people/PeoplePages'), (m) => m.TeamsPage)
+const FindingDetailPage = lazyPage(() => import('./pages/projects/FindingsPages'), (m) => m.FindingDetailPage)
+const DeliverySettingsPage = lazyPage(() => import('./pages/delivery/OrgDeliveryPages'), (m) => m.DeliverySettingsPage)
+const HomeDashboard = lazyPage(() => import('./pages/delivery/OrgDeliveryPages'), (m) => m.HomeDashboard)
+const SemaphorePage = lazyPage(() => import('./pages/delivery/OrgDeliveryPages'), (m) => m.SemaphorePage)
+const DeliveryPage = lazyPage(() => import('./pages/delivery/DeliveryPage'), (m) => m.DeliveryPage)
+const NoticesPage = lazyPage(() => import('./pages/delivery/NoticesPages'), (m) => m.NoticesPage)
+const DefectsPage = lazyPage(() => import('./pages/delivery/DefectsPage'), (m) => m.DefectsPage)
+const QualityCenterPage = lazyPage(() => import('./pages/delivery/QualityCenterPage'), (m) => m.QualityCenterPage)
+const TestingPage = lazyPage(() => import('./pages/delivery/TestingPages'), (m) => m.TestingPage)
+const DeliveryRecordPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.DeliveryRecordPage)
+const OrgDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.OrgDeliveriesPage)
+const ProjectDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.ProjectDeliveriesPage)
+const ObjectivesPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.ObjectivesPage)
+const PortfoliosPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.PortfoliosPage)
+const RoadmapPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.RoadmapPage)
+const TimePage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.TimePage)
+const WorkloadPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.WorkloadPage)
+const GlobalAuditPage = lazyPage(() => import('./pages/platform/WatchPages'), (m) => m.GlobalAuditPage)
+const IncidentsPage = lazyPage(() => import('./pages/platform/WatchPages'), (m) => m.IncidentsPage)
+const PlatformActivityPage = lazyPage(() => import('./pages/platform/WatchPages'), (m) => m.ActivityPage)
+const DashboardsPage = lazyPage(() => import('./pages/reports/ReportsPages'), (m) => m.DashboardsPage)
+const ReportDetailPage = lazyPage(() => import('./pages/reports/ReportsPages'), (m) => m.ReportDetailPage)
+const ReportsPage = lazyPage(() => import('./pages/reports/ReportsPages'), (m) => m.ReportsPage)
+const ProjectReportsPage = lazyPage(() => import('./pages/projects/ReportsPage'), (m) => m.ProjectReportsPage)
+const OrganizationsPage = lazyPage(() => import('./pages/platform/PlatformPages'), (m) => m.OrganizationsPage)
+const PendingPlatformTab = lazyPage(() => import('./pages/platform/PlatformPages'), (m) => m.PendingPlatformTab)
+const PlatformUsersPage = lazyPage(() => import('./pages/platform/PlatformPages'), (m) => m.PlatformUsersPage)
+const BackupsPage = lazyPage(() => import('./pages/platform/OpsPages'), (m) => m.BackupsPage)
+const BusinessPage = lazyPage(() => import('./pages/platform/BusinessPage'), (m) => m.BusinessPage)
+const PlatformMailPage = lazyPage(() => import('./pages/platform/MailPage'), (m) => m.PlatformMailPage)
+const PaymentsPage = lazyPage(() => import('./pages/platform/PaymentsPage'), (m) => m.PaymentsPage)
+const IntegrationsConfigPage = lazyPage(() => import('./pages/platform/RunnersPages'), (m) => m.IntegrationsConfigPage)
+const RunnersPage = lazyPage(() => import('./pages/platform/RunnersPages'), (m) => m.RunnersPage)
+const PlanPage = lazyPage(() => import('./pages/billing/PlanPage'), (m) => m.PlanPage)
+const SignupConfirmPage = lazyPage(() => import('./pages/billing/SignupPages'), (m) => m.SignupConfirmPage)
+const SignupPage = lazyPage(() => import('./pages/billing/SignupPages'), (m) => m.SignupPage)
+const ThreatModelPage = lazyPage(() => import('./pages/projects/ThreatModelPage'), (m) => m.ThreatModelPage)
+const DocsPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.DocsPage)
+const FilesPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.FilesPage)
+const FormsPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.FormsPage)
+const ImportPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.ImportPage)
+const PublicFormPage = lazyPage(() => import('./pages/collab/PublicFormPage'), (m) => m.PublicFormPage)
+const DependenciesPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.DependenciesPage)
+const GanttPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.GanttPage)
+const ProjectCalendarPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.ProjectCalendarPage)
+const ProjectWorkloadPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.ProjectWorkloadPage)
+const RisksPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.RisksPage)
+const AuditDetailPage = lazyPage(() => import('./pages/audits/AuditPages'), (m) => m.AuditDetailPage)
+const AuditsPage = lazyPage(() => import('./pages/audits/AuditPages'), (m) => m.AuditsPage)
+const AssistantConfigPage = lazyPage(() => import('./pages/ai/AssistantConfigPage'), (m) => m.AssistantConfigPage)
+const VendorsPage = lazyPage(() => import('./pages/ai/VendorsPage'), (m) => m.VendorsPage)
+const PortalDetailPage = lazyPage(() => import('./pages/audits/PortalPages'), (m) => m.PortalDetailPage)
+const PortalListPage = lazyPage(() => import('./pages/audits/PortalPages'), (m) => m.PortalListPage)
+const VerifyPage = lazyPage(() => import('./pages/audits/VerifyPage'), (m) => m.VerifyPage)
+const ComponentsPage = lazyPage(() => import('./pages/ComponentsPage'), (m) => m.ComponentsPage)
 
 function Splash() {
   return (
@@ -163,6 +200,8 @@ export default function App() {
       <AppearanceProvider>
         <SessionGuard />
         <BrowserRouter>
+          <PageErrorBoundary>
+          <Suspense fallback={<Splash />}>
           <Routes>
             <Route path="/ingresar" element={<GuestOnly><LoginPage /></GuestOnly>} />
             <Route path="/recuperar" element={<GuestOnly><RecoverPage /></GuestOnly>} />
@@ -256,6 +295,8 @@ export default function App() {
             </Route>
             <Route path="*" element={<Protected><PendingPage /></Protected>} />
           </Routes>
+          </Suspense>
+          </PageErrorBoundary>
         </BrowserRouter>
       </AppearanceProvider>
     </SessionProvider>

@@ -133,6 +133,31 @@ class AiAppSecurityTest extends TestCase
         $this->actingInOrg($this->makeMember($other, 'lider_proyectos'), $other)->getJson('/api/proyectos/PCL/seguridad/ia')->assertNotFound();
     }
 
+    /** S36 · EXT-01: Cobertura ampliada › App con IA muestra las apps con perfil IA y su última prueba automática. */
+    public function test_coverage_lists_ai_apps_with_their_last_automatic_run(): void
+    {
+        $this->getJson('/api/proyectos/PCL/seguridad/cobertura')->assertOk()->assertJsonPath('data.llm.apps', []);
+
+        $this->putJson("/api/proyectos/PCL/seguridad/ia/{$this->asset}/perfil", $this->profile())->assertOk();
+        $this->getJson('/api/proyectos/PCL/seguridad/cobertura')->assertOk()
+            ->assertJsonPath('data.llm.apps.0.id', $this->asset)
+            ->assertJsonPath('data.llm.apps.0.environment', 'pruebas')
+            ->assertJsonPath('data.llm.apps.0.last_run', null);
+
+        $this->prepare();
+        $base = (int) $this->getJson('/api/proyectos/PCL/seguridad/ia')->json('data.datasets.0.id');
+        $this->postJson("/api/proyectos/PCL/seguridad/ia/{$this->asset}/ejecutar", ['dataset_id' => $base])->assertCreated();
+        $apps = $this->getJson('/api/proyectos/PCL/seguridad/cobertura')->assertOk()->json('data.llm.apps');
+        $this->assertCount(1, $apps);
+        $this->assertNotNull($apps[0]['last_run']);
+        $this->assertSame(['status', 'total', 'passed', 'pass_pct', 'regression', 'created_at'], array_keys($apps[0]['last_run']));
+        $this->assertStringNotContainsString('usuario-b-de-prueba', json_encode($apps)); // ni la credencial ni el canario
+
+        // Otra organización no ve la cobertura del proyecto.
+        $other = $this->makeOrg('otra', 'Otra');
+        $this->actingInOrg($this->makeMember($other, 'lider_proyectos'), $other)->getJson('/api/proyectos/PCL/seguridad/cobertura')->assertNotFound();
+    }
+
     public function test_production_needs_the_leader_and_a_reason_and_datasets_are_versioned(): void
     {
         $this->prepare();

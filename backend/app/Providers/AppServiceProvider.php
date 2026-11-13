@@ -5,12 +5,15 @@ namespace App\Providers;
 use App\Models\Issue;
 use App\Models\WorkflowState;
 use App\Support\Delivery\Findings;
+use App\Support\Lifecycle\LifecycleSummaryCache;
 use App\Support\Mail\PlatformMail;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -34,6 +37,15 @@ class AppServiceProvider extends ServiceProvider
         // La sesión va por cookie. Los tokens «Bearer» que existen (CI y runners) los revisa su propio
         // controlador; Sanctum no debe tratarlos como tokens de API suyos.
         Sanctum::getAccessTokenFromRequestUsing(fn () => null);
+
+        // S36 · D-36-4: cualquier cambio de un proyecto borra su resumen guardado del Ciclo de vida.
+        Event::listen(['eloquent.saved: *', 'eloquent.deleted: *'], function (string $event, array $payload): void {
+            if (($payload[0] ?? null) instanceof Model) {
+                // Después de confirmar: si se borrara dentro de la transacción, una lectura paralela podría volver a guardar lo viejo.
+                $model = $payload[0];
+                DB::afterCommit(fn () => LifecycleSummaryCache::touched($model));
+            }
+        });
 
         // S15: en producción no se envía correo a dominios reservados que no existen (las cuentas de la
         // demostración usan @gsc.test): rebotarían y dañarían la reputación del remitente.

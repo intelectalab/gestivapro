@@ -29,3 +29,6 @@
   .tm-table td { border: 0; padding: 0; }
   .tm-table td.tm-c { grid-row: span 4; }
 }
+/* S36 · EXT-01: pruebas automáticas de apps con IA dentro de «App con IA». */
+.cv-sub { margin: 18px 0 4px; font-size: 14px; font-weight: 600; }
+.cv-run { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

@@ -2,6 +2,8 @@
 
 namespace App\Support\Security;
 
+use App\Models\AiProfile;
+use App\Models\AiTestRun;
 use App\Models\Audit;
 use App\Models\AuditResult;
 use App\Models\AuditStandard;
@@ -98,7 +100,33 @@ class Coverage
             'audit' => $audit ? ['id' => $audit->id, 'code' => $audit->code, 'title' => $audit->title, 'status' => $audit->status] : null,
             'standard_id' => $std?->id,
             'controls' => $controls->map(fn ($c) => ['code' => $c->code, 'title' => $c->title, 'result' => $results[$c->id]->result ?? 'pendiente'])->values(),
+            'apps' => $this->aiApps($project),
         ];
+    }
+
+    /**
+     * S36 · EXT-01: la lista manual para LLM se complementa con las pruebas automáticas de S34. Por cada
+     * activo del proyecto con perfil IA, su última ejecución (sin casos ni respuestas, solo el resultado).
+     *
+     * @return list<array{id: int, name: string, environment: string|null, last_run: array<string, mixed>|null}>
+     */
+    private function aiApps(Project $project): array
+    {
+        $assets = SecAsset::where('project_id', $project->id)->whereIn('kind', SecAsset::NEEDS_LETTER)->where('active', true)->orderBy('name')->get(['id', 'name']);
+        $profiles = AiProfile::whereIn('asset_id', $assets->pluck('id')->all() ?: [0])->get(['asset_id', 'environment'])->keyBy('asset_id');
+        // Solo la última ejecución de cada activo (un proyecto puede tener miles).
+        $latest = AiTestRun::selectRaw('max(id)')->whereIn('asset_id', $profiles->keys()->all() ?: [0])->groupBy('asset_id');
+        $runs = AiTestRun::whereIn('id', $latest)->get(['id', 'asset_id', 'status', 'total', 'passed', 'pass_pct', 'regression', 'created_at'])->keyBy('asset_id');
+
+        return $assets->filter(fn (SecAsset $a) => $profiles->has($a->id))->map(fn (SecAsset $a) => [
+            'id' => $a->id,
+            'name' => $a->name,
+            'environment' => $profiles[$a->id]->environment,
+            'last_run' => ($r = $runs[$a->id] ?? null) ? [
+                'status' => $r->status, 'total' => $r->total, 'passed' => $r->passed, 'pass_pct' => $r->pass_pct,
+                'regression' => (bool) $r->regression, 'created_at' => $r->created_at?->toIso8601String(),
+            ] : null,
+        ])->values()->all();
     }
 
     private function cloud(Collection $assets, Collection $findings, Collection $ran): array

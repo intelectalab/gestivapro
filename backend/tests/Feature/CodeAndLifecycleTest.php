@@ -9,6 +9,7 @@ use App\Models\Environment;
 use App\Models\Issue;
 use App\Models\IssueType;
 use App\Models\Organization;
+use App\Models\OrgSetting;
 use App\Models\Repository;
 use App\Models\Role;
 use App\Models\User;
@@ -18,6 +19,7 @@ use App\Models\Webhook;
 use App\Models\WorkflowState;
 use App\Support\Auth\Totp;
 use App\Support\Delivery\DeploymentRegistry;
+use App\Support\Lifecycle\LifecycleSummaryCache;
 use App\Support\Network\PublicAddress;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Database\QueryException;
@@ -88,6 +90,41 @@ class CodeAndLifecycleTest extends TestCase
         // Antes se leía la membresía (y su rol y permisos) unas tres veces por proyecto: 12 con 4 proyectos.
         // Ahora, una vez en la pantalla y las de los filtros de entrada del pedido.
         $this->assertLessThanOrEqual(3, $memberships);
+    }
+
+    /** S36 · D-36-4: el resumen de cada proyecto se guarda 5 minutos y se recalcula apenas cambia algo del proyecto. */
+    public function test_the_lifecycle_overview_keeps_each_summary_until_the_project_changes(): void
+    {
+        $phaseReads = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->getJson('/api/ciclo-de-vida')->assertOk()->assertJsonPath('data.0.key', 'PCL');
+            $n = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'from "lifecycle_phases"'))->count();
+            DB::disableQueryLog();
+
+            return $n;
+        };
+
+        $this->assertGreaterThan(0, $phaseReads());
+        $this->assertSame(0, $phaseReads()); // guardado: no recalcula
+
+        // Un cambio del proyecto (una versión nueva) borra su resumen.
+        $this->postJson('/api/proyectos/PCL/versiones', ['name' => '1.0'])->assertCreated();
+        $this->assertGreaterThan(0, $phaseReads());
+        $this->assertSame(0, $phaseReads());
+
+        // Un cambio en los ajustes de la organización vale para todos sus proyectos.
+        $this->asSystem(fn () => (new OrgSetting)->forceFill(['org_id' => $this->org->id, 'key' => 'delivery', 'value' => ['require_threat_model' => true]])->save());
+        $this->assertGreaterThan(0, $phaseReads());
+
+        // Lo que cambia solo con el tiempo: a los 5 minutos se vuelve a calcular.
+        $this->assertSame(0, $phaseReads());
+        Carbon::setTestNow(now()->addSeconds(LifecycleSummaryCache::TTL_SECONDS + 1));
+        $this->assertGreaterThan(0, $phaseReads());
+
+        // Lo guardado de un proyecto no se muestra a quien no lo ve.
+        $client = $this->addToProject('cliente');
+        $this->actingInOrg($client, $this->org)->getJson('/api/ciclo-de-vida')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_another_organization_cannot_reach_code_versions_or_deployments(): void

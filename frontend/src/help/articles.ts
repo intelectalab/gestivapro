@@ -197,6 +197,56 @@ export const ARTICLES: HelpArticle[] = [
     ],
     fail: 'si una ejecución queda «en cola», revisa que haya un runner de IA conectado (runner/docker-compose.yml, perfil «ia») y que la política de pruebas activas permita la hora actual.',
   },
+  // ——— S36 · Guías de cobertura ampliada (HLP-05 del kit 1.8) ———
+  {
+    slug: 'evaluar-apis-movil-y-llm',
+    title: 'Evaluar APIs, apps móviles y apps con IA',
+    cat: STD,
+    aud: 'todos',
+    goto: '/proyectos/:key/seguridad/cobertura',
+    match: [/^\/proyectos\/[^/]+\/seguridad\/cobertura/],
+    intro: 'Cobertura ampliada revisa lo que no es código ni sitio web: APIs, apps móviles y sistemas con un chatbot o asistente. Cada punto dice si tiene hallazgos, si se probó sin encontrar nada o si todavía no se probó.',
+    steps: [
+      'API: registra la API en Activos, sube su definición OpenAPI y la carta de autorización vigente. «Escanear la API» corre ZAP sobre cada ruta y ordena lo encontrado según el OWASP API Top 10.',
+      'App móvil: sube el APK (Android) o el IPA (iPhone) y pulsa «Analizar la app». MobSF la revisa sin instalarla y ordena lo encontrado según MASVS (datos guardados, conexiones, permisos, claves dentro de la app).',
+      'App con IA: la lista OWASP Top 10 para LLM es manual. El auditor la evalúa con evidencia dentro de una auditoría que use esa norma.',
+      'Debajo de la lista están las pruebas automáticas de cada app con perfil IA: la fecha de la última, cuántos casos superó y si hubo regresión. Se manejan en Seguridad › Apps con IA.',
+      'Todo lo encontrado entra como hallazgo normal: se atiende, se asigna y cuenta para el Estándar mínimo igual que lo demás.',
+    ],
+    fail: 'si «Escanear la API» no se puede pulsar, falta la definición OpenAPI o la carta de autorización venció. Si una app con IA no aparece en las pruebas automáticas, todavía no tiene perfil IA.',
+  },
+  {
+    slug: 'nube-y-datos-personales',
+    title: 'Nube y datos personales',
+    cat: STD,
+    aud: 'todos',
+    goto: '/proyectos/:key/seguridad/cobertura?area=nube',
+    intro: 'Cómo revisar la configuración de la nube del proyecto y dónde aparecen datos personales en el código, los datos de prueba y los registros.',
+    steps: [
+      'Nube: registra la cuenta como activo de tipo nube y guarda credenciales de solo lectura. Se guardan cifradas y se usan solo durante la revisión.',
+      '«Revisar la nube» corre Prowler: buckets públicos, usuarios sin segundo factor, registros apagados, puertos abiertos y otros errores comunes de configuración. Los resultados se agrupan por problema.',
+      'Datos personales: reglas propias buscan DNI, RUC, correos, teléfonos y números de tarjeta. Cada hallazgo muestra dónde está, siempre enmascarado.',
+      'Saca esos datos del código y de los datos de prueba; en los registros, enmascáralos antes de escribirlos.',
+    ],
+    fail: 'usa una cuenta de solo lectura: nunca guardes credenciales que puedan cambiar la nube. La revisión de datos personales es una interpretación técnica de la Ley 29733; la validación legal la hace un especialista.',
+  },
+  {
+    slug: 'modelado-de-amenazas',
+    title: 'Modelo de amenazas paso a paso',
+    cat: STD,
+    aud: 'todos',
+    goto: '/proyectos/:key/modelo-amenazas',
+    match: [/^\/proyectos\/[^/]+\/modelo-amenazas/],
+    intro: 'Antes de construir, se piensa qué puede salir mal y cómo se evita. Se usa STRIDE: suplantación, manipulación, repudio, divulgación de información, denegación de servicio y elevación de privilegios.',
+    steps: [
+      'Recorre las seis letras y escribe las amenazas que aplican. Ejemplo: «Ver pagos de otra persona cambiando el número en la dirección» (divulgación de información).',
+      'Para cada amenaza escribe su control. Ejemplo: «Revisar en el servidor que el pago sea de quien lo pide».',
+      'Marca el riesgo que queda después del control: bajo, medio o alto.',
+      'Si tienes un diagrama, enlaza la página de Documentación donde está.',
+      'Quien lidera el proyecto aprueba el modelo. Con eso, la puerta «Modelo de amenazas aprobado» del ciclo de vida queda en verde.',
+    ],
+    fail: 'no se puede aprobar si alguna amenaza no tiene control. Cualquier cambio después de aprobar lo devuelve a «por aprobar». Si la organización lo exige, la fase que tiene esa puerta (según el modelo de ciclo: Diseño en cascada, Construcción en ágil) no se puede aprobar sin el modelo aprobado, salvo que el proyecto permita avanzar con puertas pendientes.',
+  },
   {
     slug: 'errores-recurrentes',
     title: 'Errores recurrentes: biblioteca de defectos y reglas propias',
@@ -942,6 +992,23 @@ $valida = hash_equals($esperada, $_SERVER['HTTP_X_GESTIVAPRO_SIGNATURE'] ?? '') 
     fail: 'si falta una incidencia, revisa que esté asignada a ti.',
   },
 
+  // ——— S36 · Segundo factor y firma (HLP-05) ———
+  {
+    slug: 'segundo-factor-y-firma',
+    title: 'Segundo factor y firma de entregas',
+    cat: 'Primeros pasos',
+    aud: 'todos',
+    goto: '/mi-cuenta/segundo-factor',
+    match: [/^\/mi-cuenta\/segundo-factor/],
+    intro: 'El segundo factor es un código de 6 cifras que cambia cada 30 segundos en una app autenticadora del celular. Además de protegerte al ingresar, sirve de firma en las acciones delicadas.',
+    steps: [
+      'Instala una app autenticadora (Google Authenticator, Microsoft Authenticator u otra), escanea el código QR y escribe el código que muestra.',
+      'Guarda los 8 códigos de recuperación fuera del celular. Cada uno sirve una sola vez.',
+      'Se te pide el código para firmar: aprobar una entrega, desplegar a Producción, forzar una entrega, emitir o revocar un informe de auditoría, exportar todo y cerrar la cuenta.',
+      'Cada firma queda en la bitácora con tu nombre y la hora. Los informes emitidos llevan además su huella SHA-256 y un código QR para verificarlos.',
+    ],
+    fail: 'si perdiste el celular, ingresa con un código de recuperación y vuelve a activar el segundo factor con el celular nuevo. Por eso, cuando te queden pocos códigos, genera unos nuevos en Mi cuenta (pide tu contraseña).',
+  },
   // ——— Primeros pasos y cuenta (S1) ———
   {
     slug: 'mi-cuenta',
@@ -1124,6 +1191,39 @@ $valida = hash_equals($esperada, $_SERVER['HTTP_X_GESTIVAPRO_SIGNATURE'] ?? '') 
     ],
     fail: 'si la prueba falla, revisa el servidor, el puerto (Elastic Email usa 2525), el usuario y la clave; si los correos llegan a spam, faltan los registros SPF y DKIM del dominio.',
   },
+  // ——— S36 · Registro y cuenta (HLP-06) ———
+  {
+    slug: 'registro-y-prueba',
+    title: 'Registro de la empresa y prueba gratuita',
+    cat: 'Primeros pasos',
+    aud: 'todos',
+    intro: 'Cómo una empresa nueva crea su cuenta de GestivaPro y qué pasa durante los 14 días de prueba.',
+    steps: [
+      'En la pantalla de ingreso, pulsa «Prueba gratis» y llena los datos de la empresa y de quien será su administrador.',
+      'Llega un correo con un enlace: ábrelo para confirmar y activar la cuenta (la contraseña se elige en el formulario). Si no llega en unos minutos, revisa el correo no deseado.',
+      'La prueba dura 14 días, sin tarjeta y sin cobros. Avisamos 3 días antes de que venza.',
+      'Primeros pasos: activa tu segundo factor, invita a tu equipo en Configuración › Usuarios y crea tu primer proyecto desde una plantilla.',
+      'Si la prueba vence sin pago, la cuenta queda en solo lectura: todo se ve y se puede exportar, pero no se crea nada nuevo.',
+    ],
+    fail: 'si la pantalla dice que el registro todavía no está abierto, tu empresa necesita una invitación: pide al administrador de su cuenta que te invite.',
+  },
+  {
+    slug: 'exportar-o-cerrar-cuenta',
+    title: 'Exportar los datos o cerrar la cuenta',
+    cat: 'Configuración',
+    aud: 'administrador',
+    goto: '/plan-y-pagos',
+    show: canSettings,
+    intro: 'Tus datos son tuyos: puedes llevártelos en cualquier momento y cerrar la cuenta con un plazo para arrepentirte.',
+    steps: [
+      'En Plan y pagos, «Exportar todo» descarga un ZIP con todas las tablas de la organización en JSON, las incidencias y los hallazgos en CSV y los archivos adjuntos. No incluye claves ni contraseñas.',
+      'Se pide el código del segundo factor y la descarga queda en la bitácora. Guarda el ZIP en un lugar seguro.',
+      '«Cerrar la cuenta» también pide el segundo factor. La cuenta queda en solo lectura, se detiene el cobro automático y se borra a los 30 días.',
+      'Antes de esos 30 días puedes reactivarla. Te recomendamos exportar primero.',
+      'Al borrarse, los informes de auditoría ya emitidos se siguen pudiendo verificar con su código QR.',
+    ],
+    fail: 'una cuenta en solo lectura (prueba vencida o pago atrasado) también puede exportar todo.',
+  },
   {
     slug: 'plan-y-pagos',
     title: 'Plan, pagos y cuenta',
@@ -1159,8 +1259,11 @@ $valida = hash_equals($esperada, $_SERVER['HTTP_X_GESTIVAPRO_SIGNATURE'] ?? '') 
 
 const BY_SLUG = new Map(ARTICLES.map((a) => [a.slug, a]))
 
+/** S36 · Nombres del kit 1.8 (docs/audit/14) que ya tenían su guía con otro nombre. */
+const KIT_ALIASES: Record<string, string> = { 'planes-y-pagos': 'plan-y-pagos', 'metricas-del-negocio': 'negocio-y-planes' }
+
 export function articleBySlug(slug: string | undefined): HelpArticle | undefined {
-  return slug ? BY_SLUG.get(slug) : undefined
+  return slug ? BY_SLUG.get(slug) ?? BY_SLUG.get(KIT_ALIASES[slug] ?? '') : undefined
 }
 
 /** Artículo que corresponde a una dirección (o undefined: se abre el índice). */

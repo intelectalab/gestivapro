@@ -8,12 +8,13 @@ import { useApi } from '../../lib/useApi'
 import { CredentialsModal, FileModal, SecurityShell, type Asset } from './SecurityPages'
 import './coverage.css'
 
+type AiApp = { id: number; name: string; environment: string | null; last_run: { status: string; total: number; passed: number; pass_pct: number | null; regression: boolean; created_at: string | null } | null }
 type State = 'hallazgos' | 'sin_hallazgos' | 'sin_probar'
 type Category = { code: string; label: string; findings: number; state: State }
 type Coverage = {
   api: { assets: { id: number; name: string; has_spec: boolean; spec_name: string | null; has_auth: boolean; authorization_valid: boolean }[]; categories: Category[] }
   movil: { assets: { id: number; name: string; has_file: boolean; file_name: string | null }[]; categories: Category[] }
-  llm: { audit: { id: number; code: string; title: string; status: string } | null; standard_id: number | null; controls: { code: string; title: string; result: string }[] }
+  llm: { audit: { id: number; code: string; title: string; status: string } | null; standard_id: number | null; controls: { code: string; title: string; result: string }[]; apps: AiApp[] }
   nube: { assets: { id: number; name: string; provider: string | null; has_credentials: boolean; tested: boolean }[]; groups: { title: string; findings: number; priority: string }[] }
   datos: { id: number; title: string; where: string | null; masked: string | null; priority: string }[]
 }
@@ -27,6 +28,22 @@ function StateChip({ c }: { c: Category }) {
   if (c.state === 'hallazgos') return <Chip tone="crit">{c.findings === 1 ? '1 hallazgo' : `${c.findings} hallazgos`}</Chip>
   if (c.state === 'sin_hallazgos') return <Chip tone="ok">Sin hallazgos</Chip>
   return <Chip tone="media">Sin probar</Chip>
+}
+
+/** S36 · EXT-01: resultado de la última prueba automática de una app con IA (S34). */
+function lastRun(app: AiApp): React.ReactNode {
+  const r = app.last_run
+  if (!r) return <Chip tone="gris">Sin pruebas</Chip>
+  if (r.status === 'en_cola') return <Chip tone="gris">En cola</Chip>
+  if (r.status !== 'terminado') return <Chip tone="crit">Falló</Chip>
+  const when = r.created_at ? new Date(r.created_at).toLocaleDateString('es-PE') : ''
+  const failed = r.total - r.passed
+  return (
+    <span className="cv-run">
+      <span className="muted">{when} · {r.passed} de {r.total} superados</span>
+      {r.regression ? <Chip tone="crit">Regresión</Chip> : <Chip tone={failed > 0 ? 'alta' : 'ok'}>{failed > 0 ? `${failed} con falla` : 'Todo bien'}</Chip>}
+    </span>
+  )
 }
 
 function Rows({ items }: { items: { key: string; label: string; right: React.ReactNode }[] }) {
@@ -140,6 +157,14 @@ export function CoverageTab() {
                 <div className="cv-actions"><Link className="btn s" to="/auditorias">Ir a Auditorías</Link></div>
               </div>
             )}
+            <h3 className="cv-sub">Pruebas automáticas</h3>
+            <p className="muted cv-intro">La lista de arriba es manual. Las pruebas automáticas atacan la app con IA con casos de inyección, filtración de datos y uso indebido de herramientas, y se manejan en Apps con IA.</p>
+            {data.llm.apps.length > 0 ? (
+              <Rows items={data.llm.apps.map((a) => ({ key: String(a.id), label: `${a.name}${a.environment === 'produccion' ? ' · producción' : ''}`, right: lastRun(a) }))} />
+            ) : (
+              <div className="cv-empty">Ninguna app de este proyecto tiene perfil IA todavía.</div>
+            )}
+            <div className="cv-actions"><Link className="btn s" to={`/proyectos/${project.key}/seguridad/ia`}>Ir a Apps con IA</Link></div>
           </Card>
           )}
 

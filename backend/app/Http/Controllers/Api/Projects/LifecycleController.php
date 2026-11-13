@@ -10,6 +10,7 @@ use App\Models\LifecycleGate;
 use App\Models\Project;
 use App\Support\Audit\AuditLogger;
 use App\Support\Lifecycle\Lifecycle;
+use App\Support\Lifecycle\LifecycleSummaryCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,8 @@ class LifecycleController extends ProjectBaseController
         $projects = $this->projects->visibleQuery($user)->where('status', '!=', 'archivado')->orderByRaw('lower(name)')->get()
             ->filter(fn (Project $p) => $this->projects->can($user, $p, 'code_view'));
 
-        return response()->json(['data' => $projects->map(function (Project $p) use ($lifecycle) {
+        // S36 · D-36-4: el resumen de cada proyecto se guarda 5 minutos y se borra apenas cambia algo del proyecto.
+        return response()->json(['data' => $projects->map(fn (Project $p) => LifecycleSummaryCache::remember($p, function () use ($p, $lifecycle) {
             $state = $lifecycle->evaluate($p);
 
             return [
@@ -40,7 +42,7 @@ class LifecycleController extends ProjectBaseController
                 'gates_total' => $state['gates_total'],
                 'blocked_by' => $state['blocked_by'],
             ];
-        })->values()]);
+        }))->values()]);
     }
 
     public function show(Request $request, Project $project, Lifecycle $lifecycle): JsonResponse
