@@ -37,6 +37,8 @@ services:
     image: clamav/clamav:1.4
     container_name: tfa_clamav
     restart: unless-stopped
+    # Usa ~950 MB y al recargar las firmas de cada día tiene dos copias un momento: con 1,5 GB lo mataban (17/11/2026).
+    mem_limit: 2560m
     ports:
       - "127.0.0.1:3310:3310"
     volumes:

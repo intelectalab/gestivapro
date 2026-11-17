@@ -19,6 +19,7 @@ Producción en **https://epsoftware.intelectalab.com**, en el servidor `licoria`
 4. Pool de PHP, sitio de nginx (primero solo HTTP), certificado con `certbot certonly --webroot -w /var/www/letsencrypt -d epsoftware.intelectalab.com`, luego HTTPS.
 5. `scripts/deploy.sh` (código, pantallas, dependencias, migraciones).
 6. Docker solo para ClamAV y el runner de código y web, con límite de memoria (S15-3).
+   - ClamAV: `docker run -d --name tfa_clamav --restart unless-stopped --memory 2560m --memory-swap 2560m -p 127.0.0.1:3310:3310 -v tfa_clamav:/var/lib/clamav clamav/clamav:1.4`. No bajar de 2,5 GB: usa unos 950 MB y al recargar las firmas diarias necesita casi el doble (con 1,5 GB lo mataban cada noche, visto el 17/11/2026). En un contenedor ya creado: `docker update --memory 2560m --memory-swap 2560m tfa_clamav` (sin reiniciar).
 7. Superadministrador real con `php artisan tfa:superadmin` (invitación por correo, S1) y la organización interna GSC.
 8. `BACKUP_KEY` propia y guardada **fuera del servidor**, junto con `APP_KEY`.
 
