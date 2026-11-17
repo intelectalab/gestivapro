@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from './ui'
 
 /** Mensaje de error o de éxito dentro de una tarjeta o formulario. */
@@ -9,6 +10,15 @@ export function Notice({ tone = 'error', children }: { tone?: 'error' | 'ok' | '
       {children}
     </div>
   )
+}
+
+/**
+ * Lo que flota sobre toda la pantalla (ventanas, paneles y avisos) se dibuja directo en <body>. Si se dibujara
+ * dentro de la barra superior, su desenfoque de fondo lo encerraría ahí: la ventana de «+ Nuevo proyecto» se
+ * centraba sobre la barra y salía cortada arriba (visto en producción el 17/11/2026).
+ */
+function onTop(node: ReactNode): ReactNode {
+  return typeof document === 'undefined' ? node : createPortal(node, document.body)
 }
 
 /** Ventana modal accesible: se cierra con Escape y devuelve el foco al cerrar. */
@@ -28,14 +38,14 @@ export function Modal({ title, open, onClose, children, footer }: { title: strin
   }, [open, onClose])
 
   if (!open) return null
-  return (
+  return onTop(
     <div className="tf-modal" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref}>
         <h2 style={{ fontSize: 18 }}>{title}</h2>
         {children}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{footer ?? <Button onClick={onClose}>Cerrar</Button>}</div>
       </div>
-    </div>
+    </div>,
   )
 }
 
@@ -47,10 +57,10 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
     return () => clearTimeout(t)
   }, [message, onDone])
 
-  return (
+  return onTop(
     <div id="tf-toast" className={message ? 'show' : ''} role="status" aria-live="polite">
       {message}
-    </div>
+    </div>,
   )
 }
 
@@ -102,13 +112,13 @@ export function SidePanel({ title, open, onClose, children, footer }: { title: s
     }
   }, [open, onClose])
   if (!open) return null
-  return (
+  return onTop(
     <div className="tf-panel-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside ref={ref} className="tf-panel" role="dialog" aria-modal="true" aria-label={title}>
         <header><h2 style={{ fontSize: 17, margin: 0 }}>{title}</h2><Button small onClick={onClose} aria-label="Cerrar panel">✕</Button></header>
         <div className="tf-panel-body">{children}</div>
         {footer && <footer>{footer}</footer>}
       </aside>
-    </div>
+    </div>,
   )
 }
