@@ -33,6 +33,11 @@ Schedule::command('tfa:files-scan')->everyFiveMinutes()->withoutOverlapping();
 
 // S7b: la cola de trabajos (correos de avisos con reintentos) se atiende cada minuto sin un proceso aparte.
 Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')->everyMinute()->withoutOverlapping();
+// S37: la cola «ia» (verificación con IA) va aparte: cada consulta puede tardar minutos y no debe atrasar correos ni avisos.
+Schedule::command('queue:work ia --queue=ia --stop-when-empty --tries=1 --timeout=360 --max-time=50')->everyMinute()->withoutOverlapping(10)->runInBackground();
+// S37: verificaciones sin avance (2 h) o sin runner (24 h) se cierran; los trabajos fallidos de las colas se borran a los 7 días.
+Schedule::command('tfa:verificaciones-barrido')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('queue:prune-failed --hours=168')->dailyAt('03:40');
 // S7b: recordatorios (resumen de tareas e incidencias por vencer) y limpieza de la papelera (30 días).
 Schedule::command('tfa:reminders')->dailyAt('07:45')->withoutOverlapping();
 Schedule::command('tfa:trash-purge')->dailyAt('03:30')->withoutOverlapping();

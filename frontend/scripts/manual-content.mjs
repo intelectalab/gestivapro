@@ -128,6 +128,8 @@ export const SCREENS = {
   entregasOrg: { path: '/entregas', title: 'Entregas (expedientes de todos los proyectos)', as: 'lider', wait: 'Expedientes' },
   entregasProyecto: { path: '/proyectos/PCL/entregas', title: 'Expedientes de entrega del proyecto', as: 'lider', wait: 'Política de entregas' },
   pruebas: { path: '/proyectos/PCL/pruebas', title: 'Pruebas del proyecto', as: 'lider', wait: 'Pruebas' },
+  // S37 · Verificación con IA (la demo trae una corrida de ejemplo ya terminada y la abre).
+  verificacionIa: { path: '/proyectos/PCL/verificacion-ia', title: 'Verificación con IA', as: 'lider', wait: 'Verificar avance', prepare: 'openVerification' },
   calidad: { path: '/calidad', title: 'Centro de calidad', as: 'lider', wait: 'Lo mío' },
   matriz: { path: '/proyectos/PCL/seguridad/matriz', title: 'Matriz de controles para pentest', as: 'lider', wait: 'Matriz de controles' },
   appsIa: { path: '/proyectos/PCL/seguridad/ia', title: 'Seguridad de apps con IA', as: 'lider', wait: 'Casos base de GestivaPro' },
@@ -310,6 +312,10 @@ const DELIVERY_LEAD = [
     'La aprobación independiente la hace alguien que no es autor del PR, con su segundo factor, y queda atada al commit: un commit nuevo la anula. Las excepciones tienen responsable y vencimiento; los secretos nunca admiten excepción.',
   ], 'entregasProyecto'),
   P('Entregas de todos los proyectos', ['En el menú Entregas ves los expedientes de los proyectos donde ves el código, con su estado y su compuerta.'], 'entregasOrg'),
+  P('Verificación con IA', [
+    '«Verificar avance» responde si lo marcado como terminado está en el código: elige una versión o un sprint, pulsa «Calcular costo» y luego «Correr verificación». Cada incidencia queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado», con cada criterio marcado ✓ o ✗ y el archivo que lo muestra. Las que no tienen código vinculado no gastan IA.',
+    'Nada cambia solo: tú decides «Revisado, está bien» o «Reabrir». «Revisión completa» (solo el líder) revisa todo el repositorio por partes contra los requisitos y las reglas de seguridad; antes de correr ves cuántos tokens costará y, si pasa de 40 partes, eliges carpetas.',
+  ], 'verificacionIa'),
   P('Pruebas', ['Los resultados JUnit que envía el CI quedan por commit, con los criterios de aceptación que cubre cada prueba. QA registra los casos manuales con su evidencia; el mapa de suites dice qué pruebas corren según los archivos que toca un PR.'], 'pruebas'),
   P('Centro de calidad', ['Una bandeja por rol con lo que te toca revisar (dirección técnica, QA, seguridad y lo tuyo) e indicadores: defectos escapados a Producción, hallazgos reabiertos y fusionados sin aprobación.'], 'calidad'),
   P('Matriz de controles e informes para pentest', ['En Seguridad › Matriz de controles armas la lista permanente del proyecto (ASVS 5.0 en español) según el nivel y la tecnología. En Informes emites el informe de preparación para pentest y el de calidad por versión, con huella y QR; se publican en el portal del cliente solo a mano.'], 'matriz'),

@@ -20,7 +20,7 @@ type Usage = {
 }
 type Data = {
   usages: Usage[]; providers: Record<string, string>; default_models: Record<string, string>
-  budget: { monthly_tokens: number; used: number; retention_days: number }
+  budget: { monthly_tokens: number; used: number; retention_days: number; usd_per_million: number }
   usage_month: { usage: string; calls: number; tokens: number }[]
   precision: { provider: string; model: string; confirmed: number; decided: number; percent: number | null }[]
 }
@@ -104,6 +104,7 @@ function UsageCard({ item, data, onSaved }: { item: Usage; data: Data; onSaved: 
 
 function BudgetCard({ budget, onSaved }: { budget: Data['budget']; onSaved: () => void }) {
   const [cap, setCap] = useState(String(budget.monthly_tokens))
+  const [price, setPrice] = useState(budget.usd_per_million ? String(budget.usd_per_million) : '')
   const form = useSubmit()
   const pct = budget.monthly_tokens ? Math.min(100, Math.round((100 * budget.used) / budget.monthly_tokens)) : 0
   return (
@@ -111,7 +112,8 @@ function BudgetCard({ budget, onSaved }: { budget: Data['budget']; onSaved: () =
       <span style={{ fontSize: 14 }}>Usado este mes: <b>{budget.used.toLocaleString('es-PE')}</b> de {budget.monthly_tokens ? budget.monthly_tokens.toLocaleString('es-PE') : 'sin tope'} ({pct} %)</span>
       <div className="as-form">
         <TextField label="Tokens por mes (todas las IA juntas)" type="number" min={0} value={cap} onChange={(e) => setCap(e.target.value)} hint="Al 80 % se avisa a los administradores y al 100 % se detiene. 0 = sin tope." error={form.field('monthly_tokens')} />
-        <div><Button disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.put<{ message: string }>('/org/ia/tope', { monthly_tokens: Number(cap) })).data.message; onSaved(); return m })}>Guardar tope</Button></div>
+        <TextField label="Precio aproximado (US$ por millón de tokens, opcional)" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} hint="Solo para mostrar en dólares cuánto costaría una verificación con IA antes de correrla. Usa el precio de tu proveedor; vacío = no mostrar dólares." error={form.field('usd_per_million')} />
+        <div><Button disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.put<{ message: string }>('/org/ia/tope', { monthly_tokens: Number(cap), usd_per_million: price === '' ? null : Number(price) })).data.message; onSaved(); return m })}>Guardar tope</Button></div>
         <Notice tone="ok">{form.ok}</Notice>
       </div>
       <span className="muted" style={{ fontSize: 13 }}>Lo que se envía y lo que responde la IA se borra a los {budget.retention_days} días; el registro de cada llamada (proveedor, modelo, tokens) se conserva.</span>

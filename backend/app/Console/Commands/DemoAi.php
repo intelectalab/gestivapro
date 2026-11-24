@@ -2,12 +2,17 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AcceptanceCriterion;
+use App\Models\AiVerification;
+use App\Models\AiVerificationItem;
+use App\Models\Issue;
 use App\Models\Project;
 use App\Models\RepoCommit;
 use App\Models\RepoPullRequest;
 use App\Models\Repository;
 use App\Models\SbomComponent;
 use App\Models\SecAsset;
+use App\Models\User;
 use App\Support\Ai\SuspiciousDeps;
 
 /**
@@ -45,5 +50,41 @@ class DemoAi
             $component = SbomComponent::firstOrCreate(['asset_id' => $asset->id, 'ecosystem' => 'npm', 'name' => 'lodahs'], ['project_id' => $project->id, 'version' => '1.0.2', 'purl' => 'pkg:npm/lodahs@1.0.2', 'license' => 'MIT', 'license_status' => 'permitida', 'first_seen_at' => now()->subDays(6)]);
             app(SuspiciousDeps::class)->open($component, 'nombre casi igual a «lodash»');
         }
+        $this->verification($project);
+    }
+
+    /** S37 · Una verificación del avance ya terminada (sin llamar a la IA), para ver la pantalla y el manual con datos. */
+    private function verification(Project $project): void
+    {
+        if (AiVerification::where('project_id', $project->id)->exists()) {
+            return;
+        }
+        // Primero las terminadas; si la demo tiene menos de tres, se completa con otras para mostrar los tres casos.
+        $done = Issue::where('project_id', $project->id)->whereHas('type', fn ($q) => $q->where('key', '!=', 'requisito'))
+            ->orderByRaw("(select case when category = 'terminado' then 0 else 1 end from workflow_states where workflow_states.id = issues.status_id)")
+            ->orderBy('number')->limit(3)->get();
+        if ($done->isEmpty()) {
+            return;
+        }
+        $carla = User::where('email', 'carla@gsc.test')->first();
+        $run = AiVerification::create(['project_id' => $project->id, 'kind' => 'avance', 'status' => 'terminado', 'scope' => ['version_id' => null, 'sprint_id' => null],
+            'estimate_tokens' => 18400, 'parts_total' => 2, 'parts_done' => 2, 'tokens_used' => 16950, 'requested_by' => $carla?->id,
+            'summary' => ['provider' => 'anthropic', 'model' => 'claude-opus-5-5'], 'started_at' => now()->subHours(2), 'finished_at' => now()->subHours(2)->addMinutes(3)]);
+        $examples = [
+            ['cumple', [['met' => true, 'evidence' => 'El controlador filtra los pagos por el usuario que inicia sesión.', 'file' => 'app/Http/Controllers/PagoController.php', 'line' => 42]], null],
+            ['parcial', [['met' => true, 'evidence' => 'La lista muestra fecha, monto y estado.', 'file' => 'resources/js/pages/Pagos.tsx', 'line' => 18], ['met' => false, 'evidence' => 'No hay ninguna ruta ni botón para exportar a Excel.', 'file' => null, 'line' => null]], 'Falta la exportación que pedía el segundo criterio.'],
+            ['sin_codigo', [], 'No tiene commits ni pull requests vinculados (se vinculan escribiendo la clave de la incidencia en el commit o el PR).'],
+        ];
+        foreach ($done->values() as $i => $issue) {
+            [$verdict, $rows, $note] = $examples[$i];
+            $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->orderBy('position')->get();
+            $list = [];
+            foreach ($rows as $k => $row) {
+                $list[] = ['id' => $criteria[$k]->id ?? null, 'text' => $criteria[$k]->text ?? ($k === 0 ? 'El cliente ve solo sus pagos' : 'Se puede exportar a Excel'), 'met' => $row['met'], 'evidence' => $row['evidence'], 'file' => $row['file'], 'line' => $row['line']];
+            }
+            AiVerificationItem::create(['verification_id' => $run->id, 'issue_id' => $issue->id, 'verdict' => $verdict, 'criteria' => $list, 'note' => $note]);
+        }
+        $counts = AiVerificationItem::where('verification_id', $run->id)->selectRaw('verdict, count(*) as n')->groupBy('verdict')->pluck('n', 'verdict')->map(fn ($n) => (int) $n)->all();
+        $run->forceFill(['summary' => ['verdicts' => $counts, 'findings' => []] + $run->summary])->save();
     }
 }

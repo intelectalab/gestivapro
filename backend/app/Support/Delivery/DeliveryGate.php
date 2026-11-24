@@ -88,7 +88,7 @@ class DeliveryGate
         $required = self::required($settings->risk_level);
         $head = (string) $delivery->head_sha;
         $stored = DeliveryControl::with('decider:id,name')->where('delivery_id', $delivery->id)->where('head_sha', $head)->get()->keyBy('control');
-        $jobs = $head !== '' ? ScanJob::where('asset_id', $delivery->asset_id)->where('commit_sha', $head)->where('status', 'terminado')->orderByDesc('id')->get() : collect();
+        $jobs = $head !== '' ? ScanJob::where('asset_id', $delivery->asset_id)->where('commit_sha', $head)->where('status', 'terminado')->where('scope', '!=', 'revision')->orderByDesc('id')->get() : collect();
 
         $rows = [];
         foreach (static::CONTROLS as $control => [$label, $automatic]) {

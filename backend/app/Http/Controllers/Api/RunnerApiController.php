@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AiVerification;
 use App\Models\OrgRule;
 use App\Models\ScanJob;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Models\ZapAuthProfile;
+use App\Support\Ai\Verification;
 use App\Support\Defects\Defects;
 use App\Support\Network\PublicAddress;
 use App\Support\Security\DomainVerifier;
@@ -20,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -192,6 +195,9 @@ class RunnerApiController extends Controller
             if ($request->input('status') === 'fallo' && $files === []) {
                 $model->appendLog('Falló: '.($request->input('error') ?: 'sin detalle'));
                 $model->forceFill(['status' => 'fallo', 'error' => Str::limit((string) ($request->input('error') ?: 'El runner no pudo terminar.'), 490), 'finished_at' => now()])->save();
+                if (in_array('revision_ia', $model->engines ?? [], true)) {
+                    app(Verification::class)->failForJob($model, 'El runner falló: '.Str::limit((string) ($request->input('error') ?: 'sin detalle'), 300));
+                }
 
                 return response()->json(['message' => 'Registrado como fallido.']);
             }
@@ -202,6 +208,61 @@ class RunnerApiController extends Controller
             $ingest->store($model, $files);
 
             return response()->json(['message' => 'Resultados recibidos.'], 202);
+        });
+    }
+
+    /** S37 (A): una parte de la revisión completa con IA. Responde si hay que detenerse. */
+    public function reviewPart(Request $request, int $job, Verification $verification): JsonResponse
+    {
+        $model = $this->ownReviewJob($request, $job);
+        $data = Validator::make($request->all(), [
+            'index' => ['required', 'integer', 'min:1', 'max:'.Verification::MAX_PARTS],
+            'total' => ['required', 'integer', 'min:1', 'max:'.Verification::MAX_PARTS],
+            'files' => ['required', 'array', 'min:1', 'max:'.Verification::MAX_FILES_PER_PART],
+            'files.*.path' => ['required', 'string', 'max:500'],
+            'files.*.content' => ['present', 'nullable', 'string', 'max:'.Verification::MAX_FILE_BYTES],
+        ]);
+        if ($data->fails()) {
+            return response()->json(['message' => $data->errors()->first()], 422);
+        }
+
+        return $this->context->runForOrg($model->org_id, function () use ($request, $model, $verification): JsonResponse {
+            $run = AiVerification::where('scan_job_id', $model->id)->first();
+            if (! $run || $run->status === 'cancelado' || $model->stop_requested_at) {
+                return response()->json(['data' => ['stop' => true]]);
+            }
+            try {
+                $new = $verification->receivePart($run, (int) $request->input('index'), (int) $request->input('total'), array_map(fn ($f) => ['path' => (string) $f['path'], 'content' => (string) ($f['content'] ?? '')], (array) $request->input('files')));
+            } catch (RuntimeException $e) {
+                $run->forceFill(['status' => 'fallo', 'error' => Str::limit($e->getMessage(), 490), 'finished_at' => now()])->save();
+                $model->forceFill(['stop_requested_at' => now()])->save();
+
+                return response()->json(['data' => ['stop' => true], 'message' => $e->getMessage()], 422);
+            }
+            if (! $new) {
+                return response()->json(['data' => ['stop' => false, 'duplicate' => true], 'message' => 'Esa parte ya se había recibido: no se revisa ni se cobra dos veces.']);
+            }
+            $model->appendLog('Parte '.$request->input('index').' de '.$request->input('total').' entregada para la revisión con IA.');
+            $model->save();
+
+            return response()->json(['data' => ['stop' => false]]);
+        });
+    }
+
+    /** S37 (A): el runner terminó de entregar las partes. */
+    public function reviewDone(Request $request, int $job, Verification $verification): JsonResponse
+    {
+        $model = $this->ownReviewJob($request, $job);
+        $data = $request->validate(['parts' => ['required', 'integer', 'min:0', 'max:'.Verification::MAX_PARTS], 'commit' => ['nullable', 'string', 'regex:/^[0-9a-fA-F]{7,40}$/']]);
+
+        return $this->context->runForOrg($model->org_id, function () use ($model, $data, $verification): JsonResponse {
+            $model->appendLog("Revisión con IA: {$data['parts']} partes entregadas; la IA las revisa en segundo plano.");
+            $model->forceFill(['status' => 'terminado', 'commit_sha' => isset($data['commit']) ? strtolower($data['commit']) : null, 'finished_at' => now()])->save();
+            if (($run = AiVerification::where('scan_job_id', $model->id)->first()) && $run->isOpen()) {
+                $verification->runnerFinished($run, isset($data['commit']) ? strtolower($data['commit']) : null, (int) $data['parts']);
+            }
+
+            return response()->json(['message' => 'Recibido.']);
         });
     }
 
@@ -234,6 +295,17 @@ class RunnerApiController extends Controller
         $this->context->runAsSystem(fn () => $runner->forceFill(['last_seen_at' => now(), 'last_ip' => $request->ip(), 'version' => Str::limit((string) $request->header('X-Runner-Version', ''), 20, '') ?: $runner->version])->save());
 
         return $runner;
+    }
+
+    /** S37: solo un trabajo de revisión con IA acepta partes y su aviso de fin (un escaneo normal no se cierra así). */
+    private function ownReviewJob(Request $request, int $job): ScanJob
+    {
+        $model = $this->ownJob($request, $job);
+        if (! in_array('revision_ia', $model->engines ?? [], true)) {
+            abort(response()->json(['message' => 'Ese trabajo no es una revisión con IA.'], 404));
+        }
+
+        return $model;
     }
 
     private function ownJob(Request $request, int $job): ScanJob

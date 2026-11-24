@@ -37,6 +37,10 @@ const PREPARE = {
     await page.getByRole('button', { name: '+ Nueva incidencia' }).click()
     await page.getByRole('dialog').getByLabel('Título').fill('Exportar reclamos a Excel')
   },
+  async openVerification(page) {
+    await page.getByRole('button', { name: 'Ver resultado' }).first().click()
+    await page.getByText('Cumple en parte').first().waitFor()
+  },
   async inviteModal(page) {
     await page.getByRole('button', { name: '+ Invitar usuario' }).click()
     await page.getByRole('dialog').waitFor()

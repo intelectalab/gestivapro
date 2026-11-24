@@ -93,6 +93,12 @@ class Issue extends Model
         return $this->hasMany(IssueComment::class)->orderBy('id');
     }
 
+    /** S37: criterios de aceptación en orden (los usa la verificación con IA). */
+    public function criteria(): HasMany
+    {
+        return $this->hasMany(AcceptanceCriterion::class)->orderBy('position');
+    }
+
     public function version(): BelongsTo
     {
         return $this->belongsTo(Version::class);

@@ -178,6 +178,24 @@ export const ARTICLES: HelpArticle[] = [
     ],
     fail: 'los mensajes de fallo se guardan sin claves ni datos personales (se enmascaran al recibirlos).',
   },
+  // ——— S37 · Verificación con IA ———
+  {
+    slug: 'verificacion-ia',
+    title: 'Verificación con IA: avance y revisión completa',
+    cat: STD,
+    aud: 'todos',
+    goto: '/proyectos/:key/verificacion-ia',
+    match: [/^\/proyectos\/[^/]+\/verificacion-ia/],
+    intro: 'La IA compara lo programado con el código. Hay dos verificaciones: «Verificar avance» (¿lo terminado está en el código?) y «Revisión completa» (todo el repositorio contra los requisitos y las reglas de seguridad). Solo observa: decide una persona.',
+    steps: [
+      'Verificar avance: elige una versión o un sprint y pulsa «Calcular costo». Se revisan las incidencias terminadas (hasta 50) contra el código de sus commits y pull requests. Las que no tienen código vinculado se marcan «Sin código vinculado» sin gastar IA.',
+      'Cada incidencia queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado», con cada criterio marcado ✓ o ✗ y el archivo que lo muestra. Nada cambia sola: pulsa «Revisado, está bien» o «Reabrir» (vuelve a un estado en curso, con las reglas del flujo).',
+      'Revisión completa (solo el líder): elige el repositorio o el ZIP y pulsa «Calcular costo». Si pasa de 40 partes, elige solo algunas carpetas. Un runner de código la parte por carpetas; GestivaPro quita claves y datos personales y la revisa con la IA. La clave de IA no sale de GestivaPro y el código no se guarda.',
+      'El resultado dice qué requisitos (incidencias de tipo «requisito») están cubiertos, en parte o no encontrados, y lista observaciones de seguridad y calidad. Cada observación se confirma o descarta con una nota, o se convierte en incidencia o en caso de prueba.',
+      'Antes de correr se muestra cuántos tokens costará (y en dólares, si el Administrador puso el precio en Configuración › IA). Cuenta para el tope mensual de IA; si lo pasaría, no corre.',
+    ],
+    fail: 'si no se puede pulsar, falta activar la IA del supervisor o aceptar su política de datos (Configuración › IA). Si la revisión completa queda «En cola», hace falta un runner de código versión 1.1.0 o más nuevo.',
+  },
   {
     slug: 'seguridad-de-apps-con-ia',
     title: 'Seguridad de aplicaciones con IA (chatbots, RAG y agentes)',

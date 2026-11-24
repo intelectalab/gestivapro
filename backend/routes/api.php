@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\Projects\AiAppSecController;
 use App\Http\Controllers\Api\Projects\AiController;
 use App\Http\Controllers\Api\Projects\AiSupervisorController;
+use App\Http\Controllers\Api\Projects\AiVerificationController;
 use App\Http\Controllers\Api\Projects\AutomationController;
 use App\Http\Controllers\Api\Projects\CodeController;
 use App\Http\Controllers\Api\Projects\DeliveryController;
@@ -126,6 +127,9 @@ Route::prefix('runner')->middleware('throttle:runner')->group(function () {
     Route::get('/trabajos/{job}/archivo', [RunnerApiController::class, 'download'])->whereNumber('job')->name('api.runner.download');
     Route::post('/trabajos/{job}/registro', [RunnerApiController::class, 'log'])->whereNumber('job')->name('api.runner.log');
     Route::post('/trabajos/{job}/resultados', [RunnerApiController::class, 'finish'])->whereNumber('job')->name('api.runner.finish');
+    // S37 (A): el runner entrega las partes de la revisión completa con IA y avisa cuando terminó.
+    Route::post('/trabajos/{job}/revision-ia', [RunnerApiController::class, 'reviewPart'])->whereNumber('job')->name('api.runner.review_part');
+    Route::post('/trabajos/{job}/revision-ia/fin', [RunnerApiController::class, 'reviewDone'])->whereNumber('job')->name('api.runner.review_done');
 });
 
 /*
@@ -479,6 +483,15 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::get('/entregas/{delivery}/observaciones', [AiSupervisorController::class, 'observations'])->whereNumber('delivery')->name('api.supervisor.observations');
                 Route::post('/observaciones/{observation}/decision', [AiSupervisorController::class, 'decide'])->whereNumber('observation')->name('api.supervisor.decide');
                 Route::post('/observaciones/{observation}/{to}', [AiSupervisorController::class, 'convert'])->whereNumber('observation')->whereIn('to', ['incidencia', 'caso'])->name('api.supervisor.convert');
+                // S37 · Verificación con IA: avance (B) y revisión completa (A)
+                Route::get('/verificacion-ia', [AiVerificationController::class, 'index'])->name('api.verification');
+                Route::post('/verificacion-ia/estimar', [AiVerificationController::class, 'estimate'])->middleware('throttle:20,1')->name('api.verification.estimate');
+                Route::post('/verificacion-ia', [AiVerificationController::class, 'store'])->middleware('throttle:6,1')->name('api.verification.store');
+                Route::get('/verificacion-ia/{verification}', [AiVerificationController::class, 'show'])->whereNumber('verification')->name('api.verification.show');
+                Route::post('/verificacion-ia/{verification}/detener', [AiVerificationController::class, 'cancel'])->whereNumber('verification')->name('api.verification.cancel');
+                Route::post('/verificacion-ia/items/{item}/revision', [AiVerificationController::class, 'reviewItem'])->whereNumber('item')->name('api.verification.item');
+                Route::post('/verificacion-ia/observaciones/{finding}/decision', [AiVerificationController::class, 'decideFinding'])->whereNumber('finding')->name('api.verification.finding');
+                Route::post('/verificacion-ia/observaciones/{finding}/{to}', [AiVerificationController::class, 'convertFinding'])->whereNumber('finding')->whereIn('to', ['incidencia', 'caso'])->name('api.verification.finding.convert');
                 Route::post('/incidencias/{number}/proponer-casos', [AiSupervisorController::class, 'propose'])->whereNumber('number')->middleware('throttle:6,1')->name('api.tests.propose');
                 Route::get('/pruebas/mapa', [AiSupervisorController::class, 'impactMap'])->name('api.tests.map');
                 Route::post('/pruebas/mapa', [AiSupervisorController::class, 'storeRule'])->name('api.tests.map.store');

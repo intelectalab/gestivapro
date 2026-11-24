@@ -36,7 +36,7 @@ class AiSettingsController extends Controller
             'usages' => collect(AiProvider::USAGES)->map(fn ($label, $usage) => ['usage' => $usage, 'label' => $label] + $this->row($rows[$usage] ?? null))->values(),
             'providers' => Assistant::PROVIDERS,
             'default_models' => Assistant::DEFAULT_MODELS,
-            'budget' => ['monthly_tokens' => $budget->cap(), 'used' => $budget->usedThisMonth(), 'retention_days' => AiBudget::RETENTION_DAYS],
+            'budget' => ['monthly_tokens' => $budget->cap(), 'used' => $budget->usedThisMonth(), 'retention_days' => AiBudget::RETENTION_DAYS, 'usd_per_million' => (float) (app(OrgSettings::class)->get('ai_budget')['usd_per_million'] ?? 0)],
             'usage_month' => AiEvaluation::where('created_at', '>=', now()->startOfMonth())->selectRaw('usage, count(*) as calls, coalesce(sum(input_tokens + output_tokens), 0) as tokens')->groupBy('usage')->get(),
             'precision' => $precision->map(fn ($p) => ['provider' => $p->provider, 'model' => $p->model, 'confirmed' => (int) $p->confirmed, 'decided' => (int) $p->decided, 'percent' => $p->decided ? (int) round(100 * $p->confirmed / $p->decided) : null])->values(),
         ]]);
@@ -94,8 +94,9 @@ class AiSettingsController extends Controller
 
     public function budget(Request $request): JsonResponse
     {
-        $data = $request->validate(['monthly_tokens' => ['required', 'integer', 'min:0', 'max:1000000000']]);
-        app(OrgSettings::class)->put('ai_budget', ['monthly_tokens' => (int) $data['monthly_tokens']], 'Cambió el tope mensual de tokens de IA');
+        $data = $request->validate(['monthly_tokens' => ['required', 'integer', 'min:0', 'max:1000000000'], 'usd_per_million' => ['nullable', 'numeric', 'min:0', 'max:10000']]);
+        // S37 (D-37-8): el precio por millón de tokens es opcional; solo sirve para mostrar dólares en las estimaciones.
+        app(OrgSettings::class)->put('ai_budget', ['monthly_tokens' => (int) $data['monthly_tokens'], 'usd_per_million' => round((float) ($data['usd_per_million'] ?? 0), 2)], 'Cambió el tope mensual de tokens de IA');
 
         return response()->json(['message' => $data['monthly_tokens'] > 0 ? 'Tope mensual guardado: al 80 % se avisa y al 100 % se detiene.' : 'Sin tope mensual de tokens.']);
     }

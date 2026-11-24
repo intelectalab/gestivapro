@@ -1,0 +1,766 @@
+<?php
+
+namespace App\Support\Ai;
+
+use App\Jobs\ReviewCodePart;
+use App\Jobs\VerifyIssueProgress;
+use App\Models\AcceptanceCriterion;
+use App\Models\AiProvider;
+use App\Models\AiVerification;
+use App\Models\AiVerificationFinding;
+use App\Models\AiVerificationItem;
+use App\Models\Issue;
+use App\Models\IssueCodeLink;
+use App\Models\Project;
+use App\Models\RepoCommit;
+use App\Models\RepoPullRequest;
+use App\Models\Repository;
+use App\Models\ScanJob;
+use App\Models\SecAsset;
+use App\Models\User;
+use App\Support\Code\GitHubClient;
+use App\Support\Organizations\OrgSettings;
+use App\Support\Projects\Activities;
+use App\Support\Security\ResultParser;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+use ZipArchive;
+
+/**
+ * S37 · Verificación con IA (D-37-1 a D-37-9).
+ *
+ * B «avance»: por cada incidencia terminada de una versión o sprint (hasta 50), ¿lo que pedía se ve en el código de sus
+ * commits y pull requests? Las que no tienen código vinculado se marcan sin llamar a la IA. Cada incidencia es un trabajo
+ * de la cola «ia» (una consulta), porque el servidor corta los pedidos a los 120 s.
+ *
+ * A «completa»: el runner de código (versión 1.1.0 o más) clona el repositorio, lo parte por módulos y entrega cada parte;
+ * GestivaPro la limpia de claves y datos personales y la manda a la IA con la clave de la organización (que nunca sale del
+ * servidor). Cada parte es un trabajo de la cola «ia». Hasta 40 partes de 60 000 caracteres.
+ *
+ * Las dos usan la IA configurada para el supervisor (su política de datos ya aceptada) y el tope mensual de tokens; antes
+ * de correr se muestra la estimación y se pide confirmación. Nada cambia el estado de una incidencia: decide una persona.
+ */
+class Verification
+{
+    public const USAGE = 'verificacion';
+
+    /** Conexión de cola propia (retry_after de 7 minutos: cada consulta puede tardar varios minutos). */
+    public const QUEUE = 'ia';
+
+    public const MAX_ISSUES = 50;
+
+    public const MAX_FILES_PER_ISSUE = 10;
+
+    public const MAX_CHARS_PER_ISSUE = 30_000;
+
+    public const MAX_PARTS = 40;
+
+    public const PART_CHARS = 60_000;
+
+    public const MAX_FILE_BYTES = 200_000;
+
+    public const MAX_REQUIREMENTS = 100;
+
+    /** Archivos por parte (como corta el runner). */
+    public const MAX_FILES_PER_PART = 150;
+
+    /** Lo que no se revisa: librerías externas, archivos generados, imágenes y archivos de dependencias. */
+    public const SKIP = '#(^|/)(vendor|node_modules|dist|build|coverage|storage|\.git|\.idea|\.vscode|__pycache__)/|\.(lock|min\.js|min\.css|map|png|jpe?g|gif|svg|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|mp4|mp3|exe|dll|so|bin|jar|class|pyc|docx?|xlsx?|pptx?)$|(^|/)(package-lock\.json|composer\.lock|yarn\.lock|pnpm-lock\.yaml)$|(^|/)(\.env(\..*)?|\.npmrc|\.pypirc|\.netrc|id_rsa|id_ed25519|id_ecdsa|credentials[^/]*\.json|[^/]*\.(pem|key|p12|pfx|jks|keystore|crt|cer|der))$#i';
+
+    /** La corrida se detiene si lo gastado pasa este múltiplo de lo estimado (por ejemplo, un runner que reenvía partes). */
+    public const MAX_OVERSPEND = 1.5;
+
+    /** Tokens aproximados por carácter (código en español e inglés) y respuesta esperada por consulta. */
+    private const CHARS_PER_TOKEN = 3.5;
+
+    private const OUTPUT_TOKENS = 1500;
+
+    public function __construct(private readonly AiClient $client, private readonly AiBudget $budget, private readonly OrgSettings $settings) {}
+
+    // ———————————————————————————————————————————— estimación
+
+    /**
+     * B: incidencias terminadas del alcance y cuánto costaría verificarlas.
+     *
+     * @param  array{version_id?: int|null, sprint_id?: int|null}  $scope
+     * @return array<string, mixed>
+     */
+    public function estimateProgress(Project $project, array $scope): array
+    {
+        $issues = $this->progressIssues($project, $scope);
+        $links = IssueCodeLink::whereIn('issue_id', $issues->pluck('id')->all() ?: [0])->get()->groupBy('issue_id');
+        $prs = RepoPullRequest::whereIn('id', $links->flatten()->pluck('pull_request_id')->filter()->unique()->all() ?: [0])->get()->keyBy('id');
+        $withCode = 0;
+        $tokens = 0;
+        foreach ($issues as $issue) {
+            $own = $links[$issue->id] ?? collect();
+            if ($own->isEmpty()) {
+                continue;
+            }
+            $withCode++;
+            $changed = $own->pluck('pull_request_id')->filter()->sum(fn ($id) => (($prs[$id]->additions ?? 0) + ($prs[$id]->deletions ?? 0)) * 60);
+            $chars = min(self::MAX_CHARS_PER_ISSUE, max(6000, (int) $changed)) + strlen((string) $issue->description) + 2000;
+            $tokens += (int) ceil($chars / self::CHARS_PER_TOKEN) + self::OUTPUT_TOKENS;
+        }
+
+        return $this->withCost(['issues' => $issues->count(), 'with_code' => $withCode, 'without_code' => $issues->count() - $withCode, 'parts' => $withCode, 'tokens' => $tokens]);
+    }
+
+    /**
+     * A: partes y costo de la revisión completa, sin clonar (lista de archivos de GitHub o del ZIP guardado).
+     *
+     * @param  list<string>  $folders
+     * @return array<string, mixed>
+     */
+    public function estimateFull(Project $project, SecAsset $asset, array $folders): array
+    {
+        $files = $this->assetFiles($project, $asset);
+        $folders = self::normalizeFolders($folders);
+        $chosen = array_values(array_filter($files, fn ($f) => self::reviewable($f['path'], $f['size']) && self::inFolders($f['path'], $folders)));
+        $chars = array_sum(array_column($chosen, 'size'));
+        $parts = self::countParts($chosen);
+        $top = [];
+        foreach (array_filter($files, fn ($f) => self::reviewable($f['path'], $f['size'])) as $f) {
+            $dir = str_contains($f['path'], '/') ? strstr($f['path'], '/', true) : '(raíz)';
+            $top[$dir] = ($top[$dir] ?? 0) + $f['size'];
+        }
+        arsort($top);
+
+        return $this->withCost([
+            'files' => count($chosen), 'chars' => $chars, 'parts' => $parts, 'too_big' => $parts > self::MAX_PARTS,
+            'tokens' => (int) ceil($chars / self::CHARS_PER_TOKEN) + $parts * (self::OUTPUT_TOKENS + 3000),
+            'folders' => collect($top)->take(30)->map(fn ($size, $dir) => ['folder' => $dir, 'parts' => max(1, (int) ceil($size / self::PART_CHARS))])->values()->all(),
+        ]);
+    }
+
+    // ———————————————————————————————————————————— inicio
+
+    /**
+     * Crea la corrida después de que la persona confirmó la estimación.
+     *
+     * @param  array<string, mixed>  $scope
+     */
+    public function start(Project $project, string $kind, array $scope, User $user): AiVerification
+    {
+        $provider = Supervisor::provider('supervisor');
+        $this->budget->assertAvailable();
+
+        return DB::transaction(fn () => $this->startLocked($project, $kind, $scope, $user, $provider));
+    }
+
+    /** @param  array<string, mixed>  $scope */
+    private function startLocked(Project $project, string $kind, array $scope, User $user, AiProvider $provider): AiVerification
+    {
+        Project::whereKey($project->id)->lockForUpdate()->first(); // dos pedidos a la vez no crean dos corridas
+        if (AiVerification::where('project_id', $project->id)->where('kind', $kind)->whereIn('status', ['en_cola', 'corriendo'])->exists()) {
+            throw new RuntimeException('Ya hay una verificación de este tipo en curso en el proyecto. Espera a que termine o detenla.');
+        }
+        $asset = null;
+        if ($kind === 'completa') {
+            $asset = SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->find((int) ($scope['asset_id'] ?? 0));
+            if (! $asset) {
+                throw new RuntimeException('Elige el repositorio o el ZIP del proyecto que se va a revisar (Seguridad › Activos).');
+            }
+            $scope['folders'] = self::normalizeFolders((array) ($scope['folders'] ?? []));
+            $estimate = $this->estimateFull($project, $asset, $scope['folders']);
+            if ($estimate['parts'] === 0) {
+                throw new RuntimeException('No hay archivos de código para revisar con esas carpetas.');
+            }
+            if ($estimate['too_big']) {
+                throw new RuntimeException("El código son {$estimate['parts']} partes y el máximo es ".self::MAX_PARTS.': elige solo algunas carpetas.');
+            }
+            if (ScanJob::where('asset_id', $asset->id)->whereIn('status', ['en_cola', 'corriendo'])->exists()) {
+                throw new RuntimeException('Ese activo ya tiene un escaneo en cola o corriendo: espera a que termine.');
+            }
+        } else {
+            $estimate = $this->estimateProgress($project, $scope);
+            if ($estimate['issues'] === 0) {
+                throw new RuntimeException('No hay incidencias terminadas en esa versión o sprint.');
+            }
+        }
+        $cap = $this->budget->cap();
+        if ($cap > 0 && $this->budget->usedThisMonth() + $estimate['tokens'] > $cap) {
+            throw new RuntimeException('La estimación ('.number_format($estimate['tokens'], 0, ',', '.').' tokens) pasaría el tope mensual de IA de la organización. Elige un alcance menor o pide al Administrador que suba el tope.');
+        }
+
+        $verification = new AiVerification([
+            'project_id' => $project->id, 'kind' => $kind, 'status' => 'en_cola', 'scope' => $scope, 'requested_by' => $user->id,
+            'estimate_tokens' => $estimate['tokens'], 'estimate_usd' => $estimate['usd'], 'parts_total' => $estimate['parts'],
+            'summary' => ['provider' => $provider->provider, 'model' => $provider->model],
+        ]);
+        $verification->org_id = $project->org_id;
+        $verification->save();
+
+        if ($kind === 'completa') {
+            $this->queueRunnerJob($verification, $asset, $user);
+        } else {
+            $this->queueProgress($verification, $project, $scope);
+        }
+        Activities::log($project, null, 'ai.verification', ($kind === 'completa' ? 'Pidió la revisión completa con IA' : 'Pidió verificar el avance con IA').' ('.number_format($estimate['tokens'], 0, ',', '.').' tokens estimados)');
+
+        return $verification->fresh();
+    }
+
+    private function queueProgress(AiVerification $verification, Project $project, array $scope): void
+    {
+        $issues = $this->progressIssues($project, $scope);
+        $linked = IssueCodeLink::whereIn('issue_id', $issues->pluck('id')->all() ?: [0])->pluck('issue_id')->unique()->flip();
+        $pending = [];
+        foreach ($issues as $issue) {
+            $item = new AiVerificationItem(['verification_id' => $verification->id, 'issue_id' => $issue->id, 'verdict' => $linked->has($issue->id) ? 'pendiente' : 'sin_codigo',
+                'note' => $linked->has($issue->id) ? null : 'No tiene commits ni pull requests vinculados (se vinculan escribiendo la clave de la incidencia en el commit o el PR).']);
+            $item->org_id = $verification->org_id;
+            $item->save();
+            if ($item->verdict === 'pendiente') {
+                $pending[] = $item->id;
+            }
+        }
+        // Primero «corriendo» y el total; después la cola (si la cola corre al instante, encuentra la corrida lista).
+        $verification->forceFill(['status' => $pending !== [] ? 'corriendo' : 'terminado', 'parts_total' => count($pending), 'started_at' => now(), 'finished_at' => $pending !== [] ? null : now()])->save();
+        if ($pending === []) {
+            $this->summarize($verification);
+
+            return;
+        }
+        foreach ($pending as $itemId) {
+            VerifyIssueProgress::dispatch($verification->org_id, $itemId)->onConnection(self::connection())->onQueue('ia')->afterCommit();
+        }
+    }
+
+    private function queueRunnerJob(AiVerification $verification, SecAsset $asset, User $user): void
+    {
+        $job = new ScanJob([
+            'project_id' => $asset->project_id, 'asset_id' => $asset->id, 'source' => 'manual', 'status' => 'en_cola', 'scope' => 'revision',
+            'engines' => ['revision_ia'], 'timeout_min' => 60, 'requested_by' => $user->id,
+            'branch' => $asset->kind === 'repo' ? ($asset->branch ?: null) : null, 'queued_at' => now(),
+        ]);
+        $job->org_id = $asset->org_id;
+        $job->appendLog("En cola (revisión completa con IA, pedida por {$user->name}) · lo toma un runner de código 1.1.0 o más nuevo");
+        $job->save();
+        $verification->forceFill(['scan_job_id' => $job->id])->save();
+    }
+
+    // ———————————————————————————————————————————— B: una incidencia
+
+    public function verifyIssue(AiVerificationItem $item): void
+    {
+        $verification = $item->verification;
+        if (! $verification || $verification->status !== 'corriendo' || $item->verdict !== 'pendiente') {
+            return;
+        }
+        $issue = Issue::with('project')->find($item->issue_id);
+        try {
+            $provider = Supervisor::provider('supervisor');
+            $this->budget->assertAvailable();
+            $this->assertWithinEstimate($verification);
+            if (! $issue) {
+                throw new RuntimeException('La incidencia ya no existe.');
+            }
+            $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->orderBy('position')->get();
+            $template = (string) file_get_contents(resource_path('prompts/verificacion_avance_v1.md'));
+            $input = $this->issueInput($issue, $criteria, $this->issueFiles($issue));
+            $result = $this->client->complete($provider, $template, $input, 4000);
+            $parsed = $this->parseProgress($result['text'], $criteria->pluck('text', 'id')->all());
+            $this->record($provider, $verification, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
+            if ($parsed === null) {
+                throw new RuntimeException('La respuesta de la IA no tenía el formato pedido: se descartó.');
+            }
+            $item->forceFill(['verdict' => $parsed['verdict'], 'criteria' => $parsed['criteria'], 'note' => $parsed['note']])->save();
+        } catch (Throwable $e) {
+            $item->forceFill(['verdict' => 'error', 'note' => Str::limit($e instanceof RuntimeException ? $e->getMessage() : 'No se pudo verificar esta incidencia.', 480)])->save();
+        }
+        $this->partDone($verification);
+    }
+
+    /** @return list<array{name: string, patch: string}> */
+    private function issueFiles(Issue $issue): array
+    {
+        $repo = Repository::where('project_id', $issue->project_id)->first();
+        if (! $repo || ! $repo->token_encrypted) {
+            throw new RuntimeException('El proyecto no tiene GitHub conectado: hace falta para leer el código de los commits y pull requests.');
+        }
+        $github = new GitHubClient((string) $repo->token_encrypted, $repo->owner, $repo->name);
+        $links = IssueCodeLink::where('issue_id', $issue->id)->get();
+        $files = [];
+        foreach (RepoPullRequest::whereIn('id', $links->pluck('pull_request_id')->filter()->all() ?: [0])->orderByDesc('number')->limit(3)->get() as $pr) {
+            foreach ($github->pullFiles((int) $pr->number) as $f) {
+                $files[] = ['name' => (string) $f['filename'], 'patch' => (string) ($f['patch'] ?? '')];
+            }
+        }
+        if ($files === []) {
+            foreach (RepoCommit::whereIn('id', $links->pluck('commit_id')->filter()->all() ?: [0])->orderByDesc('committed_at')->limit(5)->get() as $commit) {
+                foreach ($github->commitFiles((string) $commit->sha) as $f) {
+                    $files[] = ['name' => (string) $f['filename'], 'patch' => (string) ($f['patch'] ?? '')];
+                }
+            }
+        }
+
+        return array_slice(array_values(array_filter($files, fn ($f) => ! preg_match(self::SKIP, $f['name']))), 0, self::MAX_FILES_PER_ISSUE);
+    }
+
+    /** Lo único que sale hacia el proveedor en B: la incidencia, sus criterios y el código cambiado, limpio. */
+    public function issueInput(Issue $issue, Collection $criteria, array $files): string
+    {
+        $parts = ["Incidencia {$issue->project->key}-{$issue->number}: ".self::clean((string) $issue->title)];
+        if (trim((string) $issue->description) !== '') {
+            $parts[] = 'Descripción: '.Str::limit(self::clean((string) $issue->description), 4000);
+        }
+        foreach ($criteria as $c) {
+            $parts[] = "  - Criterio #{$c->id}: ".self::clean((string) $c->text);
+        }
+        $parts[] = "\nCódigo cambiado (hasta ".self::MAX_FILES_PER_ISSUE.' archivos):';
+        $budget = self::MAX_CHARS_PER_ISSUE;
+        foreach ($files as $f) {
+            $chunk = "\n--- ".self::clean($f['name'])."\n".Str::limit(self::clean($f['patch']), max(0, $budget), "\n[recortado]");
+            $budget -= strlen($chunk);
+            $parts[] = $chunk;
+            if ($budget <= 0) {
+                break;
+            }
+        }
+
+        return implode("\n", $parts);
+    }
+
+    /**
+     * @param  array<int, string>  $criteria  id => texto
+     * @return array{verdict: string, criteria: list<array<string, mixed>>, note: string|null}|null
+     */
+    public function parseProgress(string $text, array $criteria): ?array
+    {
+        $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $text) ?? $text), true);
+        if (! is_array($json) || ! in_array($json['verdict'] ?? null, ['cumple', 'parcial', 'no_visto'], true)) {
+            return null;
+        }
+        $rows = [];
+        foreach (array_slice((array) ($json['criteria'] ?? []), 0, 50) as $c) {
+            $id = is_array($c) && isset($c['id']) && is_numeric($c['id']) ? (int) $c['id'] : 0;
+            if (! isset($criteria[$id]) || ! is_bool($c['met'] ?? null)) {
+                continue; // solo criterios de esta incidencia
+            }
+            $rows[$id] = ['id' => $id, 'text' => $criteria[$id], 'met' => $c['met'],
+                'evidence' => ResultParser::cleanAiOutput(Str::limit((string) ($c['evidence'] ?? ''), 2000, '…')),
+                'file' => Str::limit((string) ($c['file'] ?? ''), 490, '') ?: null,
+                'line' => isset($c['line']) && is_numeric($c['line']) ? (int) $c['line'] : null];
+        }
+        // Los criterios que la IA no menciona quedan sin evidencia (no cumplidos), para que se vean.
+        foreach ($criteria as $id => $textCriterion) {
+            $rows[$id] ??= ['id' => $id, 'text' => $textCriterion, 'met' => false, 'evidence' => 'La IA no lo evaluó.', 'file' => null, 'line' => null];
+        }
+        $verdict = $json['verdict'];
+        if ($rows !== []) { // el veredicto no puede contradecir los criterios
+            $met = count(array_filter($rows, fn ($r) => $r['met']));
+            $verdict = $met === count($rows) ? 'cumple' : ($met === 0 ? 'no_visto' : 'parcial');
+        }
+
+        return ['verdict' => $verdict, 'criteria' => array_values($rows), 'note' => ResultParser::cleanAiOutput(Str::limit((string) ($json['note'] ?? ''), 2000, '…')) ?: null];
+    }
+
+    // ———————————————————————————————————————————— A: una parte del repositorio
+
+    /**
+     * El runner entrega una parte: se limpia y queda en la cola «ia». Devuelve false si ya se había recibido.
+     *
+     * @param  list<array{path: string, content: string}>  $files
+     */
+    public function receivePart(AiVerification $verification, int $index, int $total, array $files): bool
+    {
+        $raw = array_sum(array_map(fn ($f) => strlen((string) $f['content']), $files));
+        if ($raw > self::PART_CHARS * 1.2) {
+            throw new RuntimeException('La parte es más grande de lo permitido.'); // se corta antes de limpiar (no se procesa de más)
+        }
+        $clean = [];
+        foreach ($files as $f) {
+            $path = (string) $f['path'];
+            if (! preg_match(self::SKIP, $path)) {
+                $clean[] = ['path' => $path, 'content' => self::clean((string) $f['content'])];
+            }
+        }
+        $duplicate = false;
+        DB::transaction(function () use ($verification, $index, $total, $clean, &$duplicate): void {
+            $run = AiVerification::whereKey($verification->id)->lockForUpdate()->firstOrFail();
+            $received = array_map('intval', (array) ($run->parts_received ?? []));
+            if ($received === []) {
+                if ($total > self::MAX_PARTS || $total > max(1, (int) ceil($run->parts_total * 1.25))) {
+                    throw new RuntimeException("El runner armó {$total} partes y lo estimado eran {$run->parts_total}: la revisión se detuvo para no gastar de más.");
+                }
+            } elseif ($total !== $run->parts_total) {
+                throw new RuntimeException('El runner cambió el número de partes a mitad de la revisión: se detuvo.');
+            }
+            if ($index < 1 || $index > $total) {
+                throw new RuntimeException("La parte {$index} no existe (son {$total}).");
+            }
+            if ($run->runner_done) {
+                throw new RuntimeException('El runner ya había avisado que terminó: no se reciben más partes.');
+            }
+            if (in_array($index, $received, true)) {
+                $duplicate = true; // un reintento del runner (por ejemplo, tras un corte de red): no se cobra dos veces
+
+                return;
+            }
+            $received[] = $index;
+            $run->forceFill(['status' => 'corriendo', 'parts_total' => $total, 'parts_received' => $received, 'started_at' => $run->started_at ?? now()])->save();
+            ReviewCodePart::dispatch($run->org_id, $run->id, $index, $clean)->onConnection(self::connection())->onQueue('ia')->afterCommit();
+        });
+
+        return ! $duplicate;
+    }
+
+    /** @param  list<array{path: string, content: string}>  $files */
+    public function reviewPart(AiVerification $verification, int $index, array $files): void
+    {
+        if ($verification->status !== 'corriendo') {
+            return;
+        }
+        try {
+            $provider = Supervisor::provider('supervisor');
+            $this->budget->assertAvailable();
+            $this->assertWithinEstimate($verification);
+            $requirements = $this->requirements($verification->project);
+            $template = (string) file_get_contents(resource_path('prompts/revision_completa_v1.md'));
+            $input = $this->partInput($requirements, $files, $index, $verification->parts_total);
+            $result = $this->client->complete($provider, $template, $input, 6000);
+            $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
+            [$observations] = app(Supervisor::class)->validate($result['text']);
+            $this->record($provider, $verification, $template, $input, $result, is_array($json) ? 'ok' : 'descartada');
+            if (! is_array($json)) {
+                throw new RuntimeException("La respuesta de la IA para la parte {$index} no tenía el formato pedido: se descartó.");
+            }
+            $this->applyRequirements($verification, $requirements, (array) ($json['requirements'] ?? []));
+            foreach ($observations ?? [] as $o) {
+                $o = array_map(fn ($v) => is_string($v) ? ResultParser::cleanAiOutput($v) : $v, $o);
+                $finding = new AiVerificationFinding($o + ['verification_id' => $verification->id, 'part' => $index, 'status' => 'por_verificar']);
+                $finding->org_id = $verification->org_id;
+                $finding->save();
+            }
+        } catch (Throwable $e) {
+            $this->partError($verification, "Parte {$index}: ".Str::limit($e instanceof RuntimeException ? $e->getMessage() : 'no se pudo revisar.', 300));
+        }
+        $this->partDone($verification);
+    }
+
+    /** El runner terminó de entregar las partes (o el escaneo terminó sin entregarlas). */
+    public function runnerFinished(AiVerification $verification, ?string $commit, int $parts): void
+    {
+        DB::transaction(function () use ($verification, $commit, $parts): void {
+            $run = AiVerification::whereKey($verification->id)->lockForUpdate()->firstOrFail();
+            $received = count((array) ($run->parts_received ?? []));
+            $run->forceFill(['commit_sha' => $commit, 'runner_done' => true, 'parts_total' => $received])->save();
+            if ($received === 0) {
+                $run->forceFill(['status' => 'fallo', 'finished_at' => now(), 'error' => 'El runner no encontró archivos de código para revisar.'])->save();
+            } elseif ($parts !== $received) {
+                $run->forceFill(['error' => "El runner dijo {$parts} partes y se recibieron {$received}: se revisa lo recibido."])->save();
+            }
+        });
+        $this->maybeFinish($verification->fresh());
+    }
+
+    /** Un trabajo del runner terminó mal o venció: la verificación no queda abierta para siempre. */
+    public function failForJob(ScanJob $job, string $reason): void
+    {
+        $run = AiVerification::where('scan_job_id', $job->id)->whereIn('status', ['en_cola', 'corriendo'])->first();
+        if (! $run) {
+            return;
+        }
+        if (count((array) ($run->parts_received ?? [])) > 0) {
+            // Lo ya entregado se sigue revisando; la revisión termina con lo que llegó.
+            $run->forceFill(['runner_done' => true, 'parts_total' => count((array) $run->parts_received), 'error' => Str::limit($reason, 490)])->save();
+            $this->maybeFinish($run->fresh());
+
+            return;
+        }
+        $run->forceFill(['status' => 'fallo', 'error' => Str::limit($reason, 490), 'finished_at' => now()])->save();
+    }
+
+    /** Barrido: corridas sin avance por más de 2 horas, o en cola sin runner por más de 24 horas, se cierran como fallo. */
+    public static function sweep(): int
+    {
+        $stale = AiVerification::where(fn ($q) => $q->where('status', 'corriendo')->where('updated_at', '<', now()->subHours(2)))
+            ->orWhere(fn ($q) => $q->where('status', 'en_cola')->where('created_at', '<', now()->subDay()))->get();
+        foreach ($stale as $run) {
+            $run->forceFill(['status' => 'fallo', 'finished_at' => now(), 'error' => $run->status === 'en_cola' ? 'Ningún runner de código 1.1.0 la tomó en 24 horas.' : 'Se detuvo sin avance por más de 2 horas: lo revisado se conserva.'])->save();
+            if ($run->scan_job_id && ($job = ScanJob::find($run->scan_job_id)) && in_array($job->status, ['en_cola', 'corriendo'], true)) {
+                $job->forceFill(['status' => 'cancelado', 'error' => 'La verificación se cerró por falta de avance.', 'finished_at' => now()])->save();
+            }
+        }
+
+        return $stale->count();
+    }
+
+    /** Un trabajo de la cola murió sin terminar (tiempo máximo o error grave): cuenta como parte hecha con error. */
+    public function jobFailed(int $verificationId, string $what): void
+    {
+        $run = AiVerification::find($verificationId);
+        if ($run && $run->status === 'corriendo') {
+            $this->partError($run, $what);
+            $this->partDone($run);
+        }
+    }
+
+    // ———————————————————————————————————————————— cierre
+
+    private function partDone(AiVerification $verification): void
+    {
+        AiVerification::whereKey($verification->id)->increment('parts_done');
+        $this->maybeFinish($verification->fresh());
+    }
+
+    private function maybeFinish(AiVerification $verification): void
+    {
+        if ($verification->status !== 'corriendo' || $verification->parts_done < $verification->parts_total) {
+            return;
+        }
+        if ($verification->kind === 'completa' && ! $verification->runner_done) {
+            return;
+        }
+        if ($verification->kind === 'completa') {
+            AiVerificationItem::where('verification_id', $verification->id)->where('verdict', 'pendiente')->update(['verdict' => 'no_encontrado']);
+        }
+        $verification->forceFill(['status' => 'terminado', 'finished_at' => now()])->save();
+        $this->summarize($verification);
+    }
+
+    public function summarize(AiVerification $verification): void
+    {
+        $counts = AiVerificationItem::where('verification_id', $verification->id)->selectRaw('verdict, count(*) as n')->groupBy('verdict')->pluck('n', 'verdict')->map(fn ($n) => (int) $n)->all();
+        $findings = AiVerificationFinding::where('verification_id', $verification->id)->selectRaw('severity, count(*) as n')->groupBy('severity')->pluck('n', 'severity')->map(fn ($n) => (int) $n)->all();
+        $fresh = (array) AiVerification::whereKey($verification->id)->value('summary');
+        $verification->forceFill(['summary' => ['verdicts' => $counts, 'findings' => $findings] + (is_array($fresh) ? $fresh : (array) json_decode((string) $fresh, true))])->save();
+        if ($verification->project) {
+            Activities::log($verification->project, null, 'ai.verification', ($verification->kind === 'completa' ? 'Terminó la revisión completa con IA' : 'Terminó la verificación del avance con IA').': '.collect($counts)->map(fn ($n, $v) => "{$n} {$v}")->implode(', '));
+        }
+    }
+
+    // ———————————————————————————————————————————— apoyo
+
+    /** Conexión para despachar: la propia «ia», salvo cuando la cola general es síncrona (pruebas). */
+    private static function connection(): string
+    {
+        return config('queue.default') === 'sync' ? 'sync' : self::QUEUE;
+    }
+
+    private function assertWithinEstimate(AiVerification $verification): void
+    {
+        $used = (int) AiVerification::whereKey($verification->id)->value('tokens_used');
+        if ($verification->estimate_tokens > 0 && $used > $verification->estimate_tokens * self::MAX_OVERSPEND) {
+            throw new RuntimeException('Se gastó más de 1,5 veces lo estimado: no se hacen más consultas en esta corrida.');
+        }
+    }
+
+    private function partError(AiVerification $verification, string $message): void
+    {
+        DB::transaction(function () use ($verification, $message): void {
+            $run = AiVerification::whereKey($verification->id)->lockForUpdate()->first();
+            if ($run) {
+                $summary = (array) $run->summary;
+                $summary['part_errors'] = array_slice([...((array) ($summary['part_errors'] ?? [])), $message], -20);
+                $run->forceFill(['summary' => $summary])->save();
+            }
+        });
+    }
+
+    /** @return Collection<int, Issue> */
+    private function progressIssues(Project $project, array $scope): Collection
+    {
+        return Issue::where('project_id', $project->id)
+            ->whereHas('status', fn ($q) => $q->where('category', 'terminado'))
+            ->when(! empty($scope['sprint_id']), fn ($q) => $q->where('sprint_id', (int) $scope['sprint_id']))
+            ->when(empty($scope['sprint_id']) && ! empty($scope['version_id']), fn ($q) => $q->where('version_id', (int) $scope['version_id']))
+            ->orderBy('number')->limit(self::MAX_ISSUES)->get();
+    }
+
+    /** @return Collection<int, Issue> requisitos del proyecto (incidencias de tipo «requisito») con sus criterios */
+    private function requirements(Project $project): Collection
+    {
+        return Issue::with('criteria')->where('project_id', $project->id)->whereHas('type', fn ($q) => $q->where('key', 'requisito'))
+            ->orderBy('number')->limit(self::MAX_REQUIREMENTS)->get();
+    }
+
+    /** Lo único que sale hacia el proveedor en A: los requisitos y los archivos de la parte, limpios. */
+    public function partInput(Collection $requirements, array $files, int $index, int $total): string
+    {
+        $parts = ["Parte {$index} de {$total} del código.", "\nRequisitos del proyecto:"];
+        foreach ($requirements as $r) {
+            $parts[] = "- {$r->project->key}-{$r->number}: ".self::clean((string) $r->title);
+            foreach ($r->criteria as $c) {
+                $parts[] = '    · '.self::clean((string) $c->text);
+            }
+        }
+        if ($requirements->isEmpty()) {
+            $parts[] = '(el proyecto no tiene incidencias de tipo «requisito»: revisa solo calidad y seguridad)';
+        }
+        $parts[] = "\nArchivos de esta parte:";
+        foreach ($files as $f) {
+            $parts[] = "\n--- ".self::clean($f['path'])."\n{$f['content']}";
+        }
+
+        return implode("\n", $parts);
+    }
+
+    /** Un requisito queda con su mejor estado entre todas las partes: cubierto > parcial > (ninguna parte lo tocó) no encontrado. */
+    private function applyRequirements(AiVerification $verification, Collection $requirements, array $reported): void
+    {
+        $byKey = $requirements->keyBy(fn (Issue $r) => strtoupper($r->project->key.'-'.$r->number));
+        foreach (array_slice($reported, 0, self::MAX_REQUIREMENTS) as $row) {
+            $issue = is_array($row) ? ($byKey[strtoupper(trim((string) ($row['key'] ?? '')))] ?? null) : null;
+            if (! $issue || ! in_array($row['status'] ?? null, ['cubierto', 'parcial'], true)) {
+                continue;
+            }
+            $item = AiVerificationItem::firstOrNew(['verification_id' => $verification->id, 'issue_id' => $issue->id]);
+            $item->org_id = $verification->org_id;
+            $rank = ['pendiente' => 0, 'no_encontrado' => 0, 'parcial' => 1, 'cubierto' => 2];
+            if (($rank[$row['status']] ?? 0) >= ($rank[$item->verdict ?? 'pendiente'] ?? 0)) {
+                $item->verdict = $row['status'];
+            }
+            $evidence = (array) ($item->criteria ?? []);
+            $evidence[] = ['status' => $row['status'], 'evidence' => ResultParser::cleanAiOutput(Str::limit((string) ($row['evidence'] ?? ''), 1500, '…')), 'file' => Str::limit((string) ($row['file'] ?? ''), 490, '') ?: null];
+            $item->criteria = array_slice($evidence, -10);
+            $item->save();
+        }
+        // Los requisitos que ninguna parte mencionó quedan «pendiente» hasta el final, y ahí pasan a «no encontrado».
+        foreach ($requirements as $r) {
+            $item = AiVerificationItem::firstOrNew(['verification_id' => $verification->id, 'issue_id' => $r->id]);
+            if (! $item->exists) {
+                $item->org_id = $verification->org_id;
+                $item->verdict = 'pendiente';
+                $item->save();
+            }
+        }
+    }
+
+    private function record(AiProvider $provider, AiVerification $verification, string $template, string $input, array $result, string $status): void
+    {
+        $this->budget->record($provider, self::USAGE, ['project_id' => $verification->project_id, 'prompt_hash' => hash('sha256', $template), 'input_tokens' => $result['input_tokens'],
+            'output_tokens' => $result['output_tokens'], 'duration_ms' => $result['ms'], 'status' => $status, 'input' => $input, 'output' => ['raw' => Str::limit($result['text'], 30_000, '')], 'user_id' => $verification->requested_by]);
+        AiVerification::whereKey($verification->id)->increment('tokens_used', $result['input_tokens'] + $result['output_tokens']);
+    }
+
+    /** @param  array<string, mixed>  $estimate */
+    private function withCost(array $estimate): array
+    {
+        $price = (float) ($this->settings->get('ai_budget')['usd_per_million'] ?? 0);
+        $cap = $this->budget->cap();
+
+        return $estimate + [
+            'usd' => $price > 0 ? round($estimate['tokens'] / 1_000_000 * $price, 2) : null,
+            'month_used' => $this->budget->usedThisMonth(),
+            'month_cap' => $cap,
+        ];
+    }
+
+    /** @return list<array{path: string, size: int}> */
+    private function assetFiles(Project $project, SecAsset $asset): array
+    {
+        if ($asset->kind === 'zip') {
+            if (! $asset->file_path || ! Storage::disk('local')->exists($asset->file_path)) {
+                throw new RuntimeException('Primero sube el ZIP del activo.');
+            }
+            $zip = new ZipArchive;
+            if ($zip->open(Storage::disk('local')->path($asset->file_path)) !== true) {
+                throw new RuntimeException('No se pudo leer el ZIP del activo.');
+            }
+            $files = [];
+            for ($i = 0; $i < min($zip->numFiles, 20_000); $i++) {
+                $stat = $zip->statIndex($i);
+                if ($stat && ! str_ends_with((string) $stat['name'], '/')) {
+                    $files[] = ['path' => (string) $stat['name'], 'size' => (int) $stat['size']];
+                }
+            }
+            $zip->close();
+
+            return $files;
+        }
+        $repo = Repository::where('project_id', $project->id)->first();
+        if (! $repo || ! $repo->token_encrypted) {
+            throw new RuntimeException('Conecta el repositorio de GitHub del proyecto (Código › Conexión) para estimar la revisión.');
+        }
+        try {
+            $tree = (new GitHubClient((string) $repo->token_encrypted, $repo->owner, $repo->name))->tree($asset->branch ?: ($repo->default_branch ?: 'main'));
+        } catch (Throwable) {
+            throw new RuntimeException('No se pudo leer la lista de archivos del repositorio en GitHub.');
+        }
+
+        return $tree['files'];
+    }
+
+    /** ¿Este archivo entra en la revisión? Texto de código, fuera de lo excluido y de menos de 200 KB. */
+    public static function reviewable(string $path, int $size): bool
+    {
+        return $size > 0 && $size <= self::MAX_FILE_BYTES && ! preg_match(self::SKIP, $path);
+    }
+
+    /** @param  list<string>  $folders */
+    public static function inFolders(string $path, array $folders): bool
+    {
+        if ($folders === []) {
+            return true;
+        }
+        foreach ($folders as $folder) {
+            if ($folder === '(raíz)' ? ! str_contains($path, '/') : str_starts_with($path, $folder.'/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $folders
+     * @return list<string>
+     */
+    public static function normalizeFolders(array $folders): array
+    {
+        $clean = [];
+        foreach (array_slice($folders, 0, 30) as $f) {
+            $f = trim(str_replace('\\', '/', (string) $f), "/ \t");
+            if ($f !== '' && ! str_contains($f, '..') && preg_match('#^[\w.\-/ ()áéíóúñÁÉÍÓÚÑ]{1,200}$#u', $f)) {
+                $clean[] = $f;
+            }
+        }
+
+        return array_values(array_unique($clean));
+    }
+
+    /**
+     * Partes como las arma el runner: por carpeta de primer nivel, cortando cada 60 000 caracteres.
+     *
+     * @param  list<array{path: string, size: int}>  $files
+     */
+    public static function countParts(array $files): int
+    {
+        $byDir = [];
+        foreach ($files as $f) {
+            $dir = str_contains($f['path'], '/') ? strstr($f['path'], '/', true) : '';
+            $byDir[$dir][] = $f['size'];
+        }
+        $parts = 0;
+        foreach ($byDir as $sizes) {
+            $current = 0;
+            $count = 0;
+            $parts++;
+            foreach ($sizes as $size) {
+                if ($current > 0 && ($current + $size > self::PART_CHARS || $count >= self::MAX_FILES_PER_PART)) {
+                    $parts++;
+                    $current = 0;
+                    $count = 0;
+                }
+                $current += $size;
+                $count++;
+            }
+        }
+
+        return $parts;
+    }
+
+    public static function clean(string $text): string
+    {
+        $text = ResultParser::maskPersonalData(ResultParser::redactText($text));
+
+        // Valores sin comillas de variables con nombre de secreto (DB_PASSWORD=abc123, API_TOKEN: xyz).
+        return (string) preg_replace('/^([+\-\s]*[A-Za-z0-9_.]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASS|CREDENTIAL|PRIVATE)[A-Za-z0-9_.]*\s*[=:]\s*)(?![\'"]?\[)(\S.*)$/mi', '$1[oculto]', $text);
+    }
+}

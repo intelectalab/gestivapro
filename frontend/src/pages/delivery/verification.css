@@ -1,0 +1,28 @@
+/* S37 · Verificación IA */
+.vf-intro { margin: 0 0 14px; font-size: 14px; }
+.vf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.vf-help { margin: 0; font-size: 13.5px; }
+.vf-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.vf-estimate { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 14px; }
+.vf-folders { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
+.vf-folders legend { font-weight: 600; padding: 0 4px; }
+.vf-folders label { display: inline-flex; align-items: center; gap: 6px; }
+.vf-selected { background: color-mix(in srgb, var(--brand) 6%, transparent); }
+.vf-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; }
+.vf-items { display: flex; flex-direction: column; gap: 10px; }
+.vf-item { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.vf-item header, .vf-item footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vf-item footer { justify-content: flex-end; }
+.vf-item p { margin: 0; font-size: 14px; }
+.vf-criteria { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.vf-criteria li { display: flex; gap: 8px; align-items: flex-start; }
+.vf-criteria li > span { font-weight: 700; width: 16px; flex: none; }
+.vf-criteria li.ok > span { color: var(--ok, #15803d); }
+.vf-criteria li.no > span { color: var(--crit, #b91c1c); }
+.vf-criteria li div { display: flex; flex-direction: column; gap: 2px; }
+.vf-note { font-size: 13px; white-space: pre-line; }
+.vf-sub { margin: 18px 0 6px; font-size: 14px; font-weight: 600; }
+.vf-reqs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.vf-reqs li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.vf-req-ev { flex-basis: 100%; font-size: 13px; }
+.vf-log pre { max-height: 220px; overflow: auto; font-size: 12px; background: var(--surface-alt); padding: 10px; border-radius: 10px; white-space: pre-wrap; }

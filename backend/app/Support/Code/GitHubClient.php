@@ -103,6 +103,34 @@ class GitHubClient
         return $this->pages("/deployments/{$deploymentId}/statuses", [], 10);
     }
 
+    /**
+     * S37 (B): archivos cambiados de un commit (con su parche), para los commits vinculados sin pull request.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function commitFiles(string $sha): array
+    {
+        return array_values((array) ($this->get('/commits/'.rawurlencode($sha))['files'] ?? []));
+    }
+
+    /**
+     * S37 (A): lista de archivos del repositorio con su tamaño, para estimar la revisión completa sin clonarlo.
+     *
+     * @return array{files: list<array{path: string, size: int}>, truncated: bool}
+     */
+    public function tree(string $ref): array
+    {
+        $data = $this->get('/git/trees/'.rawurlencode($ref), ['recursive' => 1]);
+        $files = [];
+        foreach ((array) ($data['tree'] ?? []) as $entry) {
+            if (($entry['type'] ?? '') === 'blob') {
+                $files[] = ['path' => (string) $entry['path'], 'size' => (int) ($entry['size'] ?? 0)];
+            }
+        }
+
+        return ['files' => $files, 'truncated' => (bool) ($data['truncated'] ?? false)];
+    }
+
     /** Crea la rama desde la principal. Devuelve false si ya existía. */
     public function createBranch(string $branch, string $from): bool
     {

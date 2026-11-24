@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Models\AiVerification;
 use App\Models\DastPolicy;
 use App\Models\Finding;
 use App\Models\Organization;
@@ -13,6 +14,7 @@ use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Models\ZapAuthProfile;
+use App\Support\Ai\Verification;
 use App\Support\AiAppSec\AiAppTests;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\PlanLimits;
@@ -128,6 +130,8 @@ class Scanning
                     // S34: las pruebas de IA solo las toma el runner «ia» (y el DAST nunca las toma).
                     ->when($runner->kind === 'ia', fn ($q) => $q->whereJsonContains('engines', 'llm_probe'))
                     ->when($runner->kind === 'dast', fn ($q) => $q->whereJsonDoesntContain('engines', 'llm_probe'))
+                    // S37 (A): la revisión completa con IA solo la toma un runner de código 1.1.0 o más nuevo (los viejos no la conocen).
+                    ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, '1.1.0', '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'revision_ia'))
                     ->orderBy('queued_at')->lock('for update skip locked')->first(); // dos runners no toman el mismo
                 if (! $job) {
                     return null;
@@ -178,6 +182,10 @@ class Scanning
                 if ($job->started_at && $job->started_at->copy()->addMinutes($job->timeout_min + 5)->isPast()) {
                     $job->appendLog('Tiempo máximo excedido');
                     $job->forceFill(['status' => 'fallo', 'error' => 'Tiempo máximo excedido.', 'finished_at' => now()])->save();
+                    // S37: una revisión completa con IA vinculada no queda abierta para siempre.
+                    if (in_array('revision_ia', $job->engines ?? [], true)) {
+                        $this->context->runForOrg($job->org_id, fn () => app(Verification::class)->failForJob($job, 'El runner pasó su tiempo máximo.'));
+                    }
                     $count++;
                 }
             }
@@ -256,6 +264,13 @@ class Scanning
         // S31 (PEN-02): rutas, ritmo y tiempo máximo de las pruebas activas.
         if (DastPolicies::isActive($asset, $job->zap_mode) && ($policy = DastPolicy::where('asset_id', $asset->id)->first())) {
             $source['policy'] = ['include' => $policy->include_paths ?? [], 'exclude' => $policy->exclude_paths ?? [], 'max_rps' => $policy->max_rps, 'max_minutes' => $policy->max_minutes];
+        }
+
+        // S37 (A): carpetas elegidas y límites de la revisión completa con IA.
+        if (in_array('revision_ia', $job->engines ?? [], true)) {
+            $run = $this->context->runForOrg($job->org_id, fn () => AiVerification::where('scan_job_id', $job->id)->first());
+            $source['review'] = ['folders' => $run?->scope['folders'] ?? [], 'max_parts' => Verification::MAX_PARTS, 'part_chars' => Verification::PART_CHARS, 'max_file_bytes' => Verification::MAX_FILE_BYTES];
+            $source['review']['max_parts'] = min(Verification::MAX_PARTS, max(1, (int) ceil(($run?->parts_total ?? 1) * 1.25)));
         }
 
         return ['id' => $job->id, 'engines' => $job->engines, 'timeout_min' => $job->timeout_min, 'source' => $source];

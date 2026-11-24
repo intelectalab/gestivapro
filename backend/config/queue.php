@@ -44,6 +44,17 @@ return [
             'after_commit' => false,
         ],
 
+        // S37: la verificación con IA (cada consulta puede tardar minutos) va en su propia conexión: si el retry_after fuera
+        // de 90 s como la cola general, una consulta lenta se volvería a tomar y se pagaría dos veces.
+        'ia' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'ia',
+            'retry_after' => 420,
+            'after_commit' => true,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

@@ -84,6 +84,7 @@ export function projectNav(key: string): NavItem[] {
     p('Seguridad', 'seguridad', 'S4', 'security'),
     p('Entregas', 'entregas', 'S28', 'delivery'),
     p('Pruebas', 'pruebas', 'S29', 'delivery'),
+    p('Verificación IA', 'verificacion-ia', 'S37', 'delivery'),
     p('Estándar de entrega', 'entrega', 'S5', 'delivery'),
     p('Modelo de amenazas', 'modelo-amenazas', 'S13', 'security'),
     p('Documentación', 'documentacion', 'S7a'),

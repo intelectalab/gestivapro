@@ -13,6 +13,10 @@ S13: el runner DAST también prueba API con su definición OpenAPI; el de códig
 (el archivo se borra de MobSF al terminar); el de nube corre Prowler con credenciales de solo lectura
 (en AWS comprueba antes que no puedan escribir).
 
+S37: el runner de código (1.1.0) también hace la revisión completa con IA: clona, parte el código por carpeta de primer
+nivel (hasta 60 000 caracteres por parte) y entrega cada parte a GestivaPro, que la limpia y la manda a la IA con la clave
+de la organización. El runner no tiene la clave ni habla con el proveedor de IA.
+
 S34: el runner «ia» manda los casos adversariales con promptfoo (versión fija, sin telemetría ni generación de
 ataques en su nube) al entorno autorizado de la app con IA del cliente, como el usuario de prueba B, y devuelve las
 respuestas tal cual. La calificación la hace GestivaPro con reglas fijas. Las acciones prohibidas se comprueban
@@ -37,7 +41,7 @@ import urllib.request
 import uuid
 import zipfile
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 URL = os.environ.get("TFA_URL", "").rstrip("/")
 TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
@@ -805,6 +809,73 @@ def scan_cloud(job, work):
     return found[:1]
 
 
+# S37: lo mismo que excluye GestivaPro (Verification::SKIP): librerías externas, generados, binarios y dependencias.
+REVIEW_SKIP = re.compile(r"(^|/)(vendor|node_modules|dist|build|coverage|storage|\.git|\.idea|\.vscode|__pycache__)/|\.(lock|min\.js|min\.css|map|png|jpe?g|gif|svg|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|mp4|mp3|exe|dll|so|bin|jar|class|pyc|docx?|xlsx?|pptx?)$|(^|/)(package-lock\.json|composer\.lock|yarn\.lock|pnpm-lock\.yaml)$|(^|/)(\.env(\..*)?|\.npmrc|\.pypirc|\.netrc|id_rsa|id_ed25519|id_ecdsa|credentials[^/]*\.json|[^/]*\.(pem|key|p12|pfx|jks|keystore|crt|cer|der))$", re.I)
+
+
+def review_parts(target, review):
+    """Arma las partes como las estima GestivaPro: por carpeta de primer nivel, cortando cada `part_chars` caracteres."""
+    folders = [f.strip("/") for f in review.get("folders") or []]
+    max_bytes = int(review.get("max_file_bytes", 200000))
+    part_chars = int(review.get("part_chars", 60000))
+    by_dir = {}
+    for root, dirs, names in os.walk(target):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        for name in sorted(names):
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, target).replace(os.sep, "/")
+            if os.path.islink(full) or REVIEW_SKIP.search(rel):
+                continue
+            if folders and not any((f == "(raíz)" and "/" not in rel) or rel.startswith(f + "/") for f in folders):
+                continue
+            size = os.path.getsize(full)
+            if size == 0 or size > max_bytes:
+                continue
+            try:
+                with open(full, "rb") as fh:
+                    raw = fh.read()
+                if b"\x00" in raw[:4096]:
+                    continue  # binario
+                content = raw.decode("utf-8", errors="replace")
+            except OSError:
+                continue
+            top = rel.split("/", 1)[0] if "/" in rel else ""
+            by_dir.setdefault(top, []).append({"path": rel, "content": content})
+    parts = []
+    for top in sorted(by_dir):
+        current, size = [], 0
+        for f in by_dir[top]:
+            if current and (size + len(f["content"]) > part_chars or len(current) >= 150):
+                parts.append(current)
+                current, size = [], 0
+            current.append(f)
+            size += len(f["content"])
+        if current:
+            parts.append(current)
+    return parts
+
+
+def review_with_ai(job, target, commit):
+    review = job.source.get("review") or {}
+    if not target:
+        raise RuntimeError("no hay código para revisar")
+    parts = review_parts(target, review)
+    limit = int(review.get("max_parts", 40))
+    if len(parts) > limit:
+        raise RuntimeError(f"el código son {len(parts)} partes y lo permitido es {limit}: elige menos carpetas en GestivaPro")
+    job.log(f"Revisión con IA: {len(parts)} partes para entregar")
+    for i, files in enumerate(parts, start=1):
+        try:
+            _, body = api("POST", f"/runner/trabajos/{job.id}/revision-ia", {"index": i, "total": len(parts), "files": files}, timeout=120)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise RuntimeError(f"GestivaPro rechazó la parte {i}: {detail}")
+        if (body or {}).get("data", {}).get("stop"):
+            raise Stopped()
+        job.log(f"Parte {i} de {len(parts)} entregada")
+    api("POST", f"/runner/trabajos/{job.id}/revision-ia/fin", {"parts": len(parts), "commit": commit})
+
+
 def handle(data, config):
     job = Job(data)
     work = tempfile.mkdtemp(prefix=f"tfa-{job.id}-")
@@ -820,6 +891,12 @@ def handle(data, config):
             files, commit = scan_llm(job, work), None
         elif KIND == "dast":
             files, commit = scan_web(job, work), None
+        elif "revision_ia" in job.engines:
+            target, commit = prepare(job, work, config)
+            review_with_ai(job, target, commit)
+            job.flush()
+            print(f"[trabajo {job.id}] revisión con IA entregada", flush=True)
+            return
         else:
             target, commit = prepare(job, work, config)
             files = scan_code(job, work, target, config)

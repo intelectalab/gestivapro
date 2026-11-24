@@ -1,0 +1,255 @@
+<?php
+
+namespace App\Http\Controllers\Api\Projects;
+
+use App\Models\AiProvider;
+use App\Models\AiVerification;
+use App\Models\AiVerificationFinding;
+use App\Models\AiVerificationItem;
+use App\Models\Issue;
+use App\Models\IssueType;
+use App\Models\Project;
+use App\Models\QaTestCase;
+use App\Models\ScanJob;
+use App\Models\SecAsset;
+use App\Models\Sprint;
+use App\Models\Version;
+use App\Models\WorkflowState;
+use App\Support\Ai\Verification;
+use App\Support\Audit\AuditLogger;
+use App\Support\Projects\IssueService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+/**
+ * S37 · Proyecto › Verificación IA. Ver: «Ver código y ciclo» (el resultado cita código). Verificar avance: líder, QA,
+ * Seguridad o quien aprueba entregas (D-37-2). Revisión completa: solo quien administra el proyecto.
+ */
+class AiVerificationController extends ProjectBaseController
+{
+    public function index(Request $request, Project $project): JsonResponse
+    {
+        $this->authorizeProject($project, 'code_view');
+        $user = $request->user();
+        $provider = AiProvider::where('usage', 'supervisor')->first();
+        $runs = AiVerification::with('requester:id,name')->where('project_id', $project->id)->orderByDesc('id')->limit(20)->get();
+
+        return response()->json(['data' => [
+            'runs' => $runs->map(fn (AiVerification $v) => $this->runRow($v))->values(),
+            'versions' => Version::where('project_id', $project->id)->orderByDesc('id')->get(['id', 'name', 'status']),
+            'sprints' => Sprint::where('project_id', $project->id)->orderByDesc('id')->limit(20)->get(['id', 'name', 'status']),
+            'assets' => SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->orderBy('name')->get(['id', 'name', 'kind']),
+            'ai' => ['ready' => (bool) $provider?->ready() && (bool) $provider?->policy_accepted_at, 'provider' => $provider?->provider, 'model' => $provider?->model],
+            'can' => ['progress' => $this->canProgress($project), 'full' => ! $project->isArchived() && $this->projects->can($user, $project, 'manage')],
+        ]]);
+    }
+
+    public function estimate(Request $request, Project $project, Verification $verification): JsonResponse
+    {
+        $kind = $this->kind($request, $project);
+        try {
+            $data = $kind === 'completa'
+                ? $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []))
+                : $verification->estimateProgress($project, $this->progressScope($request, $project));
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function store(Request $request, Project $project, Verification $verification): JsonResponse
+    {
+        $kind = $this->kind($request, $project);
+        $request->validate(['confirm' => ['accepted']], ['confirm.accepted' => 'Confirma la estimación antes de correr la verificación.']);
+        $scope = $kind === 'completa'
+            ? ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', [])))]
+            : $this->progressScope($request, $project);
+        try {
+            $run = $verification->start($project, $kind, $scope, $request->user());
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['data' => $this->runRow($run), 'message' => $kind === 'completa'
+            ? 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.'
+            : 'Verificación en curso: cada incidencia se revisa en segundo plano. Puedes cerrar esta pantalla.'], 201);
+    }
+
+    public function show(Project $project, int $verification): JsonResponse
+    {
+        $this->authorizeProject($project, 'code_view');
+        $run = AiVerification::with('requester:id,name')->where('project_id', $project->id)->findOrFail($verification);
+        $items = AiVerificationItem::with(['issue:id,number,title,status_id', 'issue.status:id,name,category'])->where('verification_id', $run->id)->orderBy('id')->get();
+        $findings = AiVerificationFinding::where('verification_id', $run->id)->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('id')->get();
+        $job = $run->scan_job_id ? ScanJob::find($run->scan_job_id, ['id', 'status', 'error', 'log']) : null;
+
+        return response()->json(['data' => $this->runRow($run) + [
+            'items' => $items->map(fn (AiVerificationItem $i) => [
+                'id' => $i->id, 'verdict' => $i->verdict, 'criteria' => $i->criteria ?? [], 'note' => $i->note, 'review' => $i->review,
+                'issue' => $i->issue ? ['number' => $i->issue->number, 'key' => "{$project->key}-{$i->issue->number}", 'title' => $i->issue->title, 'status' => $i->issue->status?->name, 'done' => $i->issue->status?->category === 'terminado'] : null,
+            ])->values(),
+            'findings' => $findings->map(fn (AiVerificationFinding $f) => $f->only(['id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decision_note', 'issue_id', 'case_id']))->values(),
+            'job' => $job ? ['id' => $job->id, 'status' => $job->status, 'error' => $job->error, 'log' => array_slice(explode("\n", (string) $job->log), -15)] : null,
+        ]]);
+    }
+
+    public function cancel(Request $request, Project $project, int $verification, AuditLogger $audit): JsonResponse
+    {
+        $run = AiVerification::where('project_id', $project->id)->findOrFail($verification);
+        $run->kind === 'completa' ? $this->authorizeChange($project, 'manage') : $this->authorizeProgressRun($project);
+        if (! $run->isOpen()) {
+            return response()->json(['message' => 'Esa verificación ya terminó.'], 422);
+        }
+        $run->forceFill(['status' => 'cancelado', 'error' => 'Detenida por '.$request->user()->name.'.', 'finished_at' => now()])->save();
+        if ($run->scan_job_id && ($job = ScanJob::find($run->scan_job_id)) && in_array($job->status, ['en_cola', 'corriendo'], true)) {
+            $job->status === 'en_cola'
+                ? $job->forceFill(['status' => 'cancelado', 'error' => 'Verificación detenida.', 'finished_at' => now()])->save()
+                : $job->forceFill(['stop_requested_at' => now(), 'stop_requested_by' => $request->user()->id])->save();
+        }
+        $audit->record('ai.verification_cancel', "Detuvo una verificación con IA de {$project->key}", $run);
+
+        return response()->json(['message' => 'Verificación detenida. Lo ya revisado se conserva.']);
+    }
+
+    /** B: «Revisado, está bien» o «Reabrir» (la incidencia vuelve a un estado en curso, con las reglas del flujo). */
+    public function reviewItem(Request $request, Project $project, int $item, IssueService $issues, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeProgressRun($project);
+        $row = AiVerificationItem::whereHas('verification', fn ($q) => $q->where('project_id', $project->id)->where('kind', 'avance'))->findOrFail($item);
+        $data = $request->validate(['action' => ['required', Rule::in(['revisado', 'reabrir'])], 'note' => ['nullable', 'string', 'max:2000']]);
+        if ($data['action'] === 'reabrir') {
+            $issue = Issue::with('project')->where('project_id', $project->id)->findOrFail($row->issue_id);
+            $this->authorizeIssueEdit($project, $issue);
+            $state = WorkflowState::where('project_id', $project->id)->where('category', 'en_curso')->orderBy('position')->first()
+                ?? WorkflowState::where('project_id', $project->id)->where('category', 'pendiente')->orderBy('position')->first();
+            if (! $state) {
+                return response()->json(['message' => 'El flujo del proyecto no tiene un estado «en curso» al que volver.'], 422);
+            }
+            try {
+                $issues->update($issue, ['status_id' => $state->id], $request->user());
+            } catch (ValidationException $e) {
+                return response()->json(['message' => collect($e->errors())->flatten()->first() ?? 'No se pudo reabrir.'], 422);
+            }
+        }
+        $row->forceFill(['review' => $data['action'] === 'reabrir' ? 'reabierta' : 'revisado', 'reviewed_by' => $request->user()->id, 'reviewed_at' => now(),
+            'note' => trim(($row->note ? $row->note."\n" : '').(! empty($data['note']) ? 'Revisión: '.$data['note'] : '')) ?: $row->note])->save();
+        $audit->record('ai.verification_review', ($data['action'] === 'reabrir' ? 'Reabrió' : 'Marcó como revisada')." una incidencia tras la verificación con IA en {$project->key}", $row);
+
+        return response()->json(['message' => $data['action'] === 'reabrir' ? 'Incidencia reabierta.' : 'Marcada como revisada.']);
+    }
+
+    /** A: confirmar (con nota) o descartar (con motivo) una observación. */
+    public function decideFinding(Request $request, Project $project, int $finding, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'manage');
+        $row = $this->finding($project, $finding);
+        $data = $request->validate(['action' => ['required', Rule::in(['confirmar', 'descartar'])], 'note' => ['required', 'string', 'min:5', 'max:2000']], ['note.required' => 'Escribe una nota o el motivo.']);
+        $row->forceFill(['status' => $data['action'] === 'confirmar' ? 'confirmada' : 'descartada', 'decided_by' => $request->user()->id, 'decision_note' => $data['note']])->save();
+        $audit->record('ai.verification_finding', ($data['action'] === 'confirmar' ? 'Confirmó' : 'Descartó')." una observación de la revisión completa ({$row->severity}) en {$project->key}", $row, null, ['note' => $data['note']]);
+
+        return response()->json(['message' => $data['action'] === 'confirmar' ? 'Observación confirmada.' : 'Observación descartada.']);
+    }
+
+    /** A: convertir una observación en incidencia o en caso de prueba (borrador). */
+    public function convertFinding(Request $request, Project $project, int $finding, string $to, IssueService $issues): JsonResponse
+    {
+        $this->authorizeChange($project, $to === 'caso' ? 'test_manage' : 'manage');
+        $row = $this->finding($project, $finding);
+        if ($to === 'incidencia') {
+            if ($row->issue_id) {
+                return response()->json(['message' => 'Esta observación ya tiene incidencia.'], 422);
+            }
+            $type = IssueType::where('key', 'bug')->first() ?? IssueType::orderBy('id')->firstOrFail();
+            $issue = $issues->create($project, [
+                'type_id' => $type->id,
+                'title' => Str::limit('Revisión IA: '.($row->requirement ?: Str::limit((string) $row->evidence, 80, '')), 200, ''),
+                'description' => "Observación de la revisión completa con IA ({$row->severity}, certeza {$row->certainty})".($row->file ? " en {$row->file}".($row->line ? ":{$row->line}" : '') : '').".\n\n**Evidencia:** {$row->evidence}\n\n".($row->reproduction ? "**Cómo comprobarlo:** {$row->reproduction}\n\n" : '').($row->suggested_test ? "**Prueba sugerida:** {$row->suggested_test}" : ''),
+                'priority' => in_array($row->severity, ['critica', 'alta'], true) ? $row->severity : 'media',
+            ], $request->user());
+            $row->forceFill(['issue_id' => $issue->id])->save();
+
+            return response()->json(['data' => ['number' => $issue->number], 'message' => "Incidencia {$project->key}-{$issue->number} creada."], 201);
+        }
+        if ($row->case_id) {
+            return response()->json(['message' => 'Esta observación ya tiene caso de prueba.'], 422);
+        }
+        $case = new QaTestCase(['project_id' => $project->id, 'title' => Str::limit('Comprobar: '.($row->requirement ?: Str::limit((string) $row->evidence, 80, '')), 250, ''), 'kind' => 'manual',
+            'steps' => $row->reproduction, 'expected' => $row->suggested_test, 'status' => 'borrador', 'origin' => 'ia', 'created_by' => $request->user()->id]);
+        $case->org_id = $project->org_id;
+        $case->save();
+        $row->forceFill(['case_id' => $case->id])->save();
+
+        return response()->json(['message' => 'Caso de prueba creado en borrador: cuenta cuando alguien con «Gestionar pruebas» lo apruebe.'], 201);
+    }
+
+    // ———————————————————————————————————————— apoyo
+
+    private function kind(Request $request, Project $project): string
+    {
+        $kind = (string) $request->validate(['kind' => ['required', Rule::in(AiVerification::KINDS)]])['kind'];
+        $kind === 'completa' ? $this->authorizeChange($project, 'manage') : $this->authorizeProgressRun($project);
+
+        return $kind;
+    }
+
+    private function canProgress(Project $project): bool
+    {
+        $user = request()->user();
+
+        return ! $project->isArchived() && collect(['ai_supervisor', 'manage', 'delivery_approve'])->contains(fn ($p) => $this->projects->can($user, $project, $p));
+    }
+
+    private function authorizeProgressRun(Project $project): void
+    {
+        $this->authorizeProject($project, 'code_view');
+        if (! $this->canProgress($project)) {
+            abort(response()->json(['message' => $project->isArchived() ? 'El proyecto está archivado: es de solo lectura.' : 'Verificar el avance lo pueden hacer el líder, QA, Seguridad o quien aprueba entregas.'], 403));
+        }
+    }
+
+    /** @return array{version_id: int|null, sprint_id: int|null} */
+    private function progressScope(Request $request, Project $project): array
+    {
+        $version = $request->input('scope.version_id') ? Version::where('project_id', $project->id)->find((int) $request->input('scope.version_id')) : null;
+        $sprint = $request->input('scope.sprint_id') ? Sprint::where('project_id', $project->id)->find((int) $request->input('scope.sprint_id')) : null;
+        if (! $version && ! $sprint) {
+            $version = Version::where('project_id', $project->id)->where('status', 'en_curso')->orderBy('id')->first();
+            if (! $version) {
+                abort(response()->json(['message' => 'Elige una versión o un sprint (el proyecto no tiene versión en curso).'], 422));
+            }
+        }
+
+        return ['version_id' => $sprint ? null : $version?->id, 'sprint_id' => $sprint?->id];
+    }
+
+    private function asset(Project $project, int $id): SecAsset
+    {
+        $asset = SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->find($id);
+        if (! $asset) {
+            abort(response()->json(['message' => 'Elige el repositorio o el ZIP del proyecto que se va a revisar.'], 422));
+        }
+
+        return $asset;
+    }
+
+    private function finding(Project $project, int $id): AiVerificationFinding
+    {
+        return AiVerificationFinding::whereHas('verification', fn ($q) => $q->where('project_id', $project->id))->findOrFail($id);
+    }
+
+    /** @return array<string, mixed> */
+    private function runRow(AiVerification $v): array
+    {
+        return [
+            'id' => $v->id, 'kind' => $v->kind, 'status' => $v->status, 'scope' => $v->scope, 'estimate_tokens' => $v->estimate_tokens, 'estimate_usd' => $v->estimate_usd,
+            'parts_total' => $v->parts_total, 'parts_done' => $v->parts_done, 'tokens_used' => $v->tokens_used, 'commit' => $v->commit_sha ? substr($v->commit_sha, 0, 7) : null,
+            'summary' => ['verdicts' => $v->summary['verdicts'] ?? [], 'findings' => $v->summary['findings'] ?? [], 'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null],
+            'error' => $v->error, 'by' => $v->requester?->name, 'created_at' => $v->created_at?->toIso8601String(), 'finished_at' => $v->finished_at?->toIso8601String(),
+        ];
+    }
+}

@@ -29,6 +29,7 @@ import { lazyPage } from './lib/lazyPage'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 
 // S36 · D-36-5: secciones que se cargan recién al abrirlas (cada una en su propio archivo).
+const VerificationPage = lazyPage(() => import('./pages/delivery/VerificationPage'), (m) => m.VerificationPage)
 const SecurityRoute = lazyPage(() => import('./pages/projects/SecurityPages'), (m) => m.SecurityRoute)
 const CodeRoute = lazyPage(() => import('./pages/projects/CodePages'), (m) => m.CodeRoute)
 const CycleRoute = lazyPage(() => import('./pages/projects/LifecyclePages'), (m) => m.CycleRoute)
@@ -283,6 +284,7 @@ export default function App() {
               <Route path="pruebas" element={<TestingPage />} />
               <Route path="riesgo-ia" element={<Navigate to="../seguridad/riesgo-ia" replace />} />
               <Route path="modelo-amenazas" element={<ThreatModelPage />} />
+              <Route path="verificacion-ia" element={<VerificationPage />} />
               <Route path="amenazas" element={<Navigate to="../modelo-amenazas" replace />} />
               <Route path="seguridad/hallazgos/:id" element={<FindingDetailPage />} />
               <Route path="codigo" element={<CodeRoute />} />

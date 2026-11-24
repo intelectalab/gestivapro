@@ -77,7 +77,8 @@ class OrgSettings
             'daily_limit' => 200,
         ],
         // S30 (SUP-01): tope mensual de tokens de IA de toda la organización (asistente, supervisor y pruebas).
-        'ai_budget' => ['monthly_tokens' => 1500000],
+        // S37 (D-37-8): precio aproximado en dólares por millón de tokens (0 = no mostrar dólares en las estimaciones).
+        'ai_budget' => ['monthly_tokens' => 1500000, 'usd_per_million' => 0],
         // S34 (RN-203): puntos de caída del porcentaje de casos superados que crean un hallazgo de regresión de IA.
         'ai_appsec' => ['regression_threshold' => 5],
         // S11-3, S11-4: dictamen y vigencia de los informes de auditoría.

@@ -76,7 +76,7 @@ class GateExceptions
     /** ¿El control falla por un hallazgo crítico nuevo? */
     private function failsByCritical(Delivery $delivery, string $control): bool
     {
-        $job = ScanJob::where('asset_id', $delivery->asset_id)->where('commit_sha', $delivery->head_sha)->where('status', 'terminado')->orderByDesc('id')->first();
+        $job = ScanJob::where('asset_id', $delivery->asset_id)->where('commit_sha', $delivery->head_sha)->where('status', 'terminado')->where('scope', '!=', 'revision')->orderByDesc('id')->first();
 
         return str_starts_with($control, 'escaneo_') && collect((array) ($job?->branch_diff['new'] ?? []))->contains(fn ($f) => ($f['severity'] ?? '') === 'critica');
     }

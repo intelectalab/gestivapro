@@ -41,7 +41,7 @@ class SecurityController extends ProjectBaseController
         $byPriority = (clone $open)->selectRaw('priority, count(*) as n')->groupBy('priority')->pluck('n', 'priority');
         $kev = (clone $open)->whereNotNull('cve')->whereIn('cve', fn ($q) => $q->select('cve')->from('vuln_intel')->where('kev', true))->count();
         $assets = SecAsset::where('project_id', $project->id)->where('active', true)->orderBy('id')->get();
-        $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->where('status', 'terminado')->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
+        $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->where('status', 'terminado')->where('scope', '!=', 'revision')->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
         $openByAsset = (clone $open)->selectRaw('asset_id, count(*) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
 
         return response()->json(['data' => [
@@ -65,7 +65,7 @@ class SecurityController extends ProjectBaseController
         $this->authorizeProject($project, 'sec_view');
         $assets = SecAsset::with('profile')->where('project_id', $project->id)->orderByDesc('active')->orderBy('id')->get();
         $openByAsset = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->selectRaw('asset_id, count(*) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
-        $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->whereIn('status', ['terminado', 'fallo'])->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
+        $last = ScanJob::whereIn('asset_id', $assets->pluck('id'))->whereIn('status', ['terminado', 'fallo'])->where('scope', '!=', 'revision')->orderByDesc('finished_at')->get()->unique('asset_id')->keyBy('asset_id');
         $repo = Repository::where('project_id', $project->id)->first();
 
         return response()->json(['data' => [
