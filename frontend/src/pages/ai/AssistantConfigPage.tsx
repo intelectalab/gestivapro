@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LoadState, Notice } from '../../components/feedback'
+import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip } from '../../components/ui'
 import { api } from '../../lib/api'
@@ -9,13 +9,13 @@ import { ConfigLayout } from '../config/ConfigLayout'
 import './ai.css'
 
 /**
- * S12-5, S30 y S38 · Configuración › IA: un proveedor por uso (asistente de hallazgos, supervisor de pull requests,
- * propuestas de casos de prueba y segundo revisor para la verificación cruzada). Todo apagado de fábrica; la organización usa su propia clave y paga su consumo.
- * El supervisor, el segundo revisor y las propuestas envían código y criterios: piden aceptar la política de datos (S30-2).
+ * S12-5, S30 y S39 · Configuración › IA: un proveedor por uso (asistente de hallazgos, supervisor de pull requests y
+ * propuestas de casos de prueba) y la lista de IA revisoras para el análisis con IA. Todo apagado de fábrica; la organización usa su propia clave y paga su consumo.
+ * El supervisor, las revisoras y las propuestas envían código y criterios: piden aceptar la política de datos (S30-2).
  */
 
 type Usage = {
-  usage: 'asistente' | 'supervisor' | 'pruebas' | 'revisor'; label: string; enabled: boolean; provider: string | null; model: string | null; base_url: string | null
+  usage: 'asistente' | 'supervisor' | 'pruebas'; label: string; enabled: boolean; provider: string | null; model: string | null; base_url: string | null
   is_local: boolean; has_key: boolean; retention_note: string | null; daily_limit: number; policy_accepted_at: string | null; ready: boolean
 }
 type Data = {
@@ -29,13 +29,9 @@ const WHAT: Record<Usage['usage'], string> = {
   asistente: 'Envía solo el fragmento de un hallazgo y su descripción. Explica y propone; no cambia nada. El chat del asistente envía lo que la persona escriba (sin claves ni datos personales): para usarlo hay que aceptar la política de datos.',
   supervisor: 'Envía el diff de hasta 20 archivos del pull request (sin claves ni datos personales), los criterios de las incidencias y las reglas. Observa; no aprueba ni cambia estados.',
   pruebas: 'Envía la historia y sus criterios de aceptación. Propone casos que quedan en borrador hasta que una persona los aprueba.',
-  revisor: 'Envía el mismo código que vio el supervisor (sin claves ni datos personales) y lo que el supervisor encontró. Da su opinión; no cambia nada.',
 }
 
-/** Para qué sirve el uso, cuando no se entiende solo con el nombre. */
-const ABOUT: Partial<Record<Usage['usage'], string>> = {
-  revisor: 'Otra IA que revisa lo que encontró el supervisor, con el mismo código. Conviene que sea de otro proveedor.',
-}
+const POLICY = 'Acepto la política de datos: se envía lo indicado arriba a este proveedor, sin claves ni datos personales, y la organización tiene autorización de sus clientes para hacerlo.'
 
 export function AssistantConfigPage() {
   const page = useApi<Data>('/org/ia')
@@ -48,6 +44,7 @@ export function AssistantConfigPage() {
           <div className="as-grid">
             {d.usages.map((u) => <UsageCard key={u.usage} item={u} data={d} onSaved={() => void page.reload()} />)}
           </div>
+          <ReviewersSection />
           <div className="as-grid">
             <BudgetCard budget={d.budget} onSaved={() => void page.reload()} />
             <Card title="Consumo y precisión">
@@ -76,7 +73,6 @@ function UsageCard({ item, data, onSaved }: { item: Usage; data: Data; onSaved: 
         <Chip tone={item.ready ? 'ok' : 'gris'}>{item.ready ? 'Encendido' : 'Apagado'}</Chip>
         {item.policy_accepted_at ? <Chip tone="ok">Política aceptada · {new Date(item.policy_accepted_at).toLocaleDateString('es-PE')}</Chip> : <Chip tone="media">{item.usage === 'asistente' ? 'Política sin aceptar (el chat no funciona)' : 'Política sin aceptar'}</Chip>}
       </div>
-      {ABOUT[item.usage] && <span style={{ fontSize: 14 }}>{ABOUT[item.usage]}</span>}
       {WHAT[item.usage] && <span className="muted" style={{ fontSize: 13 }}><b>Qué se envía:</b> {WHAT[item.usage]}</span>}
       <form className="as-form" onSubmit={(e) => { e.preventDefault(); void form.run(async () => { const r = await api.put<{ message: string }>(`/org/ia/${item.usage}`, { ...v, provider: v.provider || null, model: v.model || null, base_url: v.base_url || null, api_key: v.api_key || null, retention_note: v.retention_note || null }); setV({ ...v, api_key: '', accept_policy: false }); onSaved(); return r.data.message }) }}>
         <label className="as-switch"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /> Activar</label>
@@ -98,7 +94,7 @@ function UsageCard({ item, data, onSaved }: { item: Usage; data: Data; onSaved: 
         {needsPolicy && (
           <label className="as-switch" style={{ alignItems: 'flex-start' }}>
             <input type="checkbox" checked={v.accept_policy} onChange={(e) => setV({ ...v, accept_policy: e.target.checked })} />
-            <span>Acepto la política de datos: se envía lo indicado arriba a este proveedor, sin claves ni datos personales, y la organización tiene autorización de sus clientes para hacerlo.</span>
+            <span>{POLICY}</span>
           </label>
         )}
         <div><Button variant="primary" type="submit" disabled={form.busy}>{form.busy ? 'Guardando…' : 'Guardar'}</Button></div>
@@ -125,5 +121,120 @@ function BudgetCard({ budget, onSaved }: { budget: Data['budget']; onSaved: () =
       </div>
       <span className="muted" style={{ fontSize: 13 }}>Lo que se envía y lo que responde la IA se borra a los {budget.retention_days} días; el registro de cada llamada (proveedor, modelo, tokens) se conserva.</span>
     </Card>
+  )
+}
+
+/** S39 · IA revisoras: otras IA que dan su opinión sobre lo que encontró el supervisor en el análisis con IA. */
+type Reviewer = {
+  id: number; name: string; provider: string; model: string; base_url: string | null; is_local: boolean; has_key: boolean
+  retention_note: string | null; enabled: boolean; policy_accepted_at: string | null; ready: boolean
+}
+type ReviewersData = { reviewers: Reviewer[]; providers: Record<string, string>; default_models: Record<string, string>; allow_local: boolean; max: number }
+
+function ReviewersSection() {
+  const page = useApi<ReviewersData>('/org/ia/revisores')
+  const [editing, setEditing] = useState<Reviewer | 'nueva' | null>(null)
+  const [removing, setRemoving] = useState<Reviewer | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const del = useSubmit()
+  const d = page.data
+  const done = (m: string) => { setToast(m); setEditing(null); setRemoving(null); void page.reload() }
+  return (
+    <Card title="IA revisoras">
+      <span style={{ fontSize: 14 }}>Otras IA que revisan lo que encontró el supervisor, con el mismo material. En cada análisis eliges cuáles usar.</span>
+      <span className="muted" style={{ fontSize: 13 }}><b>Qué se envía:</b> el mismo código o los mismos hallazgos que vio el supervisor (sin claves ni datos personales) y lo que el supervisor encontró. Cada revisora da su opinión; no cambia nada. Conviene que sean de otros proveedores.</span>
+      {!d ? <LoadState loading={page.loading} error={page.error} onRetry={() => void page.reload()} /> : (
+        <>
+          {d.reviewers.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 14 }}>Todavía no hay IA revisoras.</p> : (
+            <ul className="as-rev">
+              {d.reviewers.map((r) => (
+                <li key={r.id}>
+                  <div>
+                    <b>{r.name}</b>
+                    <span className="muted">{d.providers[r.provider] ?? r.provider} · {r.model}</span>
+                  </div>
+                  <div className="as-rev-tags">
+                    <Chip tone={r.ready ? 'ok' : 'gris'}>{r.ready ? 'Encendida' : 'Apagada'}</Chip>
+                    {r.policy_accepted_at ? <Chip tone="ok">Política aceptada</Chip> : <Chip tone="media">Política sin aceptar</Chip>}
+                    <Button small onClick={() => setEditing(r)}>Editar</Button>
+                    <Button small onClick={() => { del.setError(null); setRemoving(r) }}>Borrar</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div>
+            <Button disabled={d.reviewers.length >= d.max} onClick={() => setEditing('nueva')}>Agregar IA revisora</Button>
+            {d.reviewers.length >= d.max && <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>Ya están las {d.max} que se permiten.</span>}
+          </div>
+          {editing && <ReviewerModal item={editing === 'nueva' ? null : editing} data={d} onClose={() => setEditing(null)} onSaved={done} />}
+          {removing && (
+            <Modal title="Borrar IA revisora" open onClose={() => setRemoving(null)} footer={<>
+              <Button onClick={() => setRemoving(null)}>Cancelar</Button>
+              <Button variant="primary" disabled={del.busy} onClick={() => void del.run(async () => { const m = (await api.delete<{ message: string }>(`/org/ia/revisores/${removing.id}`)).data.message; done(m) })}>Borrar</Button>
+            </>}>
+              <p style={{ margin: 0 }}>Se borra <b>{removing.name}</b> y su clave. Los análisis que ya hizo conservan sus opiniones.</p>
+              <Notice>{del.error?.message ?? null}</Notice>
+            </Modal>
+          )}
+        </>
+      )}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </Card>
+  )
+}
+
+function ReviewerModal({ item, data, onClose, onSaved }: { item: Reviewer | null; data: ReviewersData; onClose: () => void; onSaved: (message: string) => void }) {
+  const [v, setV] = useState({
+    name: item?.name ?? '', provider: item?.provider ?? '', model: item?.model ?? '', base_url: item?.base_url ?? '', is_local: item?.is_local ?? false,
+    api_key: '', retention_note: item?.retention_note ?? '', enabled: item?.enabled ?? true, accept_policy: false,
+  })
+  const form = useSubmit()
+  const needsPolicy = !item?.policy_accepted_at
+  const general = form.error && !Object.keys(form.error.fields).length ? form.error.message : null
+  function save() {
+    void form.run(async () => {
+      const body = {
+        name: v.name, provider: v.provider, model: v.model, enabled: v.enabled,
+        base_url: v.provider === 'compatible' ? v.base_url || null : null,
+        is_local: data.allow_local && v.provider === 'compatible' ? v.is_local : false,
+        api_key: v.api_key || null, retention_note: v.retention_note || null,
+        ...(needsPolicy ? { accept_policy: v.accept_policy } : {}),
+      }
+      const r = item ? await api.put<{ message: string }>(`/org/ia/revisores/${item.id}`, body) : await api.post<{ message: string }>('/org/ia/revisores', body)
+      onSaved(r.data.message)
+    })
+  }
+  return (
+    <Modal title={item ? 'Editar IA revisora' : 'Agregar IA revisora'} open onClose={onClose} footer={<>
+      <Button onClick={onClose}>Cancelar</Button>
+      <Button variant="primary" disabled={form.busy} onClick={save}>{form.busy ? 'Guardando…' : 'Guardar'}</Button>
+    </>}>
+      <form className="as-form" onSubmit={(e) => { e.preventDefault(); save() }}>
+        <TextField label="Nombre" placeholder="por ejemplo: Revisora de otro proveedor" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} error={form.field('name')} />
+        <SelectField label="Proveedor" value={v.provider} onChange={(e) => setV({ ...v, provider: e.target.value, model: data.default_models[e.target.value] ?? v.model })} error={form.field('provider')}>
+          <option value="">Elegir proveedor…</option>
+          {Object.entries(data.providers).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </SelectField>
+        <TextField label="Modelo" value={v.model} onChange={(e) => setV({ ...v, model: e.target.value })} error={form.field('model')} />
+        {v.provider === 'compatible' && (
+          <TextField label="Dirección del proveedor" placeholder="https://…" value={v.base_url} onChange={(e) => setV({ ...v, base_url: e.target.value })} error={form.field('base_url')} />
+        )}
+        {v.provider === 'compatible' && data.allow_local && (
+          <label className="as-switch"><input type="checkbox" checked={v.is_local} onChange={(e) => setV({ ...v, is_local: e.target.checked })} /> Proveedor local (modelo propio en la red del cliente, para instalaciones dedicadas)</label>
+        )}
+        <TextField label="Clave de API" type="password" autoComplete="off" value={v.api_key} placeholder={item?.has_key ? '••••••••••••' : ''} onChange={(e) => setV({ ...v, api_key: e.target.value })} hint={item?.has_key ? 'Clave guardada · escribe otra para cambiarla. Si cambias el proveedor o la dirección, vuelve a escribirla.' : 'Se guarda cifrada. Nadie la vuelve a ver.'} error={form.field('api_key')} />
+        <TextField label="Retención declarada por el proveedor" placeholder="por ejemplo: no guarda los datos / 30 días" value={v.retention_note} onChange={(e) => setV({ ...v, retention_note: e.target.value })} error={form.field('retention_note')} />
+        <label className="as-switch"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /> Activar</label>
+        {needsPolicy && (
+          <label className="as-switch" style={{ alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={v.accept_policy} onChange={(e) => setV({ ...v, accept_policy: e.target.checked })} />
+            <span>{POLICY}</span>
+          </label>
+        )}
+        <Notice>{general ?? form.field('accept_policy') ?? form.field('enabled') ?? null}</Notice>
+        <button type="submit" hidden />
+      </form>
+    </Modal>
   )
 }

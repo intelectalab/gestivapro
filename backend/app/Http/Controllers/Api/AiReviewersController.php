@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\AiReviewer;
+use App\Support\Ai\Assistant;
+use App\Support\Audit\AuditLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\Rule;
+
+/**
+ * S39-1 · Configuración › IA › IA revisoras (solo quien administra la organización). Mismas reglas que los usos de S30:
+ * dirección https pública (local solo en instalaciones dedicadas), clave cifrada que nunca se devuelve, política de datos
+ * aceptada para usarla y, si cambia el proveedor o la dirección, hay que volver a pegar la clave.
+ */
+class AiReviewersController extends Controller
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    public function index(): JsonResponse
+    {
+        return response()->json(['data' => [
+            'reviewers' => AiReviewer::orderBy('id')->get()->map(fn (AiReviewer $r) => $this->row($r))->values(),
+            'providers' => Assistant::PROVIDERS,
+            'default_models' => Assistant::DEFAULT_MODELS,
+            'allow_local' => (bool) config('services.ai.allow_local'),
+            'max' => AiReviewer::MAX,
+        ]]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        if (AiReviewer::count() >= AiReviewer::MAX) {
+            return response()->json(['message' => 'Se pueden registrar hasta '.AiReviewer::MAX.' IA revisoras.'], 422);
+        }
+
+        return $this->save($request, new AiReviewer, 201);
+    }
+
+    public function update(Request $request, int $reviewer): JsonResponse
+    {
+        return $this->save($request, AiReviewer::findOrFail($reviewer), 200);
+    }
+
+    public function destroy(int $reviewer): JsonResponse
+    {
+        $row = AiReviewer::findOrFail($reviewer);
+        $row->delete();
+        $this->audit->record('settings.ai_reviewer', "Borró la IA revisora «{$row->name}»", null, $row->only(['name', 'provider', 'model']), null);
+
+        return response()->json(['message' => 'IA revisora borrada.']);
+    }
+
+    private function save(Request $request, AiReviewer $row, int $status): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'provider' => ['required', Rule::in(array_keys(Assistant::PROVIDERS))],
+            'model' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:\/-]+$/'],
+            'base_url' => ['nullable', 'url', 'max:255'],
+            'is_local' => ['sometimes', 'boolean'],
+            'api_key' => ['nullable', 'string', 'min:10', 'max:500'],
+            'retention_note' => ['nullable', 'string', 'max:255'],
+            'enabled' => ['required', 'boolean'],
+            'accept_policy' => ['sometimes', 'boolean'],
+        ], ['model.regex' => 'El modelo solo lleva letras, números, punto, guion, dos puntos y barra.']);
+        $compatible = $data['provider'] === 'compatible';
+        $local = $compatible && (bool) ($data['is_local'] ?? false);
+        $baseUrl = $compatible ? ($data['base_url'] ?? null) : null;
+        if ($local && ! config('services.ai.allow_local')) {
+            return response()->json(['message' => 'Los proveedores locales solo se permiten en instalaciones dedicadas.', 'errors' => ['is_local' => ['No disponible en este servidor.']]], 422);
+        }
+        if ($compatible && ! $baseUrl) {
+            return response()->json(['message' => 'Un proveedor compatible necesita su dirección.', 'errors' => ['base_url' => ['Escribe la dirección.']]], 422);
+        }
+        if (! $local && $baseUrl && ! str_starts_with($baseUrl, 'https://')) {
+            return response()->json(['message' => 'La dirección debe empezar con https://.', 'errors' => ['base_url' => ['Debe ser https://']]], 422);
+        }
+        if ($row->exists && $row->api_key_encrypted && empty($data['api_key']) && ($data['provider'] !== $row->provider || $baseUrl !== ($row->base_url ?: null))) {
+            return response()->json(['message' => 'Cambiaste el proveedor o la dirección: vuelve a pegar la clave de API.', 'errors' => ['api_key' => ['Vuelve a pegar la clave.']]], 422);
+        }
+        $key = ! empty($data['api_key']) ? Crypt::encryptString($data['api_key']) : $row->api_key_encrypted;
+        if ($data['enabled'] && ! $key && ! $local) {
+            return response()->json(['message' => 'Para activarla pega la clave de API.', 'errors' => ['api_key' => ['Pega la clave.']]], 422);
+        }
+        if ($data['enabled'] && ! $row->policy_accepted_at && empty($data['accept_policy'])) {
+            return response()->json(['message' => 'La IA revisora recibe código y hallazgos: acepta la política de datos para activarla.', 'errors' => ['accept_policy' => ['Acepta la política de datos.']]], 422);
+        }
+        $before = $row->exists ? $row->only(['name', 'provider', 'model', 'base_url', 'is_local', 'enabled']) : null;
+        $row->fill(['name' => $data['name'], 'provider' => $data['provider'], 'model' => $data['model'], 'base_url' => $baseUrl, 'is_local' => $local,
+            'api_key_encrypted' => $key, 'enabled' => (bool) $data['enabled'], 'retention_note' => $data['retention_note'] ?? $row->retention_note, 'role' => 'revisora']);
+        if (! empty($data['accept_policy'])) {
+            $row->forceFill(['policy_accepted_at' => now(), 'policy_accepted_by' => $request->user()->id]);
+        }
+        $row->save();
+        $this->audit->record('settings.ai_reviewer', ($before ? 'Cambió' : 'Agregó')." la IA revisora «{$row->name}» ({$row->provider} · {$row->model})", null, $before, $row->only(['name', 'provider', 'model', 'base_url', 'is_local', 'enabled']));
+
+        return response()->json(['message' => 'Guardada. La clave quedó cifrada y no se vuelve a mostrar.'], $status);
+    }
+
+    /** @return array<string, mixed> */
+    private function row(AiReviewer $r): array
+    {
+        return [
+            'id' => $r->id, 'name' => $r->name, 'provider' => $r->provider, 'model' => $r->model, 'base_url' => $r->base_url, 'is_local' => (bool) $r->is_local,
+            'has_key' => (bool) $r->api_key_encrypted, 'retention_note' => $r->retention_note, 'enabled' => (bool) $r->enabled,
+            'policy_accepted_at' => $r->policy_accepted_at?->toIso8601String(), 'ready' => $r->ready(),
+        ];
+    }
+}

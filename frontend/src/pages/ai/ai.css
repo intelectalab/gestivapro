@@ -74,3 +74,8 @@
 .ia-dot.bad { fill: var(--danger); }
 .ia-results { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; max-height: 50vh; overflow: auto; }
 .ia-json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+/* S39 · IA revisoras */
+.as-rev { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.as-rev li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.as-rev li > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.as-rev-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

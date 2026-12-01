@@ -34,5 +34,5 @@ export const SETTING_INDEX: { slug: string; label: string }[] = [
   { slug: 'copias', label: 'Copias de seguridad y restauración' }, { slug: 'copias', label: 'Rotación de la llave de firmas' },
   { slug: 'auditoria', label: 'Bitácora de acciones' }, { slug: 'auditoria', label: 'Verificar la cadena de la bitácora' }, { slug: 'auditoria', label: 'Exportar la bitácora' },
   { slug: 'seguridad', label: 'Plazos de corrección por prioridad (SLA)' }, { slug: 'seguridad', label: 'Desde qué prioridad se bloquea Producción' }, { slug: 'seguridad', label: 'Modelo de amenazas obligatorio' }, { slug: 'seguridad', label: 'Tiempo máximo de un escaneo' },
-  { slug: 'integraciones', label: 'GitHub, webhooks y API' }, { slug: 'asistente-ia', label: 'Proveedor de inteligencia artificial' }, { slug: 'asistente-ia', label: 'Presupuesto mensual de IA' }, { slug: 'asistente-ia', label: 'Supervisor IA de entregas' },
+  { slug: 'integraciones', label: 'GitHub, webhooks y API' }, { slug: 'asistente-ia', label: 'Proveedor de inteligencia artificial' }, { slug: 'asistente-ia', label: 'Presupuesto mensual de IA' }, { slug: 'asistente-ia', label: 'Supervisor IA de entregas' }, { slug: 'asistente-ia', label: 'IA revisoras' },
 ]

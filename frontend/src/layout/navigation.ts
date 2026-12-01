@@ -82,9 +82,12 @@ export function projectNav(key: string): NavItem[] {
     p('Ciclo de vida', 'ciclo', 'S3'),
     p('Código (GitHub)', 'codigo', 'S3'),
     p('Seguridad', 'seguridad', 'S4', 'security'),
+    // S39: el análisis con IA va junto a Seguridad. El menú no admite dos entradas a la misma dirección (se marcarían las
+    // dos como activas), así que la del grupo de entregas solo aparece si la organización apagó el módulo de Seguridad.
+    p('Análisis con IA', 'verificacion-ia', 'S39', 'security'),
     p('Entregas', 'entregas', 'S28', 'delivery'),
     p('Pruebas', 'pruebas', 'S29', 'delivery'),
-    p('Verificación IA', 'verificacion-ia', 'S37', 'delivery'),
+    { ...p('Análisis con IA', 'verificacion-ia', 'S37', 'delivery'), show: (_me, look) => look.modules.security === false },
     p('Estándar de entrega', 'entrega', 'S5', 'delivery'),
     p('Modelo de amenazas', 'modelo-amenazas', 'S13', 'security'),
     p('Documentación', 'documentacion', 'S7a'),

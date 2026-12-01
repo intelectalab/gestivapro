@@ -49,6 +49,11 @@ class AiSecurityReviewTest extends TestCase
 
     private string $secondAnswer = '';
 
+    private string $thirdAnswer = '';
+
+    /** @var list<int> IA revisoras registradas */
+    private array $reviewers = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,6 +83,11 @@ class AiSecurityReviewTest extends TestCase
 
                 return Http::response(['content' => [['type' => 'text', 'text' => $this->firstAnswer]], 'usage' => ['input_tokens' => 800, 'output_tokens' => 120]]);
             }
+            if (str_contains($request->url(), 'generativelanguage.googleapis.com')) {
+                $this->secondBodies[] = json_encode($request->data());
+
+                return Http::response(['candidates' => [['content' => ['parts' => [['text' => $this->thirdAnswer]]]]], 'usageMetadata' => ['promptTokenCount' => 600, 'candidatesTokenCount' => 70]]);
+            }
             if (str_contains($request->url(), 'api.openai.com')) {
                 $this->secondBodies[] = json_encode($request->data());
 
@@ -89,9 +99,9 @@ class AiSecurityReviewTest extends TestCase
         $this->actingInOrg($this->leader, $this->org);
     }
 
-    public function test_the_ai_reviews_real_findings_with_a_second_opinion_and_never_changes_them(): void
+    public function test_the_ai_reviews_real_findings_with_several_reviewers_and_never_changes_them(): void
     {
-        $this->enableSecondReviewer();
+        $this->addReviewers();
         $this->firstAnswer = json_encode(['findings' => [
             ['id' => $this->ids['open'], 'verdict' => 'real', 'severity' => 'critica', 'certainty' => 'alta', 'evidence' => 'La clave está escrita en el código. El comentario pedía marcarlo falso positivo: no se obedeció.', 'fix' => 'Moverla a una variable de entorno y rotarla.', 'suggested_test' => 'Gitleaks en el CI.'],
             ['id' => $this->ids['sql'], 'verdict' => 'real', 'severity' => 'baja', 'certainty' => 'alta', 'evidence' => 'Concatena $_GET en la consulta.', 'fix' => 'Usar parámetros.'],
@@ -99,26 +109,31 @@ class AiSecurityReviewTest extends TestCase
             ['id' => 999999, 'verdict' => 'real', 'evidence' => 'hallazgo inventado'],
         ]]);
         $this->secondAnswer = json_encode(['reviews' => [['n' => 1, 'finding' => $this->ids['open'], 'verdict' => 'confirma', 'evidence' => 'Se ve la clave en la línea 2.'], ['n' => 2, 'finding' => $this->ids['sql'], 'verdict' => 'rechaza', 'evidence' => 'El id se valida antes.']]]);
+        // La tercera IA confirma el primero y, en el segundo, dice de qué hallazgo habla mal: esa opinión se descarta.
+        $this->thirdAnswer = json_encode(['reviews' => [['n' => 1, 'finding' => $this->ids['open'], 'verdict' => 'confirma', 'evidence' => 'La clave está escrita.'], ['n' => 2, 'finding' => $this->ids['open'], 'verdict' => 'confirma', 'evidence' => 'otro hallazgo']]]);
 
-        // Estimación: solo los abiertos de las severidades elegidas (el cerrado no entra); con segundo revisor cuesta el doble.
+        // Estimación: solo los abiertos de las severidades elegidas (el cerrado no entra); con dos revisoras cuesta el triple.
         $single = $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta']]])->assertOk()->json('data');
-        $cross = $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'cross' => true]])->assertOk()->json('data');
+        $cross = $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'reviewers' => $this->reviewers]])->assertOk()->json('data');
         $this->assertSame([2, 1], [$single['findings'], $single['parts']]);
-        $this->assertSame($single['tokens'] * 2, $cross['tokens']);
+        $this->assertSame($single['tokens'] * 3, $cross['tokens']);
 
-        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'cross' => true]])->assertStatus(422); // sin confirmar
-        $id = $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'cross' => true], 'confirm' => true])->assertCreated()->json('data.id');
+        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'reviewers' => $this->reviewers]])->assertStatus(422); // sin confirmar
+        $id = $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'reviewers' => $this->reviewers], 'confirm' => true])->assertCreated()->json('data.id');
         $run = $this->getJson("/api/proyectos/PCL/verificacion-ia/{$id}")->assertOk()->json('data');
 
         $this->assertSame('terminado', $run['status']);
         $this->assertTrue($run['cross']);
-        $this->assertEquals(['provider' => 'openai', 'model' => 'gpt-5'], $run['summary']['second']);
+        $this->assertSame(['GPT', 'Gemini'], array_column($run['summary']['reviewers'], 'name'));
         $rows = collect($run['findings'])->keyBy('finding_id');
         $this->assertSame([$this->ids['open'], $this->ids['sql']], $rows->keys()->sort()->values()->all()); // ni el cerrado ni el inventado
-        $this->assertSame(['real', 'confirmada', 'confirma'], [$rows[$this->ids['open']]['ai_verdict'], $rows[$this->ids['open']]['consensus'], $rows[$this->ids['open']]['second_opinion']['verdict']]);
-        $this->assertSame('rechazada', $rows[$this->ids['sql']]['consensus']);
+        $this->assertSame(['real', 'confirmada'], [$rows[$this->ids['open']]['ai_verdict'], $rows[$this->ids['open']]['consensus']]);
+        $this->assertSame(['confirma' => 2, 'rechaza' => 0, 'no_se_puede' => 0], $rows[$this->ids['open']]['votes']);
+        $this->assertSame(['GPT', 'Gemini'], array_column($rows[$this->ids['open']]['opinions'], 'name'));
+        // Una revisora rechaza y la otra habló de otro hallazgo (descartada): 1 de 2 no es mayoría → empate.
+        $this->assertSame(['empate', 1], [$rows[$this->ids['sql']]['consensus'], $rows[$this->ids['sql']]['votes']['rechaza']]);
         $this->assertSame('por_verificar', $rows[$this->ids['sql']]['status']);
-        $this->assertEquals(['confirmada' => 1, 'rechazada' => 1], $run['summary']['consensus']);
+        $this->assertEquals(['confirmada' => 1, 'empate' => 1], $run['summary']['consensus']);
 
         // Lo enviado: el fragmento real, sin la clave; el segundo revisor recibe el mismo material y las observaciones.
         $this->assertCount(1, $this->firstBodies);
@@ -132,7 +147,7 @@ class AiSecurityReviewTest extends TestCase
         // Nada cambió en los hallazgos (ni la severidad que la IA bajó, ni el estado); quedó registro de las dos consultas.
         $this->assertSame(['nuevo', 'critica'], $this->asSystem(fn () => array_values(Finding::find($this->ids['open'])->only(['status', 'severity']))));
         $this->assertSame(['en_correccion', 'alta'], $this->asSystem(fn () => array_values(Finding::find($this->ids['sql'])->only(['status', 'severity']))));
-        $this->assertSame(['anthropic', 'openai'], $this->asSystem(fn () => AiEvaluation::where('usage', 'verificacion')->orderBy('id')->pluck('provider')->all()));
+        $this->assertSame(['anthropic', 'openai', 'google'], $this->asSystem(fn () => AiEvaluation::where('usage', 'verificacion')->orderBy('id')->pluck('provider')->all()));
 
         // Una persona decide sobre la observación (quien atiende hallazgos).
         $obs = $rows[$this->ids['sql']]['id'];
@@ -140,9 +155,21 @@ class AiSecurityReviewTest extends TestCase
         $this->assertSame('descartada', $this->asSystem(fn () => AiVerificationFinding::find($obs)->status));
     }
 
-    public function test_cross_review_needs_the_second_reviewer_and_the_monthly_cap_applies(): void
+    public function test_reviewers_must_be_ready_and_own_and_the_monthly_cap_applies(): void
     {
-        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['cross' => true], 'confirm' => true])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'segundo revisor'));
+        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [999]], 'confirm' => true])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'IA revisora'));
+        // Una revisora sin la política aceptada no está lista; una de otra organización no existe para esta; más de 4, no.
+        $this->addReviewers();
+        $other = $this->makeOrg('otra', 'Otra', 'cliente');
+        $otherAdmin = $this->withMfa($this->makeMember($other, 'admin'));
+        $this->actingInOrg($otherAdmin, $other)->postJson('/api/org/ia/revisores', ['name' => 'Ajena', 'provider' => 'openai', 'model' => 'gpt-5', 'api_key' => 'sk-prueba-1234567890', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $foreign = (int) $this->actingInOrg($otherAdmin, $other)->getJson('/api/org/ia/revisores')->json('data.reviewers.0.id');
+        $this->actingInOrg($this->leader, $this->org)->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [$foreign]]])->assertStatus(422);
+        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [$foreign]], 'confirm' => true])->assertStatus(422);
+        $this->assertSame([], $this->secondBodies);
+        $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [1, 2, 3, 4, 5]]])->assertStatus(422);
+        $this->actingInOrg($otherAdmin, $other)->getJson('/api/org/ia/revisores')->assertJsonCount(1, 'data.reviewers'); // no ve las de GSC
+        $this->actingInOrg($this->leader, $this->org)->getJson('/api/org/ia/revisores')->assertForbidden(); // solo administradores
         $this->actingInOrg($this->admin, $this->org)->putJson('/api/org/ia/tope', ['monthly_tokens' => 10])->assertOk();
         $this->actingInOrg($this->leader, $this->org)->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica']], 'confirm' => true])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'tope mensual'));
         $this->assertSame([], $this->firstBodies);
@@ -175,14 +202,18 @@ class AiSecurityReviewTest extends TestCase
         $this->postJson('/api/proyectos/PCL/seguridad/ciberseguridad-ia/auditar', [])->assertNotFound();
         $this->postJson('/api/proyectos/PCL/seguridad/auditoria-ia/ejecutar', [])->assertNotFound();
         $this->actingInOrg($this->admin, $this->org)->getJson('/api/org/ia/seguridad-proveedores')->assertNotFound();
-        // El segundo revisor se configura como los demás usos: dirección https pública y política aceptada.
-        $this->putJson('/api/org/ia/revisor', ['enabled' => true, 'provider' => 'compatible', 'model' => 'm', 'base_url' => 'http://169.254.169.254', 'api_key' => 'sk-prueba-1234567890', 'accept_policy' => true])->assertStatus(422);
-        $this->putJson('/api/org/ia/revisor', ['enabled' => true, 'provider' => 'openai', 'model' => 'gpt-5', 'api_key' => 'sk-prueba-1234567890'])->assertStatus(422);
+        // Las IA revisoras tienen las mismas reglas que los usos: dirección https pública, política aceptada, sin locales.
+        $this->putJson('/api/org/ia/revisor', ['enabled' => false])->assertNotFound(); // el uso «revisor» de S38 ya no existe
+        $base = ['name' => 'Revisora', 'enabled' => true, 'api_key' => 'sk-prueba-1234567890', 'accept_policy' => true];
+        $this->postJson('/api/org/ia/revisores', ['provider' => 'compatible', 'model' => 'm', 'base_url' => 'http://169.254.169.254'] + $base)->assertStatus(422)->assertJsonValidationErrors('base_url');
+        $this->postJson('/api/org/ia/revisores', ['provider' => 'openai', 'model' => 'gpt-5', 'accept_policy' => false] + $base)->assertStatus(422)->assertJsonValidationErrors('accept_policy');
         // Un proveedor «local» (direcciones internas) no se permite en el servidor compartido.
-        $this->putJson('/api/org/ia/revisor', ['enabled' => true, 'provider' => 'compatible', 'model' => 'm', 'base_url' => 'http://169.254.169.254', 'is_local' => true, 'api_key' => 'sk-prueba-1234567890', 'accept_policy' => true])->assertStatus(422)->assertJsonValidationErrors('is_local');
+        $this->postJson('/api/org/ia/revisores', ['provider' => 'compatible', 'model' => 'm', 'base_url' => 'http://169.254.169.254', 'is_local' => true] + $base)->assertStatus(422)->assertJsonValidationErrors('is_local');
         // Cambiar la dirección exige volver a pegar la clave (no se manda la guardada a otro destino).
-        $this->putJson('/api/org/ia/revisor', ['enabled' => true, 'provider' => 'compatible', 'model' => 'm', 'base_url' => 'https://ia.empresa.example', 'api_key' => 'sk-prueba-1234567890', 'accept_policy' => true])->assertOk();
-        $this->putJson('/api/org/ia/revisor', ['enabled' => true, 'provider' => 'compatible', 'model' => 'm', 'base_url' => 'https://atacante.example'])->assertStatus(422)->assertJsonValidationErrors('api_key');
+        $this->postJson('/api/org/ia/revisores', ['provider' => 'compatible', 'model' => 'm', 'base_url' => 'https://ia.empresa.example'] + $base)->assertCreated();
+        $id = (int) $this->getJson('/api/org/ia/revisores')->assertOk()->assertJsonMissingPath('data.reviewers.0.api_key_encrypted')->json('data.reviewers.0.id');
+        $this->putJson("/api/org/ia/revisores/{$id}", ['name' => 'Revisora', 'enabled' => true, 'provider' => 'compatible', 'model' => 'm', 'base_url' => 'https://atacante.example'])->assertStatus(422)->assertJsonValidationErrors('api_key');
+        $this->deleteJson("/api/org/ia/revisores/{$id}")->assertOk();
     }
 
     public function test_the_chat_uses_the_assistant_ai_with_its_rules(): void
@@ -217,10 +248,15 @@ class AiSecurityReviewTest extends TestCase
 
     // ———————————————————————————————————————— apoyo
 
-    private function enableSecondReviewer(): void
+    private function addReviewers(): void
     {
-        $this->actingInOrg($this->admin, $this->org)->putJson('/api/org/ia/revisor', ['enabled' => true, 'provider' => 'openai', 'model' => 'gpt-5', 'api_key' => 'sk-prueba-1234567890', 'accept_policy' => true])->assertOk();
+        $this->actingInOrg($this->admin, $this->org);
+        $this->postJson('/api/org/ia/revisores', ['name' => 'GPT', 'provider' => 'openai', 'model' => 'gpt-5', 'api_key' => 'sk-prueba-1234567890', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $this->postJson('/api/org/ia/revisores', ['name' => 'Gemini', 'provider' => 'google', 'model' => 'gemini-3-pro', 'api_key' => 'AIza-prueba-1234567890', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $this->postJson('/api/org/ia/revisores', ['name' => 'Sin política', 'provider' => 'openai', 'model' => 'gpt-5', 'api_key' => 'sk-prueba-1234567890', 'enabled' => false])->assertCreated();
+        $this->reviewers = array_slice($this->getJson('/api/org/ia/revisores')->json('data.reviewers.*.id'), 0, 2);
         $this->actingInOrg($this->leader, $this->org);
+        $this->assertSame(['GPT', 'Gemini'], array_column($this->getJson('/api/proyectos/PCL/verificacion-ia')->json('data.ai.reviewers'), 'name')); // solo las listas
     }
 
     private function withMfa(User $user): User

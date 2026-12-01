@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AiChatController;
+use App\Http\Controllers\Api\AiReviewersController;
 use App\Http\Controllers\Api\AiSettingsController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditLogController;
@@ -169,6 +170,11 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::get('/entregas/perfiles', [OrgSettingsController::class, 'deliveryProfiles'])->name('api.org.delivery_profiles');
                 // S30 · IA por uso, política de datos y tope mensual (SUP-01).
                 Route::get('/ia', [AiSettingsController::class, 'index'])->name('api.org.ai_settings');
+                // S39-1 · IA revisoras (varias, se eligen en cada análisis).
+                Route::get('/ia/revisores', [AiReviewersController::class, 'index'])->name('api.org.ai_reviewers');
+                Route::post('/ia/revisores', [AiReviewersController::class, 'store'])->middleware('throttle:20,1')->name('api.org.ai_reviewers.store');
+                Route::put('/ia/revisores/{reviewer}', [AiReviewersController::class, 'update'])->whereNumber('reviewer')->middleware('throttle:20,1')->name('api.org.ai_reviewers.update');
+                Route::delete('/ia/revisores/{reviewer}', [AiReviewersController::class, 'destroy'])->whereNumber('reviewer')->name('api.org.ai_reviewers.destroy');
                 Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai_settings.budget');
                 Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', array_keys(AiProvider::USAGES))->name('api.org.ai_settings.update');
                 Route::put('/entregas/perfiles', [OrgSettingsController::class, 'updateDeliveryProfiles'])->name('api.org.delivery_profiles.update');

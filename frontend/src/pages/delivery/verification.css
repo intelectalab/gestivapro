@@ -1,4 +1,4 @@
-/* S37 · Verificación IA */
+/* S37 · Análisis con IA (antes Verificación IA) */
 .vf-intro { margin: 0 0 14px; font-size: 14px; }
 .vf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .vf-help { margin: 0; font-size: 13.5px; }
@@ -31,3 +31,10 @@
 .vf-run-sum { font-size: 12.5px; margin-top: 2px; }
 .vf-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .vf-second { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--surface-alt); border-left: 3px solid var(--brand-border); font-size: 14px; }
+/* S39 · Pestañas e IA revisoras */
+.vf-tab { margin-bottom: 16px; }
+.vf-full { flex-basis: 100%; }
+.vf-opinions { list-style: none; margin: 0; gap: 8px; }
+.vf-opinions li { display: flex; flex-direction: column; gap: 4px; }
+.vf-opinions summary { cursor: pointer; font-size: 13px; color: var(--text-soft); }
+.vf-opinions details p { margin: 4px 0 0; font-size: 13.5px; }
