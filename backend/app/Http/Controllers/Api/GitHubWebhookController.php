@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncRepository;
 use App\Models\Repository;
-use App\Support\Code\GitHubException;
-use App\Support\Code\RepoSync;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,12 +12,13 @@ use Illuminate\Http\Request;
 /**
  * Aviso entrante de GitHub (webhook del repositorio). La dirección lleva una parte aleatoria por
  * repositorio y cada aviso debe venir firmado con su secreto (X-Hub-Signature-256); si no, se
- * responde «no encontrado». Al llegar un aviso válido se sincroniza ese repositorio.
+ * responde «no encontrado». Al llegar un aviso válido se sincroniza ese repositorio en la cola (D-38-2): GitHub
+ * recibe la respuesta al instante y, si GitHub mismo falla al leer, se reintenta.
  * Necesita una dirección pública: se activa con D-01.
  */
 class GitHubWebhookController extends Controller
 {
-    public function __invoke(Request $request, string $token, OrgContext $context, RepoSync $sync): JsonResponse
+    public function __invoke(Request $request, string $token, OrgContext $context): JsonResponse
     {
         $repo = strlen($token) === 48 ? $context->runAsSystem(fn () => Repository::where('hook_token', $token)->first()) : null;
         $secret = $repo ? $context->runForOrg($repo->org_id, fn () => $repo->hook_secret_encrypted) : null;
@@ -28,16 +28,12 @@ class GitHubWebhookController extends Controller
             return response()->json(['message' => 'No encontrado.'], 404);
         }
 
-        return $context->runForOrg($repo->org_id, function () use ($repo, $request, $sync): JsonResponse {
+        return $context->runForOrg($repo->org_id, function () use ($repo, $request): JsonResponse {
             $repo->forceFill(['last_hook_at' => now()])->save();
             if ($request->header('X-GitHub-Event') === 'ping' || ! $repo->sync_enabled || ! $repo->hasToken()) {
                 return response()->json(['message' => 'Recibido.']);
             }
-            try {
-                $sync->sync($repo);
-            } catch (GitHubException) {
-                // El error queda en el repositorio (last_sync_error); a GitHub solo se le confirma la recepción.
-            }
+            SyncRepository::dispatch($repo->org_id, $repo->id);
 
             return response()->json(['message' => 'Recibido.'], 202);
         });

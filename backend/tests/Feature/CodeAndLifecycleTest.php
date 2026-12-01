@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\CreateIssueBranch;
+use App\Jobs\SyncRepository;
 use App\Models\Activity;
 use App\Models\AuditLog;
 use App\Models\Deployment;
@@ -18,6 +20,7 @@ use App\Models\Version;
 use App\Models\Webhook;
 use App\Models\WorkflowState;
 use App\Support\Auth\Totp;
+use App\Support\Code\RepoSync;
 use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Lifecycle\LifecycleSummaryCache;
 use App\Support\Network\PublicAddress;
@@ -29,6 +32,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -259,6 +263,69 @@ class CodeAndLifecycleTest extends TestCase
         $this->call('POST', '/api/github/webhook/'.str_repeat('a', 48), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $secret)], $body)->assertNotFound();
         $this->call('POST', "/api/github/webhook/{$token}", [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_GITHUB_EVENT' => 'push', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $secret)], $body)->assertStatus(202);
         $this->assertNotNull($this->asSystem(fn () => Repository::value('last_hook_at')));
+    }
+
+    /** D-38-2 · El aviso de GitHub responde al instante: la sincronización va a la cola, una por repositorio. */
+    public function test_the_github_webhook_answers_at_once_and_syncs_in_the_queue(): void
+    {
+        $this->connect();
+        $secret = $this->postJson('/api/proyectos/PCL/codigo/webhook-secreto')->assertOk()->json('data.secret');
+        $repo = $this->asSystem(fn () => Repository::first());
+        $body = '{"ref":"refs/heads/main"}';
+        $sign = fn (string $event) => ['CONTENT_TYPE' => 'application/json', 'HTTP_X_GITHUB_EVENT' => $event, 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $secret)];
+        Queue::fake();
+
+        $this->call('POST', "/api/github/webhook/{$repo->hook_token}", [], [], [], $sign('ping'), $body)->assertOk();
+        Queue::assertNothingPushed();
+        $this->call('POST', "/api/github/webhook/{$repo->hook_token}", [], [], [], $sign('push'), $body)->assertStatus(202);
+        Queue::assertPushed(SyncRepository::class, fn (SyncRepository $job) => $job->repositoryId === $repo->id && $job->orgId === $this->org->id && $job->uniqueId() === (string) $repo->id);
+    }
+
+    /** D-38-2 · Un error pasajero de GitHub se reintenta; uno de token o permisos no, y queda anotado. */
+    public function test_a_temporary_github_error_is_retried_and_a_permanent_one_is_not(): void
+    {
+        $this->connect();
+        $repoId = $this->asSystem(fn () => Repository::value('id'));
+
+        $this->gh['status'] = 503;
+        $job = (new SyncRepository($this->org->id, $repoId))->withFakeQueueInteractions();
+        $job->handle(app(OrgContext::class), app(RepoSync::class));
+        $job->assertReleased(delay: 60);
+        $this->assertStringContainsString('503', (string) $this->asSystem(fn () => Repository::value('last_sync_error')));
+
+        $this->gh['status'] = 401;
+        $job = (new SyncRepository($this->org->id, $repoId))->withFakeQueueInteractions();
+        $job->handle(app(OrgContext::class), app(RepoSync::class));
+        $job->assertNotReleased();
+        $this->assertStringContainsString('token', (string) $this->asSystem(fn () => Repository::value('last_sync_error')));
+
+        // «Sincronizar ahora» responde el error al momento y, si es pasajero, deja un reintento en la cola.
+        Queue::fake();
+        $this->postJson('/api/proyectos/PCL/codigo/sincronizar')->assertStatus(422)->assertJsonMissing(['message' => 'Se volverá a intentar solo en un minuto.']);
+        Queue::assertNothingPushed();
+        $this->gh['status'] = 502;
+        $this->assertStringContainsString('Se volverá a intentar solo en un minuto.', $this->postJson('/api/proyectos/PCL/codigo/sincronizar')->assertStatus(422)->json('message'));
+        Queue::assertPushed(SyncRepository::class, 1);
+    }
+
+    /** D-38-2 · Crear la rama de una incidencia se reintenta si GitHub falla por algo pasajero. */
+    public function test_creating_an_issue_branch_is_retried_only_on_temporary_errors(): void
+    {
+        $this->issue('Pantalla de pagos'); // PCL-1
+        $this->connect();
+        $issueId = $this->issueModel(1)->id;
+
+        $this->gh['status'] = 500;
+        $job = (new CreateIssueBranch($this->org->id, $issueId))->withFakeQueueInteractions();
+        $job->handle(app(OrgContext::class));
+        $job->assertReleased(delay: 60);
+        $this->assertFalse($this->asSystem(fn () => Activity::where('action', 'code.branch_error')->exists()));
+
+        $this->gh['status'] = 403;
+        $job = (new CreateIssueBranch($this->org->id, $issueId))->withFakeQueueInteractions();
+        $job->handle(app(OrgContext::class));
+        $job->assertNotReleased();
+        $this->assertTrue($this->asSystem(fn () => Activity::where('action', 'code.branch_error')->exists()));
     }
 
     // ---------- Despliegues ----------

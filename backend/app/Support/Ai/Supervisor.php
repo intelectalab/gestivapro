@@ -41,7 +41,11 @@ class Supervisor
     {
         $provider = AiProvider::where('usage', $usage)->first();
         if (! $provider?->ready()) {
-            throw new RuntimeException($usage === 'supervisor' ? 'El supervisor IA está apagado: lo activa el Administrador en Configuración › IA.' : 'Las propuestas con IA están apagadas: las activa el Administrador en Configuración › IA.');
+            throw new RuntimeException(match ($usage) {
+                'supervisor' => 'El supervisor IA está apagado: lo activa el Administrador en Configuración › IA.',
+                'revisor' => 'El segundo revisor (verificación cruzada) está apagado: lo activa el Administrador en Configuración › IA.',
+                default => 'Las propuestas con IA están apagadas: las activa el Administrador en Configuración › IA.',
+            });
         }
         if (! $provider->policy_accepted_at) {
             throw new RuntimeException('Falta que un administrador acepte la política de datos de este proveedor (qué se envía y cuánto lo guarda).');

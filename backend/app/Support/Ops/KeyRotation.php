@@ -24,6 +24,7 @@ class KeyRotation
         ['webhooks', 'secret_encrypted'],
         ['sec_assets', 'secret_encrypted'],
         ['ai_providers', 'api_key_encrypted'], // S30
+        ['ai_security_providers', 'api_key_encrypted'], // S38 (tabla sin uso desde la corrección del 01/12; se cubre igual)
         ['ai_profiles', 'auth_header_encrypted'], // S34
         ['zap_auth_profiles', 'users_encrypted'], // S35
     ];

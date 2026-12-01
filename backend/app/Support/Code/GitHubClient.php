@@ -193,7 +193,7 @@ class GitHubClient
         try {
             return $call($http);
         } catch (ConnectionException) {
-            throw new GitHubException('No hay conexión con GitHub. Se volverá a intentar en la próxima sincronización.');
+            throw new GitHubException('No hay conexión con GitHub. Se volverá a intentar en la próxima sincronización.', 503);
         }
     }
 
@@ -203,12 +203,14 @@ class GitHubClient
             return;
         }
 
+        $rateLimited = in_array($response->status(), [403, 429], true) && ($response->status() === 429 || $response->header('X-RateLimit-Remaining') === '0');
+
         throw new GitHubException(match (true) {
             $response->status() === 401 => 'GitHub no aceptó el token: puede que haya vencido o que lo hayan revocado.',
             $response->status() === 403 && $response->header('X-RateLimit-Remaining') === '0' => 'GitHub pidió esperar (límite de consultas). Se volverá a intentar más tarde.',
             $response->status() === 403 => 'El token no tiene permiso para leer esto en el repositorio.',
             $response->status() === 404 => 'No encontramos el repositorio o el token no tiene acceso a él.',
             default => "GitHub respondió con un error ({$response->status()}).",
-        }, $response->status());
+        }, $rateLimited ? 429 : $response->status());
     }
 }

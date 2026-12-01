@@ -58,4 +58,9 @@ return [
         ],
     ],
 
+    // S38 · Proveedores de IA «locales» (direcciones internas): solo en instalaciones dedicadas.
+    'ai' => [
+        'allow_local' => (bool) env('AI_ALLOW_LOCAL', false),
+    ],
+
 ];

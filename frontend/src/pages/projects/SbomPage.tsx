@@ -58,6 +58,18 @@ export function SbomTab() {
   const attention = (data?.counts.revisar ?? 0) + (data?.counts.prohibida ?? 0)
   const exportUrl = (fmt: 'cyclonedx' | 'spdx') => `/api${base}/${data?.asset?.id}/exportar/${fmt}`
 
+  const [pageWanted, setPageWanted] = useState(1)
+  const pageSize = 20
+  const allRows = data?.rows ?? []
+  const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize))
+  // Si al recargar quedan menos filas, no se queda en una página que ya no existe.
+  const currentPage = Math.min(pageWanted, totalPages)
+  const paginatedRows = allRows.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  useEffect(() => {
+    setPageWanted(1)
+  }, [params])
+
   return (
     <SecurityShell
       slug="componentes"
@@ -111,7 +123,7 @@ export function SbomTab() {
           </div>
           <Table<Component>
             rowKey={(r) => r.id}
-            rows={data.rows}
+            rows={paginatedRows}
             empty="Ningún componente con estos filtros."
             columns={[
               { key: 'name', title: 'Componente', render: (r) => <div className="sbom-name"><b>{r.name}</b>{r.purl && <small className="muted">{r.purl}</small>}</div> },
@@ -127,6 +139,16 @@ export function SbomTab() {
               },
             ]}
           />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', fontSize: 13.5, flexWrap: 'wrap' }} className="muted">
+            <span>Mostrando {paginatedRows.length} de {allRows.length} componentes · {pageSize} por página</span>
+            {totalPages > 1 && (
+              <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                <Button small disabled={currentPage <= 1} onClick={() => setPageWanted(Math.max(1, currentPage - 1))}>Anterior</Button>
+                <span style={{ alignSelf: 'center' }}>Página {currentPage} de {totalPages}</span>
+                <Button small disabled={currentPage >= totalPages} onClick={() => setPageWanted(Math.min(totalPages, currentPage + 1))}>Siguiente</Button>
+              </span>
+            )}
+          </div>
         </Card>
       )}
 

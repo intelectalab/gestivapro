@@ -7,12 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** S37 · Una corrida de verificación con IA: «avance» (B) o «completa» (A). */
+/** S37 · Una corrida de verificación con IA: «avance» (B), «completa» (A) o (S38-2) «hallazgos». */
 class AiVerification extends Model
 {
     use BelongsToOrg;
 
-    public const KINDS = ['avance', 'completa'];
+    public const KINDS = ['avance', 'completa', 'hallazgos'];
 
     protected $fillable = ['project_id', 'kind', 'status', 'scope', 'scan_job_id', 'estimate_tokens', 'estimate_usd', 'parts_total', 'parts_done', 'tokens_used', 'parts_received', 'runner_done', 'commit_sha', 'summary', 'error', 'requested_by', 'started_at', 'finished_at'];
 

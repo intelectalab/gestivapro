@@ -8,10 +8,13 @@
 #   MOBSF_API_KEY=…                 (clave que se define para MobSF, S13)
 # Para más runners de código: docker compose up -d --scale runner-codigo=3
 # Los runners no tienen acceso a la base de datos: solo hablan con la API.
+# Topes de memoria (24/11/2026): el servidor se comparte con otras apps y no tiene swap. El /tmp en memoria cuenta dentro del tope.
 services:
   runner-codigo:
     build: { context: ., dockerfile: Dockerfile }
-    image: taskflow-runner-codigo:1.0.0
+    image: taskflow-runner-codigo:1.1.0
+    mem_limit: 1536m
+    memswap_limit: 1536m
     restart: unless-stopped
     environment:
       TFA_URL: ${TFA_URL}
@@ -28,6 +31,8 @@ services:
   runner-dast:
     build: { context: ., dockerfile: Dockerfile.dast }
     image: taskflow-runner-dast:1.0.0
+    mem_limit: 2g
+    memswap_limit: 2g
     restart: unless-stopped
     profiles: [dast]
     environment:
@@ -39,6 +44,8 @@ services:
   # S13-2: MobSF (GPL-3.0) corre como programa aparte; el runner le habla por su API y borra cada app al terminar.
   mobsf:
     image: opensecurity/mobile-security-framework-mobsf:v4.5.3@sha256:5113fbad0727445dda01afdccafea5e107bfa8632ead8a169492f5caa8aa1b7c
+    mem_limit: 2g
+    memswap_limit: 2g
     restart: unless-stopped
     profiles: [movil]
     environment:
@@ -49,6 +56,8 @@ services:
   runner-nube:
     build: { context: ., dockerfile: Dockerfile.cloud }
     image: taskflow-runner-nube:1.0.0
+    mem_limit: 1g
+    memswap_limit: 1g
     restart: unless-stopped
     profiles: [nube]
     environment:
@@ -62,6 +71,8 @@ services:
   runner-ia:
     build: { context: ., dockerfile: Dockerfile.ia }
     image: taskflow-runner-ia:1.0.0
+    mem_limit: 1g
+    memswap_limit: 1g
     restart: unless-stopped
     profiles: [ia]
     environment:

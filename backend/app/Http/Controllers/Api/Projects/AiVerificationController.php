@@ -6,6 +6,7 @@ use App\Models\AiProvider;
 use App\Models\AiVerification;
 use App\Models\AiVerificationFinding;
 use App\Models\AiVerificationItem;
+use App\Models\Finding;
 use App\Models\Issue;
 use App\Models\IssueType;
 use App\Models\Project;
@@ -28,6 +29,8 @@ use RuntimeException;
 /**
  * S37 · Proyecto › Verificación IA. Ver: «Ver código y ciclo» (el resultado cita código). Verificar avance: líder, QA,
  * Seguridad o quien aprueba entregas (D-37-2). Revisión completa: solo quien administra el proyecto.
+ * S38-5 · Revisión de hallazgos: la ve quien ve la seguridad del proyecto, la corren el líder, QA o Seguridad y decide sobre sus
+ * observaciones quien atiende hallazgos. La verificación cruzada usa el «Segundo revisor» de Configuración › IA.
  */
 class AiVerificationController extends ProjectBaseController
 {
@@ -36,15 +39,21 @@ class AiVerificationController extends ProjectBaseController
         $this->authorizeProject($project, 'code_view');
         $user = $request->user();
         $provider = AiProvider::where('usage', 'supervisor')->first();
-        $runs = AiVerification::with('requester:id,name')->where('project_id', $project->id)->orderByDesc('id')->limit(20)->get();
+        $second = AiProvider::where('usage', 'revisor')->first();
+        $secView = $this->projects->can($user, $project, 'sec_view');
+        $runs = AiVerification::with('requester:id,name')->where('project_id', $project->id)
+            ->when(! $secView, fn ($q) => $q->where('kind', '!=', 'hallazgos'))->orderByDesc('id')->limit(20)->get();
 
         return response()->json(['data' => [
             'runs' => $runs->map(fn (AiVerification $v) => $this->runRow($v))->values(),
             'versions' => Version::where('project_id', $project->id)->orderByDesc('id')->get(['id', 'name', 'status']),
             'sprints' => Sprint::where('project_id', $project->id)->orderByDesc('id')->limit(20)->get(['id', 'name', 'status']),
             'assets' => SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->orderBy('name')->get(['id', 'name', 'kind']),
-            'ai' => ['ready' => (bool) $provider?->ready() && (bool) $provider?->policy_accepted_at, 'provider' => $provider?->provider, 'model' => $provider?->model],
-            'can' => ['progress' => $this->canProgress($project), 'full' => ! $project->isArchived() && $this->projects->can($user, $project, 'manage')],
+            'ai' => ['ready' => (bool) $provider?->ready() && (bool) $provider?->policy_accepted_at, 'provider' => $provider?->provider, 'model' => $provider?->model,
+                'second' => ['ready' => (bool) $second?->ready() && (bool) $second?->policy_accepted_at, 'provider' => $second?->provider, 'model' => $second?->model]],
+            'open_findings' => $secView ? Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->selectRaw('severity, count(*) as n')->groupBy('severity')->pluck('n', 'severity')->map(fn ($n) => (int) $n) : [],
+            'can' => ['progress' => $this->canProgress($project), 'full' => ! $project->isArchived() && $this->projects->can($user, $project, 'manage'),
+                'findings' => $this->canFindings($project), 'triage' => ! $project->isArchived() && $this->projects->can($user, $project, 'sec_triage')],
         ]]);
     }
 
@@ -52,9 +61,11 @@ class AiVerificationController extends ProjectBaseController
     {
         $kind = $this->kind($request, $project);
         try {
-            $data = $kind === 'completa'
-                ? $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []))
-                : $verification->estimateProgress($project, $this->progressScope($request, $project));
+            $data = match ($kind) {
+                'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), $request->boolean('scope.cross')),
+                'hallazgos' => $verification->estimateFindings($project, $this->findingsScope($request)),
+                default => $verification->estimateProgress($project, $this->progressScope($request, $project)),
+            };
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -66,26 +77,33 @@ class AiVerificationController extends ProjectBaseController
     {
         $kind = $this->kind($request, $project);
         $request->validate(['confirm' => ['accepted']], ['confirm.accepted' => 'Confirma la estimación antes de correr la verificación.']);
-        $scope = $kind === 'completa'
-            ? ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', [])))]
-            : $this->progressScope($request, $project);
+        $scope = match ($kind) {
+            'completa' => ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', []))), 'cross' => $request->boolean('scope.cross')],
+            'hallazgos' => $this->findingsScope($request),
+            default => $this->progressScope($request, $project),
+        };
         try {
             $run = $verification->start($project, $kind, $scope, $request->user());
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        return response()->json(['data' => $this->runRow($run), 'message' => $kind === 'completa'
-            ? 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.'
-            : 'Verificación en curso: cada incidencia se revisa en segundo plano. Puedes cerrar esta pantalla.'], 201);
+        return response()->json(['data' => $this->runRow($run), 'message' => match ($kind) {
+            'completa' => 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.',
+            'hallazgos' => 'Revisión de hallazgos en curso: cada grupo se revisa en segundo plano. Puedes cerrar esta pantalla.',
+            default => 'Verificación en curso: cada incidencia se revisa en segundo plano. Puedes cerrar esta pantalla.',
+        }], 201);
     }
 
     public function show(Project $project, int $verification): JsonResponse
     {
         $this->authorizeProject($project, 'code_view');
         $run = AiVerification::with('requester:id,name')->where('project_id', $project->id)->findOrFail($verification);
+        if ($run->kind === 'hallazgos') {
+            $this->authorizeProject($project, 'sec_view');
+        }
         $items = AiVerificationItem::with(['issue:id,number,title,status_id', 'issue.status:id,name,category'])->where('verification_id', $run->id)->orderBy('id')->get();
-        $findings = AiVerificationFinding::where('verification_id', $run->id)->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('id')->get();
+        $findings = AiVerificationFinding::with('finding:id,title,status,severity')->where('verification_id', $run->id)->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('id')->get();
         $job = $run->scan_job_id ? ScanJob::find($run->scan_job_id, ['id', 'status', 'error', 'log']) : null;
 
         return response()->json(['data' => $this->runRow($run) + [
@@ -93,7 +111,8 @@ class AiVerificationController extends ProjectBaseController
                 'id' => $i->id, 'verdict' => $i->verdict, 'criteria' => $i->criteria ?? [], 'note' => $i->note, 'review' => $i->review,
                 'issue' => $i->issue ? ['number' => $i->issue->number, 'key' => "{$project->key}-{$i->issue->number}", 'title' => $i->issue->title, 'status' => $i->issue->status?->name, 'done' => $i->issue->status?->category === 'terminado'] : null,
             ])->values(),
-            'findings' => $findings->map(fn (AiVerificationFinding $f) => $f->only(['id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decision_note', 'issue_id', 'case_id']))->values(),
+            'findings' => $findings->map(fn (AiVerificationFinding $f) => $f->only(['id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decision_note', 'issue_id', 'case_id', 'finding_id', 'ai_verdict', 'second_opinion', 'consensus'])
+                + ['finding' => $f->finding ? ['id' => $f->finding->id, 'title' => $f->finding->title, 'status' => $f->finding->status, 'severity' => $f->finding->severity] : null])->values(),
             'job' => $job ? ['id' => $job->id, 'status' => $job->status, 'error' => $job->error, 'log' => array_slice(explode("\n", (string) $job->log), -15)] : null,
         ]]);
     }
@@ -101,7 +120,11 @@ class AiVerificationController extends ProjectBaseController
     public function cancel(Request $request, Project $project, int $verification, AuditLogger $audit): JsonResponse
     {
         $run = AiVerification::where('project_id', $project->id)->findOrFail($verification);
-        $run->kind === 'completa' ? $this->authorizeChange($project, 'manage') : $this->authorizeProgressRun($project);
+        match ($run->kind) {
+            'completa' => $this->authorizeChange($project, 'manage'),
+            'hallazgos' => $this->authorizeFindingsRun($project),
+            default => $this->authorizeProgressRun($project),
+        };
         if (! $run->isOpen()) {
             return response()->json(['message' => 'Esa verificación ya terminó.'], 422);
         }
@@ -146,11 +169,11 @@ class AiVerificationController extends ProjectBaseController
     /** A: confirmar (con nota) o descartar (con motivo) una observación. */
     public function decideFinding(Request $request, Project $project, int $finding, AuditLogger $audit): JsonResponse
     {
-        $this->authorizeChange($project, 'manage');
         $row = $this->finding($project, $finding);
+        $this->authorizeChange($project, $row->verification?->kind === 'hallazgos' ? 'sec_triage' : 'manage');
         $data = $request->validate(['action' => ['required', Rule::in(['confirmar', 'descartar'])], 'note' => ['required', 'string', 'min:5', 'max:2000']], ['note.required' => 'Escribe una nota o el motivo.']);
         $row->forceFill(['status' => $data['action'] === 'confirmar' ? 'confirmada' : 'descartada', 'decided_by' => $request->user()->id, 'decision_note' => $data['note']])->save();
-        $audit->record('ai.verification_finding', ($data['action'] === 'confirmar' ? 'Confirmó' : 'Descartó')." una observación de la revisión completa ({$row->severity}) en {$project->key}", $row, null, ['note' => $data['note']]);
+        $audit->record('ai.verification_finding', ($data['action'] === 'confirmar' ? 'Confirmó' : 'Descartó').' una observación de la '.mb_strtolower(Verification::LABELS[$row->verification?->kind ?? 'completa'] ?? 'revisión con IA')." ({$row->severity}) en {$project->key}", $row, null, ['note' => $data['note']]);
 
         return response()->json(['message' => $data['action'] === 'confirmar' ? 'Observación confirmada.' : 'Observación descartada.']);
     }
@@ -158,8 +181,11 @@ class AiVerificationController extends ProjectBaseController
     /** A: convertir una observación en incidencia o en caso de prueba (borrador). */
     public function convertFinding(Request $request, Project $project, int $finding, string $to, IssueService $issues): JsonResponse
     {
-        $this->authorizeChange($project, $to === 'caso' ? 'test_manage' : 'manage');
         $row = $this->finding($project, $finding);
+        $this->authorizeChange($project, $to === 'caso' ? 'test_manage' : ($row->verification?->kind === 'hallazgos' ? 'sec_triage' : 'manage'));
+        if ($row->verification?->kind === 'hallazgos') {
+            $this->authorizeProject($project, 'sec_view');
+        }
         if ($to === 'incidencia') {
             if ($row->issue_id) {
                 return response()->json(['message' => 'Esta observación ya tiene incidencia.'], 422);
@@ -168,7 +194,9 @@ class AiVerificationController extends ProjectBaseController
             $issue = $issues->create($project, [
                 'type_id' => $type->id,
                 'title' => Str::limit('Revisión IA: '.($row->requirement ?: Str::limit((string) $row->evidence, 80, '')), 200, ''),
-                'description' => "Observación de la revisión completa con IA ({$row->severity}, certeza {$row->certainty})".($row->file ? " en {$row->file}".($row->line ? ":{$row->line}" : '') : '').".\n\n**Evidencia:** {$row->evidence}\n\n".($row->reproduction ? "**Cómo comprobarlo:** {$row->reproduction}\n\n" : '').($row->suggested_test ? "**Prueba sugerida:** {$row->suggested_test}" : ''),
+                'description' => $row->verification?->kind === 'hallazgos'
+                    ? "Revisión de hallazgos con IA: la IA opina que el hallazgo #{$row->finding_id} es «{$row->ai_verdict}» (certeza {$row->certainty}). El detalle está en Seguridad › Hallazgos y en Verificación IA (solo quien ve la seguridad del proyecto)."
+                    : "Observación de la revisión completa con IA ({$row->severity}, certeza {$row->certainty})".($row->file ? " en {$row->file}".($row->line ? ":{$row->line}" : '') : '').".\n\n**Evidencia:** {$row->evidence}\n\n".($row->reproduction ? "**Cómo comprobarlo:** {$row->reproduction}\n\n" : '').($row->suggested_test ? "**Prueba sugerida:** {$row->suggested_test}" : ''),
                 'priority' => in_array($row->severity, ['critica', 'alta'], true) ? $row->severity : 'media',
             ], $request->user());
             $row->forceFill(['issue_id' => $issue->id])->save();
@@ -192,7 +220,11 @@ class AiVerificationController extends ProjectBaseController
     private function kind(Request $request, Project $project): string
     {
         $kind = (string) $request->validate(['kind' => ['required', Rule::in(AiVerification::KINDS)]])['kind'];
-        $kind === 'completa' ? $this->authorizeChange($project, 'manage') : $this->authorizeProgressRun($project);
+        match ($kind) {
+            'completa' => $this->authorizeChange($project, 'manage'),
+            'hallazgos' => $this->authorizeFindingsRun($project),
+            default => $this->authorizeProgressRun($project),
+        };
 
         return $kind;
     }
@@ -202,6 +234,23 @@ class AiVerificationController extends ProjectBaseController
         $user = request()->user();
 
         return ! $project->isArchived() && collect(['ai_supervisor', 'manage', 'delivery_approve'])->contains(fn ($p) => $this->projects->can($user, $project, $p));
+    }
+
+    /** S38-5: revisar hallazgos con IA (gasta tokens): quien lanza escaneos y además lidera, es QA o es Seguridad. */
+    private function canFindings(Project $project): bool
+    {
+        $user = request()->user();
+
+        return ! $project->isArchived() && $this->projects->can($user, $project, 'sec_scan')
+            && collect(['manage', 'ai_supervisor', 'sec_manage'])->contains(fn ($p) => $this->projects->can($user, $project, $p));
+    }
+
+    private function authorizeFindingsRun(Project $project): void
+    {
+        $this->authorizeProject($project, 'sec_view');
+        if (! $this->canFindings($project)) {
+            abort(response()->json(['message' => $project->isArchived() ? 'El proyecto está archivado: es de solo lectura.' : 'Revisar hallazgos con IA lo pueden hacer el líder, QA o Seguridad.'], 403));
+        }
     }
 
     private function authorizeProgressRun(Project $project): void
@@ -227,6 +276,14 @@ class AiVerificationController extends ProjectBaseController
         return ['version_id' => $sprint ? null : $version?->id, 'sprint_id' => $sprint?->id];
     }
 
+    /** @return array{severities: list<string>, cross: bool} */
+    private function findingsScope(Request $request): array
+    {
+        $data = $request->validate(['scope.severities' => ['nullable', 'array', 'max:4'], 'scope.severities.*' => ['string', Rule::in(array_keys(Finding::LEVELS_NAMES))], 'scope.cross' => ['sometimes', 'boolean']]);
+
+        return ['severities' => array_values(array_unique((array) ($data['scope']['severities'] ?? ['critica', 'alta']))), 'cross' => (bool) ($data['scope']['cross'] ?? false)];
+    }
+
     private function asset(Project $project, int $id): SecAsset
     {
         $asset = SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->find($id);
@@ -239,7 +296,7 @@ class AiVerificationController extends ProjectBaseController
 
     private function finding(Project $project, int $id): AiVerificationFinding
     {
-        return AiVerificationFinding::whereHas('verification', fn ($q) => $q->where('project_id', $project->id))->findOrFail($id);
+        return AiVerificationFinding::with('verification:id,kind,project_id')->whereHas('verification', fn ($q) => $q->where('project_id', $project->id))->findOrFail($id);
     }
 
     /** @return array<string, mixed> */
@@ -248,7 +305,9 @@ class AiVerificationController extends ProjectBaseController
         return [
             'id' => $v->id, 'kind' => $v->kind, 'status' => $v->status, 'scope' => $v->scope, 'estimate_tokens' => $v->estimate_tokens, 'estimate_usd' => $v->estimate_usd,
             'parts_total' => $v->parts_total, 'parts_done' => $v->parts_done, 'tokens_used' => $v->tokens_used, 'commit' => $v->commit_sha ? substr($v->commit_sha, 0, 7) : null,
-            'summary' => ['verdicts' => $v->summary['verdicts'] ?? [], 'findings' => $v->summary['findings'] ?? [], 'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null],
+            'summary' => ['verdicts' => $v->summary['verdicts'] ?? [], 'findings' => $v->summary['findings'] ?? [], 'opinions' => $v->summary['opinions'] ?? [], 'consensus' => $v->summary['consensus'] ?? [],
+                'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'second' => $v->summary['second'] ?? null],
+            'cross' => (bool) ($v->scope['cross'] ?? false),
             'error' => $v->error, 'by' => $v->requester?->name, 'created_at' => $v->created_at?->toIso8601String(), 'finished_at' => $v->finished_at?->toIso8601String(),
         ];
     }

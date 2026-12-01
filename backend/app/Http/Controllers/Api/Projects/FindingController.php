@@ -41,6 +41,7 @@ class FindingController extends ProjectBaseController
             'point' => ['nullable', 'string', 'max:4'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:5', 'max:200'],
             'all' => ['nullable', 'boolean'],
         ]);
 
@@ -72,7 +73,7 @@ class FindingController extends ProjectBaseController
 
         $total = (clone $query)->count();
         // S26 (TEC-11): nunca más de 200 por página; la lista completa sale por la exportación (Informes).
-        $perPage = ! empty($f['all']) ? self::MAX_PER_PAGE : self::PER_PAGE;
+        $perPage = ! empty($f['per_page']) ? min((int) $f['per_page'], self::MAX_PER_PAGE) : (! empty($f['all']) ? self::MAX_PER_PAGE : self::PER_PAGE);
         $rows = $query->orderByRaw("case priority when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('due_on')->orderByDesc('id')
             ->forPage($f['page'] ?? 1, $perPage)->get();
         $points = $this->pointsByFinding($project, $rows->pluck('id')->all());

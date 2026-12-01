@@ -4,19 +4,22 @@
 <meta charset="utf-8">
 <title>{{ $s['title'] }}</title>
 <style>
+  @page { margin: 28px 30px 40px; size: A4 portrait; }
   body { font-family: 'DejaVu Sans', sans-serif; font-size: 10.5px; color: #1f2937; }
   h1 { font-size: 18px; color: {{ $color }}; margin: 0 0 4px; }
-  h2 { font-size: 13px; color: {{ $color }}; margin: 16px 0 6px; border-bottom: 1px solid #e5e7eb; padding-bottom: 3px; }
+  h2 { font-size: 13px; color: {{ $color }}; margin: 16px 0 6px; border-bottom: 1px solid #e5e7eb; padding-bottom: 3px; page-break-after: avoid; }
   .muted { color: #6b7280; }
-  .verdict { font-size: 13px; font-weight: bold; margin: 10px 0; padding: 8px 10px; background: #f3f4f6; border-left: 4px solid {{ $color }}; }
-  .warning { margin: 8px 0; padding: 8px 10px; border: 1px solid #f59e0b; background: #fffbeb; }
-  table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .verdict { font-size: 13px; font-weight: bold; margin: 10px 0; padding: 8px 10px; background: #f3f4f6; border-left: 4px solid {{ $color }}; page-break-inside: avoid; }
+  .warning { margin: 8px 0; padding: 8px 10px; border: 1px solid #f59e0b; background: #fffbeb; page-break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin-top: 4px; page-break-inside: auto; }
+  tr { page-break-inside: avoid; page-break-after: auto; }
+  thead { display: table-header-group; }
   th, td { border: 1px solid #e5e7eb; padding: 4px 6px; text-align: left; vertical-align: top; }
   th { background: #f9fafb; }
-  .head { width: 100%; }
+  .head { width: 100%; page-break-inside: avoid; }
   .head td { border: 0; padding: 0; }
   .qr { width: 110px; text-align: right; }
-  .foot { margin-top: 18px; font-size: 9px; color: #6b7280; }
+  .foot { margin-top: 18px; font-size: 9px; color: #6b7280; page-break-inside: avoid; }
 </style>
 </head>
 <body>

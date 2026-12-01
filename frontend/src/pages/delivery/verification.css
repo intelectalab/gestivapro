@@ -26,3 +26,8 @@
 .vf-reqs li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .vf-req-ev { flex-basis: 100%; font-size: 13px; }
 .vf-log pre { max-height: 220px; overflow: auto; font-size: 12px; background: var(--surface-alt); padding: 10px; border-radius: 10px; white-space: pre-wrap; }
+/* S38 · Revisión de hallazgos y segundo revisor */
+.vf-cross { display: flex; flex-direction: column; gap: 4px; }
+.vf-run-sum { font-size: 12.5px; margin-top: 2px; }
+.vf-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.vf-second { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--surface-alt); border-left: 3px solid var(--brand-border); font-size: 14px; }

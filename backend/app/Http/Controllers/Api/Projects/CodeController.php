@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Projects;
 
+use App\Jobs\SyncRepository;
 use App\Models\CiRun;
 use App\Models\IssueCodeLink;
 use App\Models\Project;
@@ -285,6 +286,13 @@ class CodeController extends ProjectBaseController
         try {
             $s = $sync->sync($repo);
         } catch (GitHubException $e) {
+            // D-38-2 · Si fue algo pasajero, se reintenta solo en la cola.
+            if ($e->isTemporary()) {
+                SyncRepository::dispatch($repo->org_id, $repo->id)->delay(now()->addMinutes(SyncRepository::RETRY_MINUTES[0]));
+
+                return response()->json(['message' => $e->getMessage().' Se volverá a intentar solo en un minuto.'], 422);
+            }
+
             return response()->json(['message' => $e->getMessage()], 422);
         }
 

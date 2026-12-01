@@ -1,0 +1,25 @@
+/* S38 · Asistente IA: botón en la barra superior y conversación en el panel lateral (SidePanel). */
+.ai-chat-btn { height: 38px; padding: 0 12px; color: var(--brand-link); }
+.ai-chat-btn svg { flex: none; }
+/* Con poco ancho la barra ya está llena: queda solo el ícono, del tamaño de los demás botones. */
+@media (max-width: 1100px) {
+  .ai-chat-btn { width: 38px; padding: 0; }
+  .ai-chat-btn-label { display: none; }
+}
+
+.ai-chat-meta { margin: 0; font-size: 13px; }
+.ai-chat-intro { margin: 0; font-size: 14px; }
+.ai-chat-list { display: flex; flex-direction: column; gap: 12px; }
+.ai-chat-msg { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--border); max-width: 100%; }
+.ai-chat-msg.user { align-self: flex-end; max-width: 88%; background: var(--brand-soft); border-color: var(--brand-border); }
+.ai-chat-msg.user p { margin: 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-chat-msg.assistant { background: var(--surface-alt); }
+.ai-chat-msg .md > :last-child { margin-bottom: 0; }
+.ai-chat-who { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.ai-chat-tools { display: flex; justify-content: flex-end; }
+
+.ai-chat-form { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.ai-chat-form textarea { resize: vertical; min-height: 64px; max-height: 40vh; }
+.ai-chat-form-row { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.ai-chat-count { margin-right: auto; font-size: 12.5px; color: var(--text-muted); }
+.ai-chat-count.over { color: var(--danger); font-weight: 600; }

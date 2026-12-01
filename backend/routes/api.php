@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AiChatController;
 use App\Http\Controllers\Api\AiSettingsController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditLogController;
@@ -66,6 +67,7 @@ use App\Http\Controllers\Api\SystemController;
 use App\Http\Controllers\Api\TimeController;
 use App\Http\Controllers\Api\TrashController;
 use App\Http\Controllers\Api\VendorController;
+use App\Models\AiProvider;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -168,7 +170,7 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 // S30 · IA por uso, política de datos y tope mensual (SUP-01).
                 Route::get('/ia', [AiSettingsController::class, 'index'])->name('api.org.ai_settings');
                 Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai_settings.budget');
-                Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', ['asistente', 'supervisor', 'pruebas'])->name('api.org.ai_settings.update');
+                Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', array_keys(AiProvider::USAGES))->name('api.org.ai_settings.update');
                 Route::put('/entregas/perfiles', [OrgSettingsController::class, 'updateDeliveryProfiles'])->name('api.org.delivery_profiles.update');
                 Route::put('/politica-licencias', [SbomController::class, 'updatePolicy'])->name('api.org.licenses');
                 Route::put('/auditorias', [OrgSettingsController::class, 'updateAudits'])->name('api.org.audits');
@@ -214,6 +216,10 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
         // Proyectos e incidencias (S2). Cada controlador revisa los permisos del proyecto.
         Route::middleware('org')->group(function () {
             Route::get('/mi-trabajo', [MyWorkController::class, 'index'])->name('api.my_work');
+
+            // S38-7 · Chat con la IA del asistente: dentro de la organización, solo sobre proyectos a los que la persona tiene acceso.
+            Route::get('/ia/estado', [AiChatController::class, 'status'])->middleware('throttle:60,1')->name('api.ia.status');
+            Route::post('/ia/chat', [AiChatController::class, 'chat'])->middleware('throttle:20,1')->name('api.ia.chat');
 
             // S8 · Reportes, exportaciones, envíos programados y dashboards
             Route::get('/reportes', [ReportsController::class, 'index'])->name('api.reports');

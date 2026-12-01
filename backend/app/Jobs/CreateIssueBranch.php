@@ -15,11 +15,14 @@ use Illuminate\Support\Str;
 
 /**
  * Automatismo «Crear rama al mover a En progreso»: crea en GitHub la rama «pcl-87-titulo».
- * Se ejecuta después de responder, para no demorar el tablero si GitHub tarda.
+ * Va en la cola, para no demorar el tablero si GitHub tarda. Si GitHub falla por algo pasajero se reintenta
+ * a 1 y a 5 minutos (D-38-2); si no, queda anotado en la actividad de la incidencia.
  */
 class CreateIssueBranch implements ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 3;
 
     public function __construct(public string $orgId, public int $issueId) {}
 
@@ -27,7 +30,7 @@ class CreateIssueBranch implements ShouldQueue
     {
         $repo = Repository::where('project_id', $issue->project_id)->first();
         if ($repo && $repo->hasToken() && $repo->token_can_write && $repo->option('branch_state_id') === $to->id) {
-            self::dispatchAfterResponse($issue->org_id, $issue->id);
+            self::dispatch($issue->org_id, $issue->id)->afterCommit();
         }
     }
 
@@ -50,6 +53,12 @@ class CreateIssueBranch implements ShouldQueue
                 $created = (new GitHubClient((string) $repo->token_encrypted, $repo->owner, $repo->name))->createBranch($branch, $repo->default_branch);
                 Activities::log($issue->project, $issue, 'code.branch', $created ? "Creó la rama {$branch} en GitHub" : "La rama {$branch} ya existía en GitHub");
             } catch (GitHubException $e) {
+                $attempt = $this->attempts();
+                if ($e->isTemporary() && $attempt < $this->tries) {
+                    $this->release(60 * SyncRepository::RETRY_MINUTES[$attempt - 1]);
+
+                    return;
+                }
                 Activities::log($issue->project, $issue, 'code.branch_error', "No se pudo crear la rama {$branch}: {$e->getMessage()}");
             }
         });

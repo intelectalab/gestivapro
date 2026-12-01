@@ -49,6 +49,9 @@ const ENGINE: Record<string, string> = { opengrep: 'Opengrep', gitleaks: 'Gitlea
 const STATUS_FILTER: [string, string][] = [['abiertos', 'Abiertos'], ['todos', 'Todos'], ['nuevo', 'Nuevos'], ['en_correccion', 'En corrección'], ['corregido', 'Corregidos'], ['cerrado', 'Cerrados'], ['decididos', 'Falsos positivos y riesgos aceptados']]
 const POINTS = Array.from({ length: 14 }, (_, i) => `S${i + 1}`).concat('F1')
 const FILTERS = ['status', 'priority', 'category', 'asset_id', 'sla', 'point', 'q'] as const
+/** Hallazgos por página: la API acepta de 5 a 200 y por defecto manda 50. */
+const PER_PAGE = ['20', '50', '100']
+const DEFAULT_PER_PAGE = '50'
 
 /** Días hasta la fecha (negativo si ya pasó). */
 function daysTo(iso: string): number {
@@ -79,6 +82,8 @@ export function FindingsTab() {
   const page = Number(params.get('page') ?? 1) || 1
   const query = new URLSearchParams()
   for (const f of FILTERS) if (params.get(f)) query.set(f, params.get(f)!)
+  const perPage = PER_PAGE.includes(params.get('per_page') ?? '') ? params.get('per_page')! : DEFAULT_PER_PAGE
+  if (perPage !== DEFAULT_PER_PAGE) query.set('per_page', perPage)
   if (page > 1) query.set('page', String(page))
   const base = `/proyectos/${project.key}/seguridad/hallazgos`
   const { data, error, reload } = useApi<ListData>(`${base}${query.toString() ? `?${query}` : ''}`)
@@ -231,7 +236,30 @@ export function FindingsTab() {
           </table>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', fontSize: 13.5, flexWrap: 'wrap' }} className="muted">
-          {data && <span>Mostrando {rows.length} de {data.total} · {data.per_page} por página</span>}
+          {data && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span>Mostrando {rows.length} de {data.total}</span>
+              <span aria-hidden="true">·</span>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                Por página
+                <select
+                  className="in"
+                  style={{ width: 'auto', padding: '2px 8px', fontSize: 13 }}
+                  value={perPage}
+                  onChange={(e) => {
+                    const next = new URLSearchParams(params)
+                    if (e.target.value === DEFAULT_PER_PAGE) next.delete('per_page')
+                    else next.set('per_page', e.target.value)
+                    next.delete('page')
+                    setParams(next)
+                    setSel([])
+                  }}
+                >
+                  {PER_PAGE.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </span>
+          )}
           {pages > 1 && (
             <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
               <Button small disabled={page <= 1} onClick={() => goPage(page - 1)}>Anterior</Button>

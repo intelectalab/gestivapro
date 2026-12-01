@@ -59,6 +59,14 @@ class AiSettingsController extends Controller
         $row = AiProvider::firstOrNew(['usage' => $usage], ['daily_limit' => 200]);
         $before = $row->exists ? $row->only(['enabled', 'provider', 'model', 'base_url', 'is_local']) : null;
         $local = (bool) ($data['is_local'] ?? false) && ($data['provider'] ?? null) === 'compatible';
+        // S38 · Un proveedor «local» puede usar direcciones internas: solo en instalaciones dedicadas (AI_ALLOW_LOCAL=true), nunca en el servidor compartido.
+        if ($local && ! config('services.ai.allow_local')) {
+            return response()->json(['message' => 'Los proveedores locales solo se permiten en instalaciones dedicadas.', 'errors' => ['is_local' => ['No disponible en este servidor.']]], 422);
+        }
+        // Si cambia el proveedor o la dirección, hay que volver a pegar la clave (no se manda la guardada a otro destino).
+        if ($row->exists && $row->api_key_encrypted && empty($data['api_key']) && (($data['provider'] ?? null) !== $row->provider || (($data['base_url'] ?? null) ?: null) !== ($row->base_url ?: null))) {
+            return response()->json(['message' => 'Cambiaste el proveedor o la dirección: vuelve a pegar la clave de API.', 'errors' => ['api_key' => ['Vuelve a pegar la clave.']]], 422);
+        }
         $key = ! empty($data['api_key']) ? Crypt::encryptString($data['api_key']) : $row->api_key_encrypted;
         if ($data['enabled'] && (empty($data['provider']) || empty($data['model']) || (! $key && ! $local))) {
             return response()->json(['message' => 'Para activarlo elige el proveedor, el modelo y pega la clave de API (o marca un proveedor local).', 'errors' => ['provider' => ['Completa proveedor, modelo y clave.']]], 422);

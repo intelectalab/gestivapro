@@ -18,4 +18,10 @@ describe('texto con formato', () => {
     const { container } = render(<Markdown text={'[clic](javascript:alert(1))'} />)
     expect(container.querySelector('a')?.getAttribute('href') ?? '').not.toContain('javascript')
   })
+
+  it('con images={false} no dibuja imágenes (respuestas de la IA)', () => {
+    const md = '![foto](https://ejemplo.invalid/x.png) texto'
+    expect(render(<Markdown text={md} />).container.querySelector('img')).not.toBeNull()
+    expect(render(<Markdown text={md} images={false} />).container.querySelector('img')).toBeNull()
+  })
 })

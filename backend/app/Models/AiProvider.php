@@ -5,12 +5,12 @@ namespace App\Models;
 use App\Support\Tenancy\BelongsToOrg;
 use Illuminate\Database\Eloquent\Model;
 
-/** S30 (SUP-01): proveedor de IA de la organización para un uso: asistente, supervisor o pruebas. */
+/** S30 (SUP-01): proveedor de IA de la organización para un uso: asistente, supervisor, pruebas o (S38-1) segundo revisor. */
 class AiProvider extends Model
 {
     use BelongsToOrg;
 
-    public const USAGES = ['asistente' => 'Asistente de hallazgos', 'supervisor' => 'Supervisor de pull requests', 'pruebas' => 'Propuestas de casos de prueba'];
+    public const USAGES = ['asistente' => 'Asistente de hallazgos', 'supervisor' => 'Supervisor de pull requests', 'pruebas' => 'Propuestas de casos de prueba', 'revisor' => 'Segundo revisor (verificación cruzada)'];
 
     protected $fillable = ['usage', 'enabled', 'provider', 'model', 'base_url', 'is_local', 'api_key_encrypted', 'daily_limit', 'retention_note', 'policy_accepted_at', 'policy_accepted_by'];
 

@@ -9,13 +9,13 @@ import { ConfigLayout } from '../config/ConfigLayout'
 import './ai.css'
 
 /**
- * S12-5 y S30 · Configuración › IA: un proveedor por uso (asistente de hallazgos, supervisor de pull requests y
- * propuestas de casos de prueba). Todo apagado de fábrica; la organización usa su propia clave y paga su consumo.
- * El supervisor y las propuestas envían código y criterios: piden aceptar la política de datos (S30-2).
+ * S12-5, S30 y S38 · Configuración › IA: un proveedor por uso (asistente de hallazgos, supervisor de pull requests,
+ * propuestas de casos de prueba y segundo revisor para la verificación cruzada). Todo apagado de fábrica; la organización usa su propia clave y paga su consumo.
+ * El supervisor, el segundo revisor y las propuestas envían código y criterios: piden aceptar la política de datos (S30-2).
  */
 
 type Usage = {
-  usage: 'asistente' | 'supervisor' | 'pruebas'; label: string; enabled: boolean; provider: string | null; model: string | null; base_url: string | null
+  usage: 'asistente' | 'supervisor' | 'pruebas' | 'revisor'; label: string; enabled: boolean; provider: string | null; model: string | null; base_url: string | null
   is_local: boolean; has_key: boolean; retention_note: string | null; daily_limit: number; policy_accepted_at: string | null; ready: boolean
 }
 type Data = {
@@ -26,9 +26,15 @@ type Data = {
 }
 
 const WHAT: Record<Usage['usage'], string> = {
-  asistente: 'Envía solo el fragmento de un hallazgo y su descripción. Explica y propone; no cambia nada.',
+  asistente: 'Envía solo el fragmento de un hallazgo y su descripción. Explica y propone; no cambia nada. El chat del asistente envía lo que la persona escriba (sin claves ni datos personales): para usarlo hay que aceptar la política de datos.',
   supervisor: 'Envía el diff de hasta 20 archivos del pull request (sin claves ni datos personales), los criterios de las incidencias y las reglas. Observa; no aprueba ni cambia estados.',
   pruebas: 'Envía la historia y sus criterios de aceptación. Propone casos que quedan en borrador hasta que una persona los aprueba.',
+  revisor: 'Envía el mismo código que vio el supervisor (sin claves ni datos personales) y lo que el supervisor encontró. Da su opinión; no cambia nada.',
+}
+
+/** Para qué sirve el uso, cuando no se entiende solo con el nombre. */
+const ABOUT: Partial<Record<Usage['usage'], string>> = {
+  revisor: 'Otra IA que revisa lo que encontró el supervisor, con el mismo código. Conviene que sea de otro proveedor.',
 }
 
 export function AssistantConfigPage() {
@@ -63,14 +69,15 @@ export function AssistantConfigPage() {
 function UsageCard({ item, data, onSaved }: { item: Usage; data: Data; onSaved: () => void }) {
   const [v, setV] = useState({ enabled: item.enabled, provider: item.provider ?? '', model: item.model ?? '', base_url: item.base_url ?? '', is_local: item.is_local, api_key: '', retention_note: item.retention_note ?? '', daily_limit: item.daily_limit, accept_policy: false })
   const form = useSubmit()
-  const needsPolicy = item.usage !== 'asistente' && !item.policy_accepted_at
+  const needsPolicy = !item.policy_accepted_at
   return (
     <Card title={item.label}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <Chip tone={item.ready ? 'ok' : 'gris'}>{item.ready ? 'Encendido' : 'Apagado'}</Chip>
-        {item.usage !== 'asistente' && (item.policy_accepted_at ? <Chip tone="ok">Política aceptada · {new Date(item.policy_accepted_at).toLocaleDateString('es-PE')}</Chip> : <Chip tone="media">Política sin aceptar</Chip>)}
+        {item.policy_accepted_at ? <Chip tone="ok">Política aceptada · {new Date(item.policy_accepted_at).toLocaleDateString('es-PE')}</Chip> : <Chip tone="media">{item.usage === 'asistente' ? 'Política sin aceptar (el chat no funciona)' : 'Política sin aceptar'}</Chip>}
       </div>
-      <span className="muted" style={{ fontSize: 13 }}><b>Qué se envía:</b> {WHAT[item.usage]}</span>
+      {ABOUT[item.usage] && <span style={{ fontSize: 14 }}>{ABOUT[item.usage]}</span>}
+      {WHAT[item.usage] && <span className="muted" style={{ fontSize: 13 }}><b>Qué se envía:</b> {WHAT[item.usage]}</span>}
       <form className="as-form" onSubmit={(e) => { e.preventDefault(); void form.run(async () => { const r = await api.put<{ message: string }>(`/org/ia/${item.usage}`, { ...v, provider: v.provider || null, model: v.model || null, base_url: v.base_url || null, api_key: v.api_key || null, retention_note: v.retention_note || null }); setV({ ...v, api_key: '', accept_policy: false }); onSaved(); return r.data.message }) }}>
         <label className="as-switch"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /> Activar</label>
         <SelectField label="Proveedor" value={v.provider} onChange={(e) => setV({ ...v, provider: e.target.value, model: v.model || data.default_models[e.target.value] || '' })} error={form.field('provider')}>
