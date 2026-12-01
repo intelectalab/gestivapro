@@ -53,6 +53,7 @@ use App\Http\Controllers\Api\Projects\ProjectTeamController;
 use App\Http\Controllers\Api\Projects\SbomController;
 use App\Http\Controllers\Api\Projects\SecurityController;
 use App\Http\Controllers\Api\Projects\SprintController;
+use App\Http\Controllers\Api\Projects\TechnologyController;
 use App\Http\Controllers\Api\Projects\TestingController;
 use App\Http\Controllers\Api\Projects\ThreatModelController;
 use App\Http\Controllers\Api\Projects\VersionController;
@@ -552,6 +553,9 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                     Route::get('/escaneos/{job}', [SecurityController::class, 'job'])->whereNumber('job')->name('api.security.jobs.show');
                     // S10 · Componentes y licencias
                     Route::get('/componentes', [SbomController::class, 'index'])->name('api.sbom');
+                    // S40 · Tecnologías y versiones (fin de soporte de lenguajes y frameworks).
+                    Route::get('/tecnologias', [TechnologyController::class, 'index'])->middleware('throttle:30,1')->name('api.security.technologies');
+                    Route::post('/tecnologias/revisar', [TechnologyController::class, 'refresh'])->middleware('throttle:6,1')->name('api.security.technologies.refresh');
                     // S13 · Cobertura ampliada, credenciales y modelo de amenazas
                     Route::get('/cobertura', [SecurityController::class, 'coverage'])->name('api.security.coverage');
                     Route::put('/activos/{asset}/credenciales', [SecurityController::class, 'credentials'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.credentials');

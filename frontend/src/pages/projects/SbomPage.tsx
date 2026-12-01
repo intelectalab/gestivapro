@@ -6,6 +6,7 @@ import { api, readError } from '../../lib/api'
 import { dateTime, useProject } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { SecurityShell } from './SecurityPages'
+import { TechnologiesCard } from './TechnologiesCard'
 import './sbom.css'
 
 /** Proyecto · Seguridad · Componentes y licencias (S10): inventario del último SBOM, cambios y política de licencias. */
@@ -77,6 +78,7 @@ export function SbomTab() {
       intro="Inventario de lo que usa el código (del último SBOM de la rama principal), sus licencias y vulnerabilidades. Se vigila cada día contra OSV sin volver a escanear."
     >
       <Toast message={toast} onDone={() => setToast(null)} />
+      <TechnologiesCard onMessage={setToast} />
       {error && <EmptyState title="No se pudo cargar el inventario"><p className="muted">{error}</p></EmptyState>}
       {data?.watch && (
         <div className="sbom-watch" role="status">

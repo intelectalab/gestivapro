@@ -8,8 +8,10 @@ use App\Models\AuditResult;
 use App\Models\AuditStandard;
 use App\Models\Finding;
 use App\Models\Organization;
+use App\Models\Project;
 use App\Models\User;
 use App\Support\Organizations\Appearance;
+use App\Support\Sbom\Technologies;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -59,6 +61,8 @@ class ReportBuilder
                 'verdict' => $verdict,
                 'issued_at' => $issuedAt->toIso8601String(),
                 'valid_until' => $validUntil,
+                // S40 · Tecnologías y versiones del proyecto auditado.
+                'technologies' => $audit->project_id && ($project = Project::find($audit->project_id)) ? app(Technologies::class)->forReport($project) : null,
             ];
 
             $pdf = $this->render($audit, $score, $snapshot, $this->verifyUrl($token));

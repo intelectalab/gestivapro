@@ -98,6 +98,10 @@
     </tbody>
 </table>
 
+@if (! empty($s['technologies']))
+@include('reports.partials.tecnologias', ['tech' => $s['technologies']])
+@endif
+
 <h2>Firmas</h2>
 <table class="sign"><tr>
     <td><b>{{ $s['auditor'] }}</b><br><span class="muted">Auditor</span><br>Ejecutó la auditoría y evaluó los controles.</td>

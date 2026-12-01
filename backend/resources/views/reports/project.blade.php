@@ -87,6 +87,10 @@
   @endif
 @endif
 
+@if(!empty($s['technologies']))
+@include('reports.partials.tecnologias', ['tech' => $s['technologies']])
+@endif
+
 <div class="foot">Este PDF tiene una huella SHA-256 registrada. Escanea el QR para comprobar que es el original y que sigue vigente.</div>
 </body>
 </html>

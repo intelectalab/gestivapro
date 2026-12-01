@@ -51,6 +51,8 @@ Schedule::command('tfa:platform-watch')->everyFiveMinutes()->withoutOverlapping(
 
 // S10: vigilancia diaria del inventario de componentes contra OSV.
 Schedule::command('tfa:osv-watch')->dailyAt('04:30')->withoutOverlapping();
+// S40 · Fin de soporte de lenguajes y frameworks (endoflife.date).
+Schedule::command('tfa:tecnologias')->dailyAt('04:50')->withoutOverlapping();
 // S12: dependencias sospechosas y riesgo alto de código hecho con IA.
 Schedule::command('tfa:ai-watch')->dailyAt('04:45')->withoutOverlapping();
 // S14: prueba gratuita, cobros atrasados, solo lectura y borrado; comprobantes SUNAT pendientes.

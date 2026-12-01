@@ -131,6 +131,25 @@ class GitHubClient
         return ['files' => $files, 'truncated' => (bool) ($data['truncated'] ?? false)];
     }
 
+    /** S40: contenido de un archivo del repositorio (null si no existe). Solo nombres fijos de GestivaPro, nunca rutas del usuario. */
+    public function file(string $path, string $ref): ?string
+    {
+        try {
+            $data = $this->get('/contents/'.implode('/', array_map('rawurlencode', explode('/', $path))), ['ref' => $ref]);
+        } catch (GitHubException $e) {
+            if ($e->getCode() === 404) {
+                return null;
+            }
+            throw $e;
+        }
+        if (($data['type'] ?? '') !== 'file' || ($data['encoding'] ?? '') !== 'base64' || (int) ($data['size'] ?? 0) > 200_000) {
+            return null;
+        }
+        $content = base64_decode((string) ($data['content'] ?? ''), true);
+
+        return $content === false ? null : $content;
+    }
+
     /** Crea la rama desde la principal. Devuelve false si ya existía. */
     public function createBranch(string $branch, string $from): bool
     {

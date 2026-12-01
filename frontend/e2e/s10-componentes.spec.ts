@@ -9,7 +9,7 @@ test('la líder ve el inventario de PCL y descarga el SBOM en CycloneDX', async 
   await page.goto('/proyectos/PCL/seguridad/componentes')
   await expect(page.getByRole('heading', { name: 'Componentes y licencias' })).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('cell', { name: /lodash/ })).toBeVisible({ timeout: 15000 })
-  await expect(page.getByRole('cell', { name: /laravel\/framework/ })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /^laravel\/framework/ })).toBeVisible()
   await expect(page.getByText(/componentes · pcl\/portal-pagos/)).toBeVisible()
 
   // Filtro de licencias a revisar o prohibidas (la muestra no declara licencias: quedan «a revisar»).
