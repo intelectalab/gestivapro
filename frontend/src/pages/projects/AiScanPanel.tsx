@@ -7,7 +7,7 @@ import { analysisName, FindingsCard, FullCard, runSummary, STATUS, type Data, ty
 
 /**
  * S41 · Seguridad › Perfiles y escaneos › «Escaneo con IA»: el mismo análisis seguro de «Análisis con IA» (límites de gasto,
- * permisos, IA revisoras), lanzado desde el perfil de escaneo. Los resultados se ven completos en «Análisis con IA».
+ * permisos, otras IA), lanzado desde el perfil de escaneo. Los resultados se ven completos en «Análisis con IA».
  */
 
 type Scope = 'ciberseguridad' | 'codigo' | 'pantallas'
@@ -65,7 +65,7 @@ export function AiRunsCard({ data }: { data: Data }) {
                   <td><Chip tone={STATUS[r.status]?.[1] ?? 'gris'}>{STATUS[r.status]?.[0] ?? r.status}</Chip></td>
                   <td>
                     <Chip tone="lila">IA · {analysisName(r)}</Chip>
-                    <div className="muted" style={{ fontSize: 12 }}>{when(r.created_at)}{revs ? ` · con ${revs} ${revs === 1 ? 'IA revisora' : 'IA revisoras'}` : ''}</div>
+                    <div className="muted" style={{ fontSize: 12 }}>{when(r.created_at)}{revs ? ` · con ${revs} ${revs === 1 ? 'otra IA' : 'otras IA'}` : ''}</div>
                   </td>
                   <td>{runSummary(r) || (r.parts_total ? `${r.parts_done} de ${r.parts_total} partes` : '—')}</td>
                   <td>{r.by ?? '—'}</td>

@@ -12,6 +12,8 @@ use Throwable;
 
 /**
  * S30 (SUP-01): llamada a la IA de un proveedor (Anthropic, OpenAI, Google u otro compatible con la API de OpenAI).
+ * S42-1: los proveedores del catálogo (DeepSeek, Mistral, xAI, Groq, OpenRouter, Qwen, Kimi) usan la API de OpenAI con su
+ * dirección fija; además se puede listar los modelos de la cuenta y probar la conexión.
  * Devuelve el texto y los tokens que informa el proveedor. Un proveedor «local» (modelo en la red del cliente, en
  * instalaciones dedicadas o sin internet) puede usar una dirección interna; los demás, solo https pública (S30-5).
  */
@@ -26,7 +28,7 @@ class AiClient
             [$text, $in, $out] = match ($provider->provider) {
                 'anthropic' => $this->anthropic($key, (string) $provider->model, $system, $user, $maxTokens),
                 'google' => $this->google($key, (string) $provider->model, $system, $user),
-                default => $this->openAiCompatible($key, (string) $provider->model, $system, $user, $provider->provider === 'compatible' ? (string) $provider->base_url : 'https://api.openai.com', $provider->is_local),
+                default => $this->openAiCompatible($key, (string) $provider->model, $system, $user, Providers::baseUrl((string) $provider->provider, $provider->base_url), $provider->provider === 'compatible' && $provider->is_local),
             };
         } catch (RuntimeException $e) {
             throw $e;
@@ -35,6 +37,67 @@ class AiClient
         }
 
         return ['text' => trim($text), 'input_tokens' => $in, 'output_tokens' => $out, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)];
+    }
+
+    /**
+     * S42-5 · Modelos de la cuenta (para elegir al configurar). Devuelve hasta 200 identificadores; vacío si el proveedor
+     * no los informa.
+     *
+     * @return list<string>
+     */
+    public function models(AiProvider $provider): array
+    {
+        $key = $provider->api_key_encrypted ? Crypt::decryptString($provider->api_key_encrypted) : '';
+        $kind = (string) $provider->provider;
+        try {
+            if ($kind === 'anthropic') {
+                $r = Http::timeout(20)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01'])
+                    ->get(rtrim((string) config('services.ai.anthropic_url', 'https://api.anthropic.com'), '/').'/v1/models', ['limit' => 100]);
+                $this->failOn($r);
+                $ids = collect($r->json('data') ?? [])->pluck('id');
+            } elseif ($kind === 'google') {
+                $r = Http::timeout(20)->withHeaders(['x-goog-api-key' => $key])->get('https://generativelanguage.googleapis.com/v1beta/models', ['pageSize' => 200]);
+                $this->failOn($r);
+                $ids = collect($r->json('models') ?? [])->filter(fn ($m) => in_array('generateContent', (array) ($m['supportedGenerationMethods'] ?? []), true))
+                    ->map(fn ($m) => preg_replace('#^models/#', '', (string) ($m['name'] ?? '')));
+            } else {
+                $base = Providers::baseUrl($kind, $provider->base_url);
+                $this->assertAddress($base, $kind === 'compatible' && $provider->is_local);
+                $http = Http::timeout(20)->withOptions(['allow_redirects' => false]);
+                if ($key !== '') {
+                    $http = $http->withToken($key);
+                }
+                $r = $http->get(rtrim($base, '/').'/v1/models');
+                $this->failOn($r);
+                $ids = collect($r->json('data') ?? [])->pluck('id');
+            }
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (Throwable) {
+            throw new RuntimeException('El proveedor de IA no respondió. Revisa la dirección e intenta de nuevo.');
+        }
+
+        return $ids->filter(fn ($id) => is_string($id) && preg_match('/^[A-Za-z0-9._:\/-]{1,100}$/', $id))->unique()->sort()->take(200)->values()->all();
+    }
+
+    /**
+     * S42-5 · Probar conexión: una consulta mínima con el modelo elegido. Devuelve cuánto tardó y los tokens.
+     *
+     * @return array{ms: int, input_tokens: int, output_tokens: int}
+     */
+    public function ping(AiProvider $provider): array
+    {
+        $r = $this->complete($provider, 'Responde solo con la palabra OK.', 'Prueba de conexión desde GestivaPro.', 16);
+
+        return ['ms' => $r['ms'], 'input_tokens' => $r['input_tokens'], 'output_tokens' => $r['output_tokens']];
+    }
+
+    private function assertAddress(string $base, bool $local): void
+    {
+        $host = (string) parse_url($base, PHP_URL_HOST);
+        if (! $local && (! str_starts_with($base, 'https://') || $host === '' || ! PublicAddress::isPublicHost($host))) {
+            throw new RuntimeException('La dirección del proveedor debe ser https:// y pública (o marcarse como proveedor local).');
+        }
     }
 
     /** @return array{0: string, 1: int, 2: int} */
@@ -56,10 +119,7 @@ class AiClient
     /** @return array{0: string, 1: int, 2: int} */
     private function openAiCompatible(string $key, string $model, string $system, string $user, string $base, bool $local): array
     {
-        $host = (string) parse_url($base, PHP_URL_HOST);
-        if (! $local && (! str_starts_with($base, 'https://') || $host === '' || ! PublicAddress::isPublicHost($host))) {
-            throw new RuntimeException('La dirección del proveedor debe ser https:// y pública (o marcarse como proveedor local).');
-        }
+        $this->assertAddress($base, $local);
         $http = Http::timeout(180)->withOptions(['allow_redirects' => false]);
         if ($key !== '') {
             $http = $http->withToken($key);

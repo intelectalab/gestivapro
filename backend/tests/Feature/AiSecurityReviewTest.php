@@ -51,6 +51,12 @@ class AiSecurityReviewTest extends TestCase
 
     private string $thirdAnswer = '';
 
+    /** S42: DeepSeek simulado (respuesta y cuerpos enviados, con su clave). */
+    private string $deepAnswer = '';
+
+    /** @var list<array{url: string, body: string, auth: string}> */
+    private array $deepCalls = [];
+
     /** @var list<int> IA revisoras registradas */
     private array $reviewers = [];
 
@@ -87,6 +93,13 @@ class AiSecurityReviewTest extends TestCase
                 $this->secondBodies[] = json_encode($request->data());
 
                 return Http::response(['candidates' => [['content' => ['parts' => [['text' => $this->thirdAnswer]]]]], 'usageMetadata' => ['promptTokenCount' => 600, 'candidatesTokenCount' => 70]]);
+            }
+            if (str_contains($request->url(), 'api.deepseek.com')) {
+                $this->deepCalls[] = ['url' => $request->url(), 'body' => json_encode($request->data()), 'auth' => (string) $request->header('Authorization')[0]];
+
+                return str_ends_with($request->url(), '/v1/models')
+                    ? Http::response(['data' => [['id' => 'deepseek-v4-pro'], ['id' => 'deepseek-flash'], ['id' => 'mal id con espacios']]])
+                    : Http::response(['choices' => [['message' => ['content' => $this->deepAnswer]]], 'usage' => ['prompt_tokens' => 500, 'completion_tokens' => 60]]);
             }
             if (str_contains($request->url(), 'api.openai.com')) {
                 $this->secondBodies[] = json_encode($request->data());
@@ -157,8 +170,8 @@ class AiSecurityReviewTest extends TestCase
 
     public function test_reviewers_must_be_ready_and_own_and_the_monthly_cap_applies(): void
     {
-        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [999]], 'confirm' => true])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'IA revisora'));
-        // Una revisora sin la política aceptada no está lista; una de otra organización no existe para esta; más de 4, no.
+        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [999]], 'confirm' => true])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'otras IA'));
+        // Una revisora sin la política aceptada no está lista; una de otra organización no existe para esta; más de 6 (S42), no.
         $this->addReviewers();
         $other = $this->makeOrg('otra', 'Otra', 'cliente');
         $otherAdmin = $this->withMfa($this->makeMember($other, 'admin'));
@@ -167,7 +180,7 @@ class AiSecurityReviewTest extends TestCase
         $this->actingInOrg($this->leader, $this->org)->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [$foreign]]])->assertStatus(422);
         $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [$foreign]], 'confirm' => true])->assertStatus(422);
         $this->assertSame([], $this->secondBodies);
-        $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [1, 2, 3, 4, 5]]])->assertStatus(422);
+        $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'hallazgos', 'scope' => ['reviewers' => [1, 2, 3, 4, 5, 6, 7]]])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'hasta 6'));
         $this->actingInOrg($otherAdmin, $other)->getJson('/api/org/ia/revisores')->assertJsonCount(1, 'data.reviewers'); // no ve las de GSC
         $this->actingInOrg($this->leader, $this->org)->getJson('/api/org/ia/revisores')->assertForbidden(); // solo administradores
         $this->actingInOrg($this->admin, $this->org)->putJson('/api/org/ia/tope', ['monthly_tokens' => 10])->assertOk();
@@ -247,6 +260,70 @@ class AiSecurityReviewTest extends TestCase
     }
 
     // ———————————————————————————————————————— apoyo
+
+    /**
+     * S42-2 · Hallazgos en paralelo: cada IA dice por su cuenta si es real (sin ver la opinión de la otra). La opinión final
+     * es la mayoría; si empatan, queda «dudoso».
+     */
+    public function test_findings_in_parallel_each_ai_answers_alone_and_the_majority_decides(): void
+    {
+        $this->actingInOrg($this->admin, $this->org)->postJson('/api/org/ia/revisores', ['name' => 'DeepSeek', 'provider' => 'deepseek', 'model' => 'deepseek-v4-pro', 'api_key' => 'sk-deep-1234567890', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $deep = (int) $this->getJson('/api/org/ia/revisores')->json('data.reviewers.0.id');
+        $this->actingInOrg($this->leader, $this->org);
+        $this->firstAnswer = json_encode(['findings' => [
+            ['id' => $this->ids['open'], 'verdict' => 'real', 'evidence' => 'La clave está en el código.', 'fix' => 'Rotarla.'],
+            ['id' => $this->ids['sql'], 'verdict' => 'real', 'evidence' => 'Concatena el id.', 'fix' => 'Parámetros.'],
+        ]]);
+        $this->deepAnswer = json_encode(['findings' => [
+            ['id' => $this->ids['open'], 'verdict' => 'real', 'evidence' => 'Clave de AWS visible.', 'fix' => 'Variable de entorno.'],
+            ['id' => $this->ids['sql'], 'verdict' => 'falso_positivo', 'evidence' => 'El id se convierte a entero antes.'],
+        ]]);
+        $id = $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'hallazgos', 'scope' => ['severities' => ['critica', 'alta'], 'reviewers' => [$deep], 'mode' => 'paralelo'], 'confirm' => true])->assertCreated()->json('data.id');
+
+        $this->assertCount(1, $this->deepCalls); // en paralelo cada IA analiza una vez, sin votar
+        $this->assertStringNotContainsString('La clave está en el código', $this->deepCalls[0]['body']);
+        $this->assertStringNotContainsString(self::SECRET, $this->deepCalls[0]['body']);
+        $this->assertSame('Bearer sk-deep-1234567890', $this->deepCalls[0]['auth']);
+        $rows = collect($this->getJson("/api/proyectos/PCL/verificacion-ia/{$id}")->assertOk()->json('data.findings'))->keyBy('finding_id');
+        $this->assertSame(['real', 'confirmada', 2], [$rows[$this->ids['open']]['ai_verdict'], $rows[$this->ids['open']]['consensus'], count($rows[$this->ids['open']]['opinions'])]);
+        $this->assertSame(['dudoso', 'empate'], [$rows[$this->ids['sql']]['ai_verdict'], $rows[$this->ids['sql']]['consensus']]);
+        $this->assertSame(['real', 'falso_positivo'], array_column($rows[$this->ids['sql']]['opinions'], 'opinion'));
+        $this->assertSame(['nuevo', 'en_correccion'], [$this->asSystem(fn () => Finding::find($this->ids['open']))->status, $this->asSystem(fn () => Finding::find($this->ids['sql']))->status]); // el hallazgo no cambia
+    }
+
+    /**
+     * S42-1 y S42-5 · Catálogo con modelos y precios, y «Probar conexión»: lista los modelos de la cuenta, prueba el modelo y
+     * nunca manda la clave guardada a otro proveedor o dirección.
+     */
+    public function test_catalog_and_connection_test_never_send_the_saved_key_elsewhere(): void
+    {
+        $this->actingInOrg($this->admin, $this->org);
+        $catalog = collect($this->getJson('/api/org/ia')->assertOk()->json('data.catalog.providers'))->keyBy('key');
+        $this->assertTrue($catalog->has('deepseek') && $catalog->has('openrouter') && $catalog->has('moonshot'));
+        $this->assertSame('https://api.deepseek.com', $catalog['deepseek']['fixed_url']);
+        $this->assertGreaterThan(0, collect($catalog['anthropic']['models'])->firstWhere('id', 'claude-opus-5-5')['in']);
+
+        // Una nueva, antes de guardarla.
+        $r = $this->postJson('/api/org/ia/probar', ['target' => 'nueva', 'provider' => 'deepseek', 'model' => 'deepseek-flash', 'api_key' => 'sk-deep-1234567890'])->assertOk();
+        $this->assertSame(['deepseek-flash', 'deepseek-v4-pro'], $r->json('models')); // el id inválido se descarta
+        $this->assertStringContainsString('Conexión correcta', $r->json('message'));
+        $this->assertStringStartsWith('https://api.deepseek.com/v1/', $this->deepCalls[0]['url']);
+
+        // Guardada: se prueba con su clave; si cambia el proveedor, hay que pegarla de nuevo.
+        $this->postJson('/api/org/ia/revisores', ['name' => 'DeepSeek', 'provider' => 'deepseek', 'model' => 'deepseek-flash', 'api_key' => 'sk-deep-guardada-123', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $id = (int) $this->getJson('/api/org/ia/revisores')->json('data.reviewers.0.id');
+        $this->deepCalls = [];
+        $this->postJson('/api/org/ia/probar', ['target' => 'otra', 'id' => $id, 'provider' => 'deepseek', 'model' => 'deepseek-flash'])->assertOk();
+        $this->assertSame('Bearer sk-deep-guardada-123', $this->deepCalls[0]['auth']);
+        $this->postJson('/api/org/ia/probar', ['target' => 'otra', 'id' => $id, 'provider' => 'compatible', 'base_url' => 'https://atacante.example.com', 'model' => 'x'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Pega la clave'));
+        // Dirección interna: no (solo instalaciones dedicadas).
+        $this->postJson('/api/org/ia/probar', ['target' => 'nueva', 'provider' => 'compatible', 'base_url' => 'https://10.0.0.5', 'api_key' => 'sk-prueba-1234567890'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'pública'));
+        // Solo administradores, y otra organización no prueba con las claves de esta.
+        $this->actingInOrg($this->leader, $this->org)->postJson('/api/org/ia/probar', ['target' => 'nueva', 'provider' => 'deepseek', 'api_key' => 'sk-deep-1234567890'])->assertForbidden();
+        $other = $this->makeOrg('otra', 'Otra', 'cliente');
+        $otherAdmin = $this->withMfa($this->makeMember($other, 'admin'));
+        $this->actingInOrg($otherAdmin, $other)->postJson('/api/org/ia/probar', ['target' => 'otra', 'id' => $id, 'provider' => 'deepseek', 'model' => 'deepseek-flash'])->assertNotFound();
+    }
 
     private function addReviewers(): void
     {

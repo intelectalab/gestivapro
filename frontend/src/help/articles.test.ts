@@ -29,6 +29,7 @@ describe('Centro de ayuda', () => {
     expect(helpFor('/proyectos/PCL/seguridad/hallazgos/12')?.slug).toBe('atender-hallazgo')
     expect(helpFor('/proyectos/PCL/entrega')?.slug).toBe('estandar-minimo')
     expect(helpFor('/configuracion/acceso')?.slug).toBe('config-acceso')
+    expect(helpFor('/configuracion/asistente-ia')?.slug).toBe('config-ia')
     const art = ARTICLES.find((a) => a.slug === 'entrega-s4-inyeccion-sql')!
     expect(gotoFor(art, '/proyectos/PCL/seguridad')).toBe('/proyectos/PCL/entrega')
     expect(gotoFor(art, null)).toBe('/proyectos')

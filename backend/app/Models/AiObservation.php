@@ -11,7 +11,12 @@ class AiObservation extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['evaluation_id', 'delivery_id', 'head_sha', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decided_by', 'decision_note', 'issue_id', 'case_id'];
+    protected $fillable = ['evaluation_id', 'delivery_id', 'head_sha', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decided_by', 'decision_note', 'issue_id', 'case_id', 'found_by', 'second_opinion', 'consensus'];
+
+    protected function casts(): array
+    {
+        return ['found_by' => 'array', 'second_opinion' => 'array'];
+    }
 
     public function evaluation(): BelongsTo
     {

@@ -14,11 +14,11 @@ class AiVerificationFinding extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['verification_id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decided_by', 'decision_note', 'issue_id', 'case_id', 'finding_id', 'ai_verdict', 'second_opinion', 'consensus'];
+    protected $fillable = ['verification_id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decided_by', 'decision_note', 'issue_id', 'case_id', 'finding_id', 'ai_verdict', 'second_opinion', 'consensus', 'found_by'];
 
     protected function casts(): array
     {
-        return ['second_opinion' => 'array'];
+        return ['second_opinion' => 'array', 'found_by' => 'array'];
     }
 
     public function finding(): BelongsTo

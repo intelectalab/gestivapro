@@ -2,9 +2,13 @@
 
 namespace App\Support\Ai;
 
+use App\Http\Controllers\Api\AiSettingsController;
+use App\Jobs\CrossReviewDelivery;
 use App\Models\AcceptanceCriterion;
+use App\Models\AiEvaluation;
 use App\Models\AiObservation;
 use App\Models\AiProvider;
+use App\Models\AiReviewer;
 use App\Models\Delivery;
 use App\Models\DeliveryTask;
 use App\Models\Issue;
@@ -26,12 +30,17 @@ use Throwable;
  *  - Independencia: si usa el mismo proveedor o modelo con que se programa (ajuste del proyecto o trailers Co-Authored-By),
  *    el expediente muestra «Revisión no independiente» y el control no cuenta como cumplido.
  *  - PRU-03: también propone casos de prueba (quedan en borrador hasta que una persona los aprueba).
+ *  - S42-3: si la organización eligió otras IA, revisan después en segundo plano (revisión o en paralelo). Sus observaciones
+ *    cuelgan de la revisión principal (la que mira la puerta de entrega) y su consumo se registra aparte («sup_cruzada»).
  */
 class Supervisor
 {
     public const MAX_FILES = 20;
 
     public const MAX_DIFF_CHARS = 60_000;
+
+    /** Uso con que se registra el consumo de las otras IA (la puerta mira solo la revisión principal). */
+    public const CROSS_USAGE = 'sup_cruzada';
 
     private const SKIP = '#(^|/)(vendor|node_modules|dist|build|\.git)/|\.(lock|min\.js|map|png|jpe?g|gif|svg|pdf|zip)$|package-lock\.json$|composer\.lock$#i';
 
@@ -97,10 +106,123 @@ class Supervisor
             $obs->org_id = $delivery->org_id;
             $obs->save();
         }
+        $mainLabel = ['id' => null, 'name' => 'IA principal', 'provider' => (string) $provider->provider, 'model' => (string) $provider->model];
+        AiObservation::where('evaluation_id', $evaluation->id)->update(['found_by' => json_encode([$mainLabel])]);
         Activities::log($delivery->project, null, 'delivery.supervisor', 'El supervisor IA revisó el expediente '.$delivery->label().': '.count($valid ?? []).' observaciones'.($independent ? '' : ' (revisión no independiente)'));
         $this->gate->evaluate($delivery, refresh: false);
+        if ($valid !== null && AiSettingsController::supervisorCross()['reviewers'] !== []) {
+            CrossReviewDelivery::dispatch((string) $delivery->org_id, $delivery->id, $evaluation->id)->onConnection(config('queue.default') === 'sync' ? 'sync' : Verification::QUEUE);
+        }
 
         return count($valid ?? []);
+    }
+
+    /**
+     * S42-3 · Las otras IA del supervisor revisan el mismo material que la IA principal (lo que quedó guardado en su
+     * evaluación). Revisión: votan lo que encontró la principal. En paralelo: también buscan por su cuenta, se juntan las
+     * repetidas y cada IA (la principal incluida) vota lo que encontraron las demás.
+     */
+    public function crossReview(Delivery $delivery, int $evaluationId): void
+    {
+        $main = AiEvaluation::where('delivery_id', $delivery->id)->where('usage', 'supervisor')->find($evaluationId);
+        $cfg = AiSettingsController::supervisorCross();
+        if (! $main || $main->status !== 'ok' || $main->head_sha !== $delivery->head_sha || ! $main->input || $cfg['reviewers'] === []) {
+            return; // ya hay un commit más nuevo, o la entrada se borró por antigüedad
+        }
+        $reviewers = AiReviewer::whereIn('id', $cfg['reviewers'])->orderBy('id')->get()->filter(fn (AiReviewer $r) => $r->ready())->take(AiReviewer::MAX_PER_PR)->values();
+        if ($reviewers->isEmpty()) {
+            return;
+        }
+        $participants = CrossReview::participants(self::provider('supervisor'), $reviewers);
+        $labels = collect($participants)->keyBy('key')->map(fn ($p) => $p['label']);
+        $input = (string) $main->input;
+        $template = (string) file_get_contents(resource_path('prompts/supervisor_v1.md'));
+        $existing = AiObservation::where('evaluation_id', $main->id)->orderBy('id')->get();
+        $active = ['p'];
+        $found = ['p' => $existing->map(fn (AiObservation $o) => $o->only(['kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test']) + ['_id' => $o->id])->all()];
+
+        if ($cfg['mode'] === 'paralelo') {
+            foreach ($participants as $p) {
+                if (! $p['reviewer']) {
+                    continue;
+                }
+                try {
+                    CrossReview::assertReady($p);
+                    $this->budget->assertAvailable();
+                    $result = $this->client->complete($p['provider'], $template, $input, 6000);
+                    [$valid] = $this->validate($result['text']);
+                    $this->recordCross($p['provider'], $delivery, $template, $input, $result, $valid === null ? 'descartada' : 'ok');
+                    if ($valid === null) {
+                        continue;
+                    }
+                    $found[$p['key']] = array_map(fn (array $o) => array_map(fn ($v) => is_string($v) ? ResultParser::cleanAiOutput($v) : $v, $o), $valid);
+                    $active[] = $p['key'];
+                } catch (Throwable) {
+                    // Si una IA falla, las demás siguen; la falla queda en su registro de consumo cuando hubo respuesta.
+                }
+            }
+        } else {
+            $active = array_merge($active, $reviewers->map(fn (AiReviewer $r) => 'r'.$r->id)->all());
+            $found = ['p' => $found['p']];
+        }
+
+        // Junta las repetidas: las de la principal ya existen; las nuevas se crean colgando de la revisión principal.
+        $rows = [];
+        $foundBy = [];
+        foreach (CrossReview::merge($found) as $group) {
+            $by = array_map(fn ($k) => $labels[$k], $group['found_by']);
+            if (isset($group['row']['_id'])) {
+                $obs = $existing->firstWhere('id', $group['row']['_id']);
+                $obs->forceFill(['found_by' => $by, 'severity' => $group['row']['severity']])->save();
+            } else {
+                $data = $group['row'];
+                unset($data['_id']);
+                $obs = new AiObservation($data + ['evaluation_id' => $main->id, 'delivery_id' => $delivery->id, 'head_sha' => $delivery->head_sha, 'status' => 'por_verificar', 'found_by' => $by]);
+                $obs->org_id = $delivery->org_id;
+                $obs->save();
+            }
+            $rows[] = $obs;
+            $foundBy[] = $group['found_by'];
+        }
+
+        // Votación: cada IA activa opina de lo que no encontró ella.
+        $opinions = array_fill(0, count($rows), []);
+        $cross = app(CrossReview::class);
+        foreach ($participants as $p) {
+            $mine = array_values(array_filter(array_keys($rows), fn ($i) => ! in_array($p['key'], $foundBy[$i], true)));
+            if (! in_array($p['key'], $active, true) || $mine === []) {
+                continue;
+            }
+            try {
+                CrossReview::assertReady($p);
+                $this->budget->assertAvailable();
+                $lines = array_map(fn ($i) => CrossReview::line($rows[$i]->only(['severity', 'file', 'line']), (string) $rows[$i]->evidence), $mine);
+                $answer = $cross->ask($p['provider'], $input, $lines);
+                $this->recordCross($p['provider'], $delivery, $answer['template'], $answer['input'], $answer['result'], $answer['valid'] ? 'ok' : 'descartada');
+                foreach ($answer['votes'] as $n => $vote) {
+                    $opinions[$mine[$n]][$p['key']] = $p['label'] + $vote;
+                }
+            } catch (Throwable) {
+                // sigue con las demás
+            }
+        }
+        foreach ($rows as $i => $obs) {
+            $list = array_values($opinions[$i]);
+            $votes = ['confirma' => count($foundBy[$i]), 'rechaza' => 0, 'no_se_puede' => 0];
+            foreach ($list as $o) {
+                $votes[$o['verdict']]++;
+            }
+            $obs->forceFill(['second_opinion' => $list, 'consensus' => CrossReview::consensus($votes, count($active))])->save();
+        }
+        Activities::log($delivery->project, null, 'delivery.supervisor', 'Las otras IA revisaron el expediente '.$delivery->label().' ('.($cfg['mode'] === 'paralelo' ? 'en paralelo' : 'revisión').', '.count($active).' IA): '.count($rows).' observaciones');
+        $this->gate->evaluate($delivery, refresh: false);
+    }
+
+    private function recordCross(AiProvider $provider, Delivery $delivery, string $template, string $input, array $result, string $status): void
+    {
+        $this->budget->record($provider, self::CROSS_USAGE, ['project_id' => $delivery->project_id, 'delivery_id' => $delivery->id, 'prompt_hash' => hash('sha256', $template), 'head_sha' => $delivery->head_sha,
+            'input_tokens' => $result['input_tokens'], 'output_tokens' => $result['output_tokens'], 'duration_ms' => $result['ms'], 'status' => $status,
+            'input' => $input, 'output' => ['raw' => Str::limit($result['text'], 30_000, '')]]);
     }
 
     /** Lo único que sale hacia el proveedor: diff recortado y limpio, criterios y reglas. */

@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Support\Ai\Assistant;
+use App\Support\Ai\Providers;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\Access;
 use App\Support\Organizations\OrgSettings;
@@ -80,7 +81,7 @@ class VendorController extends Controller
         return response()->json(['data' => [
             'enabled' => (bool) $cfg->enabled, 'provider' => $cfg->provider, 'model' => $cfg->model, 'base_url' => $cfg->base_url, 'daily_limit' => (int) $cfg->daily_limit,
             'has_key' => (bool) $cfg->api_key_encrypted,
-            'providers' => Assistant::PROVIDERS, 'default_models' => Assistant::DEFAULT_MODELS,
+            'providers' => Providers::labels(), 'default_models' => Assistant::DEFAULT_MODELS, 'catalog' => Providers::forScreens(),
         ]]);
     }
 
@@ -88,11 +89,13 @@ class VendorController extends Controller
     {
         $data = $request->validate([
             'enabled' => ['required', 'boolean'],
-            'provider' => ['nullable', Rule::in(array_keys(Assistant::PROVIDERS))],
+            'provider' => ['nullable', Rule::in(Providers::keys())],
             'model' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:\/-]+$/'],
             'base_url' => ['nullable', 'url:https', 'max:255'],
             'api_key' => ['nullable', 'string', 'min:10', 'max:500'],
             'daily_limit' => ['required', 'integer', 'min:1', 'max:5000'],
+            'price_in' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'price_out' => ['nullable', 'numeric', 'min:0', 'max:1000'],
         ], ['base_url.url' => 'La dirección debe empezar con https://', 'model.regex' => 'El modelo solo lleva letras, números, punto, guion, dos puntos y barra.']);
         $current = AiProvider::firstOrNew(['usage' => 'asistente']);
         $key = ! empty($data['api_key']) ? Crypt::encryptString($data['api_key']) : $current->api_key_encrypted;
@@ -107,7 +110,7 @@ class VendorController extends Controller
             'enabled' => (bool) $data['enabled'], 'provider' => $data['provider'] ?? null, 'model' => $data['model'] ?? null,
             'base_url' => ($data['provider'] ?? null) === 'compatible' ? ($data['base_url'] ?? null) : null,
             'api_key_encrypted' => $key, 'daily_limit' => (int) $data['daily_limit'],
-        ]);
+        ] + AiSettingsController::prices($data));
         $current->org_id = $this->orgId();
         $current->save();
         app(AuditLogger::class)->record('settings.ai', $data['enabled'] ? 'Activó o cambió el asistente con IA' : 'Apagó el asistente con IA', null, $before, $current->only(['enabled', 'provider', 'model', 'base_url', 'daily_limit']));

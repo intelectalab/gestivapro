@@ -584,7 +584,7 @@ function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued, ai, onAiSt
     <Card title="Perfil de escaneo">
       {ai !== undefined && (
         <div className="scan-mode" role="radiogroup" aria-label="Tipo de escaneo">
-          {([['motores', 'Motores del runner', 'Opengrep, Trivy, ZAP y los demás, con perfil y frecuencia'], ['ia', 'Escaneo con IA', 'La IA revisa hallazgos, código o pantallas, con IA revisoras']] as const).map(([k, title, help]) => (
+          {([['motores', 'Motores del runner', 'Opengrep, Trivy, ZAP y los demás, con perfil y frecuencia'], ['ia', 'Escaneo con IA', 'La IA revisa hallazgos, código o pantallas, con otras IA']] as const).map(([k, title, help]) => (
             <button key={k} type="button" role="radio" aria-checked={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>
               <b>{title}</b><span>{help}</span>
             </button>

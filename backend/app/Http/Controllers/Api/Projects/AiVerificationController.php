@@ -17,6 +17,7 @@ use App\Models\SecAsset;
 use App\Models\Sprint;
 use App\Models\Version;
 use App\Models\WorkflowState;
+use App\Support\Ai\CrossReview;
 use App\Support\Ai\Verification;
 use App\Support\Audit\AuditLogger;
 use App\Support\Projects\IssueService;
@@ -62,8 +63,8 @@ class AiVerificationController extends ProjectBaseController
         $kind = $this->kind($request, $project);
         try {
             $data = match ($kind) {
-                'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), Verification::reviewers($this->reviewerIds($request))->count()),
-                'hallazgos' => $verification->estimateFindings($project, ['reviewers' => Verification::reviewers($this->reviewerIds($request))->pluck('id')->all()] + $this->findingsScope($request)),
+                'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), Verification::reviewers($this->reviewerIds($request)), $this->mode($request)),
+                'hallazgos' => $verification->estimateFindings($project, $this->findingsScope($request)),
                 default => $verification->estimateProgress($project, $this->progressScope($request, $project)),
             };
         } catch (RuntimeException $e) {
@@ -80,7 +81,7 @@ class AiVerificationController extends ProjectBaseController
         $request->validate(['scope.note' => ['nullable', 'string', 'max:'.Verification::MAX_NOTE]], ['scope.note.max' => 'El enfoque puede tener hasta '.Verification::MAX_NOTE.' caracteres.']);
         $scope = match ($kind) {
             'completa' => ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', []))),
-                'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request),
+                'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request),
                 'note' => trim((string) $request->input('scope.note', '')) ?: null],
             'hallazgos' => $this->findingsScope($request),
             default => $this->progressScope($request, $project),
@@ -285,14 +286,22 @@ class AiVerificationController extends ProjectBaseController
     {
         $data = $request->validate(['scope.severities' => ['nullable', 'array', 'max:4'], 'scope.severities.*' => ['string', Rule::in(array_keys(Finding::LEVELS_NAMES))]]);
 
-        return ['severities' => array_values(array_unique((array) ($data['scope']['severities'] ?? ['critica', 'alta']))), 'reviewers' => $this->reviewerIds($request)];
+        return ['severities' => array_values(array_unique((array) ($data['scope']['severities'] ?? ['critica', 'alta']))), 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request)];
+    }
+
+    /** S42-2 · «revision» (la principal busca y las demás confirman) o «paralelo» (todas analizan y se votan). */
+    private function mode(Request $request): string
+    {
+        $request->validate(['scope.mode' => ['nullable', Rule::in(array_keys(CrossReview::MODES))]]);
+
+        return CrossReview::mode($request->input('scope.mode'));
     }
 
     /** S39-1 · Ids de las IA revisoras elegidas (se comprueban al estimar y al correr). @return list<int> */
     private function reviewerIds(Request $request): array
     {
         $data = $request->validate(['scope.reviewers' => ['nullable', 'array', 'max:'.AiReviewer::MAX_PER_RUN], 'scope.reviewers.*' => ['integer', 'min:1']],
-            ['scope.reviewers.max' => 'Elige hasta '.AiReviewer::MAX_PER_RUN.' IA revisoras por análisis.']);
+            ['scope.reviewers.max' => 'Elige hasta '.AiReviewer::MAX_PER_RUN.' otras IA por análisis.']);
 
         return array_values(array_unique(array_map('intval', (array) ($data['scope']['reviewers'] ?? []))));
     }
@@ -313,7 +322,8 @@ class AiVerificationController extends ProjectBaseController
             }
         }
 
-        return ['opinions' => array_map(fn ($o) => ['name' => $o['name'] ?? null, 'provider' => $o['provider'] ?? null, 'model' => $o['model'] ?? null, 'verdict' => $o['verdict'] ?? null, 'evidence' => $o['evidence'] ?? null], $list), 'votes' => $votes];
+        return ['opinions' => array_map(fn ($o) => ['name' => $o['name'] ?? null, 'provider' => $o['provider'] ?? null, 'model' => $o['model'] ?? null, 'verdict' => $o['verdict'] ?? null, 'opinion' => $o['opinion'] ?? null, 'evidence' => $o['evidence'] ?? null], $list),
+            'votes' => $votes, 'found_by' => array_map(fn ($o) => ['name' => $o['name'] ?? null, 'provider' => $o['provider'] ?? null, 'model' => $o['model'] ?? null], array_values(array_filter((array) ($f->found_by ?? []), 'is_array')))];
     }
 
     private function asset(Project $project, int $id): SecAsset
@@ -338,7 +348,8 @@ class AiVerificationController extends ProjectBaseController
             'id' => $v->id, 'kind' => $v->kind, 'status' => $v->status, 'scope' => $v->scope, 'estimate_tokens' => $v->estimate_tokens, 'estimate_usd' => $v->estimate_usd,
             'parts_total' => $v->parts_total, 'parts_done' => $v->parts_done, 'tokens_used' => $v->tokens_used, 'commit' => $v->commit_sha ? substr($v->commit_sha, 0, 7) : null,
             'summary' => ['verdicts' => $v->summary['verdicts'] ?? [], 'findings' => $v->summary['findings'] ?? [], 'opinions' => $v->summary['opinions'] ?? [], 'consensus' => $v->summary['consensus'] ?? [],
-                'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'reviewers' => $v->summary['reviewers'] ?? (isset($v->summary['second']) ? [$v->summary['second'] + ['id' => null, 'name' => 'Segundo revisor']] : [])],
+                'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'reviewers' => $v->summary['reviewers'] ?? (isset($v->summary['second']) ? [$v->summary['second'] + ['id' => null, 'name' => 'Segundo revisor']] : []),
+                'mode' => $v->summary['mode'] ?? 'revision', 'by_ai' => $v->summary['by_ai'] ?? []],
             'cross' => (bool) ($v->scope['cross'] ?? false),
             'error' => $v->error, 'by' => $v->requester?->name, 'created_at' => $v->created_at?->toIso8601String(), 'finished_at' => $v->finished_at?->toIso8601String(),
         ];

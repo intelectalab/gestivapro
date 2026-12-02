@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AiReviewer;
-use App\Support\Ai\Assistant;
+use App\Support\Ai\Providers;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,8 +24,9 @@ class AiReviewersController extends Controller
     {
         return response()->json(['data' => [
             'reviewers' => AiReviewer::orderBy('id')->get()->map(fn (AiReviewer $r) => $this->row($r))->values(),
-            'providers' => Assistant::PROVIDERS,
-            'default_models' => Assistant::DEFAULT_MODELS,
+            'providers' => Providers::labels(),
+            'catalog' => Providers::forScreens(),
+            'max_per_run' => AiReviewer::MAX_PER_RUN,
             'allow_local' => (bool) config('services.ai.allow_local'),
             'max' => AiReviewer::MAX,
         ]]);
@@ -34,7 +35,7 @@ class AiReviewersController extends Controller
     public function store(Request $request): JsonResponse
     {
         if (AiReviewer::count() >= AiReviewer::MAX) {
-            return response()->json(['message' => 'Se pueden registrar hasta '.AiReviewer::MAX.' IA revisoras.'], 422);
+            return response()->json(['message' => 'Se pueden registrar hasta '.AiReviewer::MAX.' otras IA.'], 422);
         }
 
         return $this->save($request, new AiReviewer, 201);
@@ -49,16 +50,18 @@ class AiReviewersController extends Controller
     {
         $row = AiReviewer::findOrFail($reviewer);
         $row->delete();
-        $this->audit->record('settings.ai_reviewer', "Borró la IA revisora «{$row->name}»", null, $row->only(['name', 'provider', 'model']), null);
+        $this->audit->record('settings.ai_reviewer', "Borró la otra IA «{$row->name}»", null, $row->only(['name', 'provider', 'model']), null);
 
-        return response()->json(['message' => 'IA revisora borrada.']);
+        return response()->json(['message' => 'IA borrada.']);
     }
 
     private function save(Request $request, AiReviewer $row, int $status): JsonResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
-            'provider' => ['required', Rule::in(array_keys(Assistant::PROVIDERS))],
+            'provider' => ['required', Rule::in(Providers::keys())],
+            'price_in' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'price_out' => ['nullable', 'numeric', 'min:0', 'max:1000'],
             'model' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:\/-]+$/'],
             'base_url' => ['nullable', 'url', 'max:255'],
             'is_local' => ['sometimes', 'boolean'],
@@ -87,16 +90,16 @@ class AiReviewersController extends Controller
             return response()->json(['message' => 'Para activarla pega la clave de API.', 'errors' => ['api_key' => ['Pega la clave.']]], 422);
         }
         if ($data['enabled'] && ! $row->policy_accepted_at && empty($data['accept_policy'])) {
-            return response()->json(['message' => 'La IA revisora recibe código y hallazgos: acepta la política de datos para activarla.', 'errors' => ['accept_policy' => ['Acepta la política de datos.']]], 422);
+            return response()->json(['message' => 'Esta IA recibe código y hallazgos: acepta la política de datos para activarla.', 'errors' => ['accept_policy' => ['Acepta la política de datos.']]], 422);
         }
         $before = $row->exists ? $row->only(['name', 'provider', 'model', 'base_url', 'is_local', 'enabled']) : null;
         $row->fill(['name' => $data['name'], 'provider' => $data['provider'], 'model' => $data['model'], 'base_url' => $baseUrl, 'is_local' => $local,
-            'api_key_encrypted' => $key, 'enabled' => (bool) $data['enabled'], 'retention_note' => $data['retention_note'] ?? $row->retention_note, 'role' => 'revisora']);
+            'api_key_encrypted' => $key, 'enabled' => (bool) $data['enabled'], 'retention_note' => $data['retention_note'] ?? $row->retention_note, 'role' => 'revisora'] + AiSettingsController::prices($data));
         if (! empty($data['accept_policy'])) {
             $row->forceFill(['policy_accepted_at' => now(), 'policy_accepted_by' => $request->user()->id]);
         }
         $row->save();
-        $this->audit->record('settings.ai_reviewer', ($before ? 'Cambió' : 'Agregó')." la IA revisora «{$row->name}» ({$row->provider} · {$row->model})", null, $before, $row->only(['name', 'provider', 'model', 'base_url', 'is_local', 'enabled']));
+        $this->audit->record('settings.ai_reviewer', ($before ? 'Cambió' : 'Agregó')." la otra IA «{$row->name}» ({$row->provider} · {$row->model})", null, $before, $row->only(['name', 'provider', 'model', 'base_url', 'is_local', 'enabled']));
 
         return response()->json(['message' => 'Guardada. La clave quedó cifrada y no se vuelve a mostrar.'], $status);
     }
@@ -108,6 +111,7 @@ class AiReviewersController extends Controller
             'id' => $r->id, 'name' => $r->name, 'provider' => $r->provider, 'model' => $r->model, 'base_url' => $r->base_url, 'is_local' => (bool) $r->is_local,
             'has_key' => (bool) $r->api_key_encrypted, 'retention_note' => $r->retention_note, 'enabled' => (bool) $r->enabled,
             'policy_accepted_at' => $r->policy_accepted_at?->toIso8601String(), 'ready' => $r->ready(),
+            'price_in' => $r->price_in !== null ? (float) $r->price_in : null, 'price_out' => $r->price_out !== null ? (float) $r->price_out : null,
         ];
     }
 }

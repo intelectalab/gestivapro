@@ -38,3 +38,8 @@
 .vf-opinions li { display: flex; flex-direction: column; gap: 4px; }
 .vf-opinions summary { cursor: pointer; font-size: 13px; color: var(--text-soft); }
 .vf-opinions details p { margin: 4px 0 0; font-size: 13.5px; }
+/* S42 · Modo en paralelo, costo por IA y quién encontró cada observación */
+.vf-mode { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.vf-mode label { display: inline-flex; align-items: center; gap: 6px; }
+.vf-by-ai { font-size: 13px; margin-top: 4px; }
+.vf-found { margin: 4px 0; }

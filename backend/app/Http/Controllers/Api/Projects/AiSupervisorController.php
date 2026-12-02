@@ -44,12 +44,14 @@ class AiSupervisorController extends ProjectBaseController
     {
         $this->authorizeProject($project, 'code_view');
         $model = Delivery::where('project_id', $project->id)->findOrFail($delivery);
-        $evaluations = AiEvaluation::where('delivery_id', $model->id)->where('usage', 'supervisor')->orderByDesc('id')->limit(10)->get();
+        $evaluations = AiEvaluation::where('delivery_id', $model->id)->whereIn('usage', ['supervisor', Supervisor::CROSS_USAGE])->orderByDesc('id')->limit(20)->get();
         $obs = AiObservation::where('delivery_id', $model->id)->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderByDesc('id')->get();
 
         return response()->json(['data' => [
-            'evaluations' => $evaluations->map(fn (AiEvaluation $e) => ['id' => $e->id, 'commit' => $e->head_sha ? substr($e->head_sha, 0, 7) : null, 'provider' => $e->provider, 'model' => $e->model, 'independent' => $e->independent, 'status' => $e->status, 'tokens' => $e->input_tokens + $e->output_tokens, 'error' => $e->error, 'at' => $e->created_at?->toIso8601String()])->values(),
-            'observations' => $obs->map(fn (AiObservation $o) => $o->only(['id', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decision_note', 'issue_id', 'case_id']) + ['commit' => substr($o->head_sha, 0, 7), 'current' => $o->head_sha === $model->head_sha])->values(),
+            'evaluations' => $evaluations->map(fn (AiEvaluation $e) => ['id' => $e->id, 'commit' => $e->head_sha ? substr($e->head_sha, 0, 7) : null, 'provider' => $e->provider, 'model' => $e->model, 'cross' => $e->usage === Supervisor::CROSS_USAGE, 'independent' => $e->independent, 'status' => $e->status, 'tokens' => $e->input_tokens + $e->output_tokens, 'error' => $e->error, 'at' => $e->created_at?->toIso8601String()])->values(),
+            'observations' => $obs->map(fn (AiObservation $o) => $o->only(['id', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decision_note', 'issue_id', 'case_id']) + ['commit' => substr($o->head_sha, 0, 7), 'current' => $o->head_sha === $model->head_sha,
+                // S42-3: quién lo encontró y qué votaron las otras IA.
+                'found_by' => array_values(array_filter((array) $o->found_by, 'is_array')), 'opinions' => array_values(array_filter((array) $o->second_opinion, 'is_array')), 'consensus' => $o->consensus])->values(),
         ]]);
     }
 

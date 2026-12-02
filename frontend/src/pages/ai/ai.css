@@ -79,3 +79,23 @@
 .as-rev li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 .as-rev li > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .as-rev-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* S42 · Selector de modelo con precio, «Probar conexión» y otras IA del supervisor */
+.mp { display: grid; gap: 10px; }
+.mp-help { font-size: 13px; overflow-wrap: anywhere; }
+.mp-prices { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .mp-prices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mp-cost { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 13.5px; }
+.mp-cost-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mp-cost ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.mp-cost .muted { font-size: 12.5px; }
+.mp-warn { color: var(--chip-media, #b45309); font-weight: 600; }
+.mp-test { display: grid; gap: 6px; }
+.mp-account { display: grid; gap: 6px; font-size: 13px; }
+.mp-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; }
+.mp-chip { font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+.mp-chip:hover, .mp-chip:focus-visible { border-color: var(--brand-border); }
+.mp-chip.on { background: var(--chip-lila-bg, #efe9fb); color: var(--chip-lila, #5b3cc4); border-color: currentColor; }
+.as-cross { display: grid; gap: 8px; font-size: 14px; }
+.as-cross fieldset { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 0; }
+.as-cross legend { font-weight: 600; padding: 0 4px; }
+.as-cross label { display: inline-flex; align-items: center; gap: 6px; }

@@ -200,6 +200,60 @@ class AiSupervisorTest extends TestCase
 
     // ---------- Ayudas ----------
 
+    /**
+     * S42-3 · Otras IA en el supervisor de pull requests, en paralelo: analizan por su cuenta, se juntan las repetidas y se
+     * votan entre ellas. Sus observaciones cuelgan de la revisión principal (la que mira la puerta) y el consumo va aparte.
+     */
+    public function test_other_ais_review_the_pull_request_in_parallel_and_vote(): void
+    {
+        $this->actingInOrg($this->admin, $this->org);
+        $this->enableSupervisor();
+        $this->postJson('/api/org/ia/revisores', ['name' => 'Grok', 'provider' => 'xai', 'model' => 'grok-4.3', 'api_key' => 'xai-prueba-1234567890', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $grok = (int) $this->getJson('/api/org/ia/revisores')->json('data.reviewers.0.id');
+        $this->putJson('/api/org/ia/supervisor-otras', ['reviewers' => [$grok, 999], 'mode' => 'paralelo'])->assertStatus(422);
+        $this->putJson('/api/org/ia/supervisor-otras', ['reviewers' => [1, 2, 3, 4], 'mode' => 'paralelo'])->assertStatus(422);
+        $this->putJson('/api/org/ia/supervisor-otras', ['reviewers' => [$grok], 'mode' => 'paralelo'])->assertOk();
+        $this->assertSame(['reviewers' => [$grok], 'mode' => 'paralelo'], $this->getJson('/api/org/ia')->json('data.supervisor_cross'));
+
+        $grokBodies = [];
+        Http::fake([
+            'api.github.com/repos/pcl/portal/pulls/12/files*' => Http::response([['filename' => 'app/Pagos/Buscar.php', 'status' => 'modified', 'patch' => "+\$key = 'AKIAIOSFODNN7EXAMPLE';"]]),
+            'api.github.com/repos/pcl/portal/pulls/12/commits*' => Http::response([]),
+            'api.anthropic.com/*' => function (HttpRequest $r) {
+                $voting = str_contains($r->body(), 'Observaciones de otra IA');
+                $text = $voting ? json_encode(['reviews' => [['n' => 1, 'verdict' => 'confirma', 'evidence' => 'Sí, falta validar']]])
+                    : json_encode(['observations' => [['kind' => 'sospecha', 'severity' => 'alta', 'certainty' => 'media', 'file' => 'app/Pagos/Buscar.php', 'line' => 10, 'evidence' => 'Filtra sin organización']]]);
+
+                return Http::response(['content' => [['type' => 'text', 'text' => $text]], 'usage' => ['input_tokens' => 1000, 'output_tokens' => 100]]);
+            },
+            'api.x.ai/*' => function (HttpRequest $r) use (&$grokBodies) {
+                $grokBodies[] = $r->body();
+                $text = str_contains($r->body(), 'Observaciones de otra IA') ? json_encode(['reviews' => [['n' => 1, 'verdict' => 'rechaza', 'evidence' => 'Ya filtra en el middleware']]])
+                    : json_encode(['observations' => [
+                        ['kind' => 'sospecha', 'severity' => 'critica', 'certainty' => 'alta', 'file' => 'app/Pagos/Buscar.php', 'line' => 11, 'evidence' => 'Fuga entre empresas'],
+                        ['kind' => 'sospecha', 'severity' => 'media', 'certainty' => 'media', 'file' => 'app/Pagos/Exportar.php', 'line' => 4, 'evidence' => 'Sin validar entrada'],
+                    ]]);
+
+                return Http::response(['choices' => [['message' => ['content' => $text]]], 'usage' => ['prompt_tokens' => 900, 'completion_tokens' => 80]]);
+            },
+        ]);
+        $qa = $this->addToProject('qa');
+        $this->actingInOrg($qa, $this->org)->postJson("/api/proyectos/PCL/entregas/{$this->deliveryId}/supervisor")->assertOk();
+
+        $this->assertCount(1, $grokBodies); // analiza; no vota: lo único de la principal también lo encontró ella
+        $this->assertStringNotContainsString('AKIAIOSFODNN7EXAMPLE', implode('', $grokBodies));
+        $data = $this->getJson("/api/proyectos/PCL/entregas/{$this->deliveryId}/observaciones")->assertOk()->json('data');
+        $obs = collect($data['observations'])->keyBy('file');
+        $this->assertCount(2, $obs);
+        $buscar = $obs['app/Pagos/Buscar.php'];
+        $this->assertSame(['critica', 'confirmada', ['IA principal', 'Grok']], [$buscar['severity'], $buscar['consensus'], array_column($buscar['found_by'], 'name')]);
+        $this->assertSame(['confirmada', ['Grok']], [$obs['app/Pagos/Exportar.php']['consensus'], array_column($obs['app/Pagos/Exportar.php']['found_by'], 'name')]);
+        $this->assertSame(1, collect($data['evaluations'])->where('cross', false)->count());
+        $this->assertSame(2, collect($data['evaluations'])->where('cross', true)->count());
+        // La puerta sigue mirando la revisión principal: ahora con una crítica por verificar.
+        $this->assertStringContainsString('1 observaciones altas o críticas por verificar', $this->control('supervisor_ia')['detail']);
+    }
+
     private function enableSupervisor(): void
     {
         $this->actingInOrg($this->admin, $this->org)->putJson('/api/org/ia/supervisor', ['enabled' => true, 'provider' => 'anthropic', 'model' => 'claude-opus-5-5', 'api_key' => 'sk-ant-prueba-1234567890', 'accept_policy' => true, 'retention_note' => '30 días'])->assertOk();

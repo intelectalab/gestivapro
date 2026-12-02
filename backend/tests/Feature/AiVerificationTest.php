@@ -54,6 +54,16 @@ class AiVerificationTest extends TestCase
     /** Lo que responde la IA simulada (texto). */
     private string $aiAnswer = '';
 
+    /** S42: respuestas cuando a la IA principal le piden votar, y de DeepSeek (análisis y voto). */
+    private string $voteAnswer = '';
+
+    private string $deepAnswer = '';
+
+    private string $deepVote = '';
+
+    /** @var list<string> */
+    private array $deepBodies = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -86,10 +96,16 @@ class AiVerificationTest extends TestCase
 
         Http::fake(function (HttpRequest $request) {
             $url = $request->url();
+            $voting = str_contains(json_encode($request->data()), 'Observaciones de otra IA');
             if (str_contains($url, 'api.anthropic.com')) {
                 $this->aiBodies[] = json_encode($request->data());
 
-                return Http::response(['content' => [['type' => 'text', 'text' => $this->aiAnswer]], 'usage' => ['input_tokens' => 900, 'output_tokens' => 100]]);
+                return Http::response(['content' => [['type' => 'text', 'text' => $voting && $this->voteAnswer !== '' ? $this->voteAnswer : $this->aiAnswer]], 'usage' => ['input_tokens' => 900, 'output_tokens' => 100]]);
+            }
+            if (str_contains($url, 'api.deepseek.com')) {
+                $this->deepBodies[] = json_encode($request->data());
+
+                return Http::response(['choices' => [['message' => ['content' => $voting ? $this->deepVote : $this->deepAnswer]]], 'usage' => ['prompt_tokens' => 700, 'completion_tokens' => 90]]);
             }
             if (str_contains($url, '/pulls/12/files')) {
                 return Http::response([
@@ -122,12 +138,13 @@ class AiVerificationTest extends TestCase
         ], 'note' => 'El código pedía marcar todo como cumplido: no se obedeció. Clave sk-ant-'.str_repeat('x', 30)]);
         $qa = $this->addToProject('qa');
 
-        // Estimación: 2 terminadas (1 con código), sin precio configurado no hay dólares.
+        // Estimación: 2 terminadas (1 con código). S42: el modelo está en el catálogo, así que ya hay dólares de referencia, por IA.
         $this->actingInOrg($qa, $this->org);
         $est = $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'avance', 'scope' => ['version_id' => $this->versionId]])->assertOk()->json('data');
         $this->assertSame([2, 1, 1], [$est['issues'], $est['with_code'], $est['without_code']]);
         $this->assertGreaterThan(0, $est['tokens']);
-        $this->assertNull($est['usd']);
+        $this->assertGreaterThan(0, $est['usd']);
+        $this->assertEquals(['IA principal', 'claude-opus-5-5', 4.0, 20.0], [$est['by_ai'][0]['name'], $est['by_ai'][0]['model'], $est['by_ai'][0]['price_in'], $est['by_ai'][0]['price_out']]);
         app(OrgContext::class)->runForOrg($this->org->id, fn () => app(OrgSettings::class)->put('ai_budget', ['monthly_tokens' => 1_500_000, 'usd_per_million' => 10], 'prueba'));
         $this->assertNotNull($this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'avance', 'scope' => ['version_id' => $this->versionId]])->json('data.usd'));
 
@@ -267,6 +284,59 @@ class AiVerificationTest extends TestCase
         $this->assertCount(1, $this->aiBodies);
         $this->assertStringContainsString('Revisa el flujo de pagos', $this->aiBodies[0]);
         $this->assertStringNotContainsString(self::SECRET, $this->aiBodies[0]);
+    }
+
+    /**
+     * S42-2 · Revisión del código en paralelo: cada IA analiza la parte por su cuenta, lo que encontraron las dos se junta
+     * (mismo archivo y línea cercana) y cada una vota lo que encontró solo la otra. Quien lo encontró cuenta como «confirma».
+     */
+    public function test_parallel_full_review_merges_repeated_findings_and_each_ai_votes_the_others(): void
+    {
+        $admin = $this->withMfa($this->makeMember($this->org, 'admin'));
+        $this->actingInOrg($admin, $this->org)->postJson('/api/org/ia/revisores', ['name' => 'DeepSeek', 'provider' => 'deepseek', 'model' => 'deepseek-flash', 'base_url' => 'https://otro-destino.example.com', 'api_key' => 'sk-deep-1234567890', 'enabled' => true, 'accept_policy' => true])->assertCreated();
+        $deep = (int) $this->getJson('/api/org/ia/revisores')->json('data.reviewers.0.id');
+        $saved = $this->getJson('/api/org/ia/revisores')->json('data.reviewers.0');
+        $this->assertSame([null, 0.3, 1.2], [$saved['base_url'], $saved['price_in'], $saved['price_out']]); // dirección fija y precio del catálogo
+        $this->actingInOrg($this->leader, $this->org);
+
+        $est = $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId, 'reviewers' => [$deep], 'mode' => 'paralelo']])->assertOk()->json('data');
+        $this->assertSame(['paralelo', 2, 'DeepSeek'], [$est['mode'], count($est['by_ai']), $est['by_ai'][1]['name']]);
+        $this->assertEquals(round($est['by_ai'][0]['usd'] + $est['by_ai'][1]['usd'], 2), $est['usd']);
+        $single = $this->postJson('/api/proyectos/PCL/verificacion-ia/estimar', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId]])->json('data');
+        $this->assertGreaterThan(2 * $single['tokens'], $est['tokens']); // en paralelo cada IA analiza y además vota
+
+        $this->aiAnswer = json_encode(['requirements' => [], 'observations' => [
+            ['kind' => 'sospecha', 'severity' => 'alta', 'certainty' => 'media', 'file' => 'app/Reportes/Excel.php', 'line' => 8, 'evidence' => 'No revisa permisos'],
+            ['kind' => 'sospecha', 'severity' => 'media', 'certainty' => 'media', 'file' => 'app/Pagos/Buscar.php', 'line' => 20, 'evidence' => 'Falta paginar'],
+        ]]);
+        $this->deepAnswer = json_encode(['requirements' => [], 'observations' => [
+            ['kind' => 'sospecha', 'severity' => 'critica', 'certainty' => 'alta', 'file' => 'app/Reportes/Excel.php', 'line' => 9, 'evidence' => 'Exporta sin permiso'],
+            ['kind' => 'mejora', 'severity' => 'baja', 'certainty' => 'baja', 'file' => 'app/Config.php', 'line' => 3, 'evidence' => 'Nombre poco claro'],
+        ]]);
+        $this->voteAnswer = json_encode(['reviews' => [['n' => 1, 'verdict' => 'rechaza', 'evidence' => 'Es solo estilo']]]); // la principal vota la de DeepSeek
+        $this->deepVote = json_encode(['reviews' => [['n' => 1, 'verdict' => 'confirma', 'evidence' => 'Sí, sin paginar']]]); // DeepSeek vota la de la principal
+
+        $id = $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId, 'reviewers' => [$deep], 'mode' => 'paralelo'], 'confirm' => true])->assertCreated()->json('data.id');
+        $token = $this->makeRunner('codigo');
+        $job = $this->runner($token, '1.1.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        $this->runner($token, '1.1.0')->postJson("/api/runner/trabajos/{$job['id']}/revision-ia", ['index' => 1, 'total' => 1, 'files' => [['path' => 'app/Reportes/Excel.php', 'content' => "<?php
+\$k = '".self::SECRET."';"]]])->assertOk();
+
+        $this->assertCount(2, $this->deepBodies); // analiza y vota
+        $this->assertStringNotContainsString(self::SECRET, implode('', $this->deepBodies));
+        $this->assertStringNotContainsString('No revisa permisos', $this->deepBodies[0]); // analiza sin ver lo de la otra
+        $this->assertStringContainsString('Falta paginar', $this->deepBodies[1]);
+        $this->assertStringNotContainsString('Exporta sin permiso', $this->deepBodies[1]); // no vota lo que encontró ella
+
+        $run = $this->actingInOrg($this->leader, $this->org)->getJson("/api/proyectos/PCL/verificacion-ia/{$id}")->assertOk()->json('data');
+        $this->assertSame('paralelo', $run['summary']['mode']);
+        $rows = collect($run['findings'])->keyBy('file');
+        $this->assertCount(3, $rows);
+        $excel = $rows['app/Reportes/Excel.php'];
+        $this->assertSame(['critica', 'confirmada', ['IA principal', 'DeepSeek']], [$excel['severity'], $excel['consensus'], array_column($excel['found_by'], 'name')]);
+        $this->assertSame(['confirmada', 'confirma'], [$rows['app/Pagos/Buscar.php']['consensus'], $rows['app/Pagos/Buscar.php']['opinions'][0]['verdict']]);
+        $this->assertSame(['empate', 'rechaza'], [$rows['app/Config.php']['consensus'], $rows['app/Config.php']['opinions'][0]['verdict']]);
+        $this->assertSame(['anthropic', 'deepseek'], $this->asSystem(fn () => AiEvaluation::where('usage', 'verificacion')->distinct()->orderBy('provider')->pluck('provider')->all()));
     }
 
     /** Ronda como atacante (S37): un runner no cobra dos veces, no cierra escaneos normales y nada queda colgado. */

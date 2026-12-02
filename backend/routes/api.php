@@ -177,6 +177,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::put('/ia/revisores/{reviewer}', [AiReviewersController::class, 'update'])->whereNumber('reviewer')->middleware('throttle:20,1')->name('api.org.ai_reviewers.update');
                 Route::delete('/ia/revisores/{reviewer}', [AiReviewersController::class, 'destroy'])->whereNumber('reviewer')->name('api.org.ai_reviewers.destroy');
                 Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai_settings.budget');
+                Route::post('/ia/probar', [AiSettingsController::class, 'test'])->middleware('throttle:10,1')->name('api.org.ai_settings.test');
+                Route::put('/ia/supervisor-otras', [AiSettingsController::class, 'supervisorCrossUpdate'])->middleware('throttle:20,1')->name('api.org.ai_settings.supervisor_cross');
                 Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', array_keys(AiProvider::USAGES))->name('api.org.ai_settings.update');
                 Route::put('/entregas/perfiles', [OrgSettingsController::class, 'updateDeliveryProfiles'])->name('api.org.delivery_profiles.update');
                 Route::put('/politica-licencias', [SbomController::class, 'updatePolicy'])->name('api.org.licenses');

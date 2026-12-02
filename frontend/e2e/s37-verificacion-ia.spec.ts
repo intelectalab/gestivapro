@@ -12,7 +12,7 @@ test('la líder ve el análisis con IA: las pestañas, el aviso de IA y el resul
   await expect(page.getByRole('heading', { name: 'Revisión del código' })).toBeVisible({ timeout: 20000 })
   await page.getByRole('tab', { name: 'Pantallas' }).click()
   await expect(page.getByRole('heading', { name: 'Revisión de pantallas' })).toBeVisible()
-  await expect(page.getByText('No hay IA revisoras.')).toBeVisible()
+  await expect(page.getByText('No hay otras IA.')).toBeVisible()
   await page.getByRole('tab', { name: 'Avance' }).click()
   await expect(page.getByRole('heading', { name: 'Verificar avance' })).toBeVisible()
   // En la demo la IA del supervisor no está activa: se avisa y no se puede calcular.

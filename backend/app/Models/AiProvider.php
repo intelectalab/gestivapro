@@ -12,7 +12,7 @@ class AiProvider extends Model
 
     public const USAGES = ['asistente' => 'Asistente de hallazgos', 'supervisor' => 'Supervisor de pull requests', 'pruebas' => 'Propuestas de casos de prueba'];
 
-    protected $fillable = ['usage', 'enabled', 'provider', 'model', 'base_url', 'is_local', 'api_key_encrypted', 'daily_limit', 'retention_note', 'policy_accepted_at', 'policy_accepted_by'];
+    protected $fillable = ['usage', 'enabled', 'provider', 'model', 'base_url', 'is_local', 'api_key_encrypted', 'daily_limit', 'retention_note', 'policy_accepted_at', 'policy_accepted_by', 'price_in', 'price_out'];
 
     protected $hidden = ['api_key_encrypted'];
 

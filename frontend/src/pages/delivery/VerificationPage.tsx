@@ -6,6 +6,7 @@ import { Button, Card, Chip, EmptyState, Tabs, type ChipTone } from '../../compo
 import { api, readError } from '../../lib/api'
 import { useProject } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
+import { MODE_LABEL, type CrossMode } from '../ai/modelCost'
 import { ProjectShell } from '../projects/ProjectRoute'
 import './verification.css'
 
@@ -15,6 +16,9 @@ type Opinion = 'real' | 'falso_positivo' | 'dudoso'
 type Consensus = 'confirmada' | 'rechazada' | 'empate' | 'sin_revisar'
 type Verdict = 'confirma' | 'rechaza' | 'no_se_puede'
 type Reviewer = { id: number; name: string; provider: string | null; model: string | null }
+type AiRef = { name: string; provider: string | null; model: string | null }
+/** S42: tokens y costo de cada IA en la estimación (y en el resumen de la corrida). */
+type ByAi = AiRef & { input_tokens: number; output_tokens: number; tokens: number; price_in: number | null; price_out: number | null; usd: number | null }
 export type Run = {
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
@@ -22,6 +26,7 @@ export type Run = {
   summary: {
     verdicts: Record<string, number>; findings: Record<string, number>; part_errors: string[]; provider: string | null; model: string | null
     opinions?: Partial<Record<Opinion, number>>; consensus?: Partial<Record<Consensus, number>>; reviewers?: Reviewer[]
+    mode?: CrossMode; by_ai?: ByAi[]
   }
 }
 type Criterion = { id?: number; text?: string; met?: boolean; status?: string; evidence: string; file: string | null; line?: number | null }
@@ -30,8 +35,10 @@ type Finding = {
   id: number; part: number; kind: string; severity: string; certainty: string; requirement: string | null; file: string | null; line: number | null; evidence: string; reproduction: string | null; suggested_test: string | null; status: string; decision_note: string | null; issue_id: number | null; case_id: number | null
   /** S38: en la revisión de hallazgos, el hallazgo revisado y lo que opinó la IA principal. */
   finding_id?: number | null; ai_verdict?: Opinion | null
-  /** S39: lo que dijo cada IA revisora y el resultado de la votación. */
-  opinions?: { name: string; provider: string | null; model: string | null; verdict: Verdict; evidence: string }[]
+  /** S39: lo que dijo cada una de las otras IA y el resultado de la votación. S42: en paralelo, cada IA da su propio veredicto (opinion). */
+  opinions?: (AiRef & { verdict: Verdict; evidence: string; opinion?: Opinion | null })[]
+  /** S42: en paralelo, qué IA lo encontraron. */
+  found_by?: AiRef[]
   votes?: Partial<Record<Verdict, number>>; consensus?: Consensus | null
   finding?: { id: number; title: string; status: string; severity: string } | null
 }
@@ -46,11 +53,11 @@ export type Data = {
   can: { progress: boolean; full: boolean; findings?: boolean; triage?: boolean }
 }
 type Severity = 'critica' | 'alta' | 'media' | 'baja'
-type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; findings?: number; reviewers?: number }
+type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
 type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance'
 export type Started = (message: string, id: number) => Promise<void>
 
-const MAX_REVIEWERS = 4
+const MAX_REVIEWERS = 6
 const VERDICT: Record<string, [string, ChipTone]> = {
   cumple: ['Cumple', 'ok'], parcial: ['Cumple en parte', 'media'], no_visto: ['No se ve en el código', 'crit'], sin_codigo: ['Sin código vinculado', 'gris'],
   error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
@@ -62,11 +69,11 @@ const SEV_LABEL: Record<string, string> = Object.fromEntries(SEVERITIES)
 const TABS: { key: Tab; label: string }[] = [{ key: 'codigo', label: 'Código' }, { key: 'ciberseguridad', label: 'Ciberseguridad' }, { key: 'pantallas', label: 'Pantallas' }, { key: 'avance', label: 'Avance' }]
 const OPINION: Record<Opinion, [string, ChipTone]> = { real: ['Real', 'alta'], falso_positivo: ['Falso positivo', 'gris'], dudoso: ['Dudoso', 'media'] }
 const OPINION_COUNT: [Opinion, string, string][] = [['real', 'real', 'reales'], ['falso_positivo', 'falso positivo', 'falsos positivos'], ['dudoso', 'dudoso', 'dudosos']]
-const VOTE: Record<Verdict, [string, ChipTone]> = { confirma: ['Confirma', 'alta'], rechaza: ['Rechaza', 'ok'], no_se_puede: ['No se puede saber', 'gris'] }
+const VOTE: Record<Verdict, [string, ChipTone]> = { confirma: ['Confirma', 'lila'], rechaza: ['Rechaza', 'gris'], no_se_puede: ['No se puede saber', 'gris'] }
 const CONSENSUS_TONE: Record<Consensus, ChipTone> = { confirmada: 'lila', rechazada: 'media', empate: 'baja', sin_revisar: 'gris' }
 const CONSENSUS_COUNT: Record<Consensus, [string, string]> = {
   confirmada: ['confirmada por la mayoría', 'confirmadas por la mayoría'], rechazada: ['rechazada por la mayoría', 'rechazadas por la mayoría'],
-  empate: ['empate', 'empates'], sin_revisar: ['sin opinión de las revisoras', 'sin opinión de las revisoras'],
+  empate: ['empate', 'empates'], sin_revisar: ['sin opinión de las otras IA', 'sin opinión de las otras IA'],
 }
 const FINDING_STATUS: Record<string, string> = { nuevo: 'nuevo', en_correccion: 'en corrección', corregido: 'corregido', cerrado: 'cerrado', falso_positivo: 'falso positivo', riesgo_aceptado: 'riesgo aceptado' }
 /** Carpetas que suelen tener las pantallas: se proponen de fábrica en «Pantallas». */
@@ -83,13 +90,13 @@ export function analysisName(r: { kind: Kind; scope?: { focus?: Focus | null } |
   return r.scope?.focus === 'pantallas' ? 'Pantallas' : 'Código'
 }
 
-/** «Empate», «La mayoría confirma (2 de 3)»… a partir de los votos de las revisoras. */
+/** «Empate», «La mayoría confirma (2 de 3)»… a partir de los votos de las otras IA. */
 function consensusLabel(consensus: Consensus, votes: Partial<Record<Verdict, number>> | undefined): string {
   const total = (votes?.confirma ?? 0) + (votes?.rechaza ?? 0) + (votes?.no_se_puede ?? 0)
   if (consensus === 'confirmada') return `La mayoría confirma (${votes?.confirma ?? 0} de ${total})`
   if (consensus === 'rechazada') return `La mayoría rechaza (${votes?.rechaza ?? 0} de ${total})`
   if (consensus === 'empate') return 'Empate'
-  return 'Sin opinión de las revisoras'
+  return 'Sin opinión de las otras IA'
 }
 
 /** Las carpetas de pantallas que trae la estimación, para preseleccionarlas. */
@@ -116,7 +123,7 @@ export function runSummary(r: Run): string {
 
 /**
  * S37 · Proyecto › Análisis con IA (antes «Verificación IA»): ¿lo terminado está en el código? y revisión del repositorio.
- * S38: revisión de los hallazgos abiertos. S39: pestañas Código, Ciberseguridad, Pantallas y Avance, y varias IA revisoras.
+ * S38: revisión de los hallazgos abiertos. S39: pestañas Código, Ciberseguridad, Pantallas y Avance, y otras IA. S42: modo en paralelo.
  */
 export function VerificationPage() {
   const { project, can } = useProject()
@@ -172,7 +179,7 @@ export function VerificationPage() {
                         <tr key={r.id} className={open === r.id ? 'vf-selected' : ''}>
                           <td>{when(r.created_at)}</td>
                           <td>
-                            {analysisName(r)}{revs ? <span className="muted"> · con {plural(revs, 'IA revisora', 'IA revisoras')}</span> : null}
+                            {analysisName(r)}{revs ? <span className="muted"> · con {plural(revs, 'otra IA', 'otras IA')}{r.summary.mode === 'paralelo' ? ' · en paralelo' : ''}</span> : null}
                             {sum && <div className="muted vf-run-sum">{sum}</div>}
                           </td>
                           <td><Chip tone={STATUS[r.status]?.[1] ?? 'gris'}>{STATUS[r.status]?.[0] ?? r.status}</Chip></td>
@@ -199,24 +206,43 @@ export function VerificationPage() {
 function EstimateBox({ e, what }: { e: Estimate; what: string }) {
   const after = e.month_used + e.tokens
   const revs = e.reviewers
+  const byAi = e.by_ai ?? []
   return (
     <div className="vf-estimate" role="status">
       <b>{what}</b>
-      {revs !== undefined && <span>{revs ? `En total ${revs + 1} IA: 1 principal + ${plural(revs, 'revisora', 'revisoras')}.` : 'Solo la IA principal, sin revisoras.'}</span>}
+      {revs !== undefined && <span>{revs ? `En total ${revs + 1} IA: 1 principal + ${plural(revs, 'otra', 'otras')}${e.mode === 'paralelo' ? ', en paralelo' : ''}.` : 'Solo la IA principal, sin otras IA.'}</span>}
       <span>Unos <b>{n(e.tokens)}</b> tokens{e.usd !== null ? <> · cerca de <b>US$ {e.usd.toFixed(2)}</b></> : null}{revs ? ', sumando todas las IA' : ''}.</span>
+      {byAi.length > 1 && (
+        <div className="tf-table-wrap">
+          <table className="t vf-by-ai" aria-label="Costo por IA">
+            <thead><tr><th>IA</th><th>Modelo</th><th>Tokens</th><th>Costo</th></tr></thead>
+            <tbody>
+              {byAi.map((a, k) => (
+                <tr key={k}>
+                  <td>{a.name}</td>
+                  <td>{[a.provider, a.model].filter(Boolean).join(' · ') || '—'}</td>
+                  <td>{n(a.tokens)} <span className="muted">({n(a.input_tokens)} entrada · {n(a.output_tokens)} salida)</span></td>
+                  <td>{a.usd !== null ? `US$ ${a.usd.toFixed(2)}` : <span className="muted">sin precio</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {e.month_cap > 0 && <span className="muted">Este mes van {n(e.month_used)} de {n(e.month_cap)} tokens; con esta corrida quedarían {n(after)} ({Math.round((100 * after) / e.month_cap)} %).</span>}
-      {e.usd === null && <span className="muted">Para ver el costo en dólares, el Administrador puede poner el precio de su proveedor en Configuración › IA.</span>}
+      {e.usd === null && <span className="muted">Para ver el costo en dólares, el Administrador puede poner el precio de cada modelo en Configuración › IA.</span>}
     </div>
   )
 }
 
-/** S39: las IA revisoras que se usan en este análisis (hasta 4). */
-function ReviewerPicker({ reviewers, selected, onChange }: { reviewers: Reviewer[]; selected: number[]; onChange: (ids: number[]) => void }) {
+/** S39 y S42: las otras IA que se usan en este análisis (hasta 6) y cómo trabajan: revisión o en paralelo. */
+function ReviewerPicker({ reviewers, selected, onChange, mode, onMode }: { reviewers: Reviewer[]; selected: number[]; onChange: (ids: number[]) => void; mode: CrossMode; onMode: (m: CrossMode) => void }) {
   const full = selected.length >= MAX_REVIEWERS
+  const parallel = mode === 'paralelo' && selected.length > 0
   return (
     <fieldset className="vf-folders vf-reviewers">
-      <legend>IA revisoras (opcional)</legend>
-      {reviewers.length === 0 ? <span className="muted">No hay IA revisoras. Las agrega el Administrador en Configuración › IA › IA revisoras.</span> : (
+      <legend>Otras IA (opcional)</legend>
+      {reviewers.length === 0 ? <span className="muted">No hay otras IA. Las agrega el Administrador en Configuración › IA › Otras IA.</span> : (
         <>
           {reviewers.map((r) => {
             const on = selected.includes(r.id)
@@ -227,7 +253,19 @@ function ReviewerPicker({ reviewers, selected, onChange }: { reviewers: Reviewer
               </label>
             )
           })}
-          <span className="muted vf-help vf-full">Cada revisora mira lo que encontró la IA principal con el mismo material y dice si lo confirma o lo rechaza. Gasta más tokens: el cálculo ya lo incluye.{full ? ` Máximo ${MAX_REVIEWERS} por análisis.` : ''}</span>
+          {selected.length > 0 && (
+            <div className="vf-mode vf-full" role="radiogroup" aria-label="Cómo trabajan las IA">
+              {(['revision', 'paralelo'] as CrossMode[]).map((k) => (
+                <label key={k}><input type="radio" name="vf-cross-mode" checked={mode === k} onChange={() => onMode(k)} /> {MODE_LABEL[k]}</label>
+              ))}
+            </div>
+          )}
+          <span className="muted vf-help vf-full">
+            {parallel
+              ? 'En paralelo, cada IA analiza el mismo material por su cuenta; lo repetido se junta y cada IA vota lo que encontraron las demás.'
+              : 'Cada IA mira lo que encontró la IA principal con el mismo material y dice si lo confirma o lo rechaza.'}
+            {' '}Gasta más tokens: el cálculo ya lo incluye.{full ? ` Máximo ${MAX_REVIEWERS} por análisis.` : ''}
+          </span>
         </>
       )}
     </fieldset>
@@ -287,11 +325,12 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   const [note, setNote] = useState('')
   const [folders, setFolders] = useState<string[]>([])
   const [reviewers, setReviewers] = useState<number[]>([])
+  const [mode, setMode] = useState<CrossMode>('revision')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const disabled = !data.can.full || !data.ai.ready || !asset || busy
-  const scope = (chosen: string[]) => ({ asset_id: Number(asset), folders: chosen, focus, reviewers, note: note.trim() || undefined })
+  const scope = (chosen: string[]) => ({ asset_id: Number(asset), folders: chosen, focus, reviewers, mode: reviewers.length ? mode : 'revision', note: note.trim() || undefined })
 
   async function calc(chosen = folders, suggest = false) {
     setBusy(true); setError(null)
@@ -333,7 +372,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
         {data.assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === 'repo' ? 'repositorio' : 'ZIP'})</option>)}
       </SelectField>
       <TextField label="Enfoque (opcional)" value={note} maxLength={300} placeholder={screens ? 'Ej.: formulario de pago y pantalla de usuarios' : 'Ej.: flujo de pagos y control de permisos'} onChange={(e) => setNote(e.target.value)} />
-      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); reset() }} />
+      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); reset() }} mode={mode} onMode={(m) => { setMode(m); reset() }} />
       {estimate && (
         <>
           <EstimateBox e={estimate} what={`${n(estimate.files ?? 0)} archivos de código en ${estimate.parts} partes${folders.length ? ` (carpetas: ${folders.join(', ')})` : ''}.`} />
@@ -362,11 +401,12 @@ export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Start
   const { project } = useProject()
   const [severities, setSeverities] = useState<Severity[]>(['critica', 'alta'])
   const [reviewers, setReviewers] = useState<number[]>([])
+  const [mode, setMode] = useState<CrossMode>('revision')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const disabled = !data.can.findings || !data.ai.ready || severities.length === 0 || busy
-  const scope = { severities, reviewers }
+  const scope = { severities, reviewers, mode: reviewers.length ? mode : 'revision' }
   const open = data.open_findings ?? {}
 
   async function calc() {
@@ -395,7 +435,7 @@ export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Start
           <label key={k}><input type="checkbox" checked={severities.includes(k)} onChange={() => toggle(k)} /> {label} <span className="muted">({open[k] ?? 0} {(open[k] ?? 0) === 1 ? 'abierto' : 'abiertos'})</span></label>
         ))}
       </fieldset>
-      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); setEstimate(null) }} />
+      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); setEstimate(null) }} mode={mode} onMode={(m) => { setMode(m); setEstimate(null) }} />
       {estimate && (
         <EstimateBox e={estimate} what={`${n(estimate.findings ?? 0)} hallazgos abiertos en ${estimate.parts} ${estimate.parts === 1 ? 'grupo' : 'grupos'}.`} />
       )}
@@ -446,13 +486,13 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
         {opinions.map(([k, c]) => <Chip key={k} tone={OPINION[k]?.[1] ?? 'gris'}>{c} · {OPINION[k]?.[0] ?? k}</Chip>)}
         {consensus.map(([k, c]) => <Chip key={k} tone={CONSENSUS_TONE[k] ?? 'gris'}>{plural(c, CONSENSUS_COUNT[k]?.[0] ?? k, CONSENSUS_COUNT[k]?.[1] ?? k)}</Chip>)}
         {d.kind !== 'hallazgos' && d.findings.length > 0 && <Chip tone="alta">{d.findings.length} observaciones</Chip>}
-        <span className="muted">{d.summary.provider ? `IA principal: ${d.summary.provider} ${d.summary.model ?? ''}` : ''}{reviewers ? ` · revisoras: ${reviewers}` : ''}{d.commit ? ` · commit ${d.commit}` : ''} · {n(d.tokens_used)} tokens</span>
+        <span className="muted">{d.summary.provider ? `IA principal: ${d.summary.provider} ${d.summary.model ?? ''}` : ''}{reviewers ? ` · otras IA${d.summary.mode === 'paralelo' ? ' (en paralelo)' : ''}: ${reviewers}` : ''}{d.commit ? ` · commit ${d.commit}` : ''} · {n(d.tokens_used)} tokens</span>
         {live && canManage && <Button small onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/detener`)}>Detener</Button>}
       </div>
       {d.kind === 'hallazgos' ? (
-        <p className="muted vf-note">Las opiniones son lo que dice la IA, también las de las revisoras: revísalas antes de decidir. El hallazgo no cambia; su estado lo decide una persona en <Link to={`/proyectos/${project.key}/seguridad/hallazgos`}>Hallazgos</Link>. Un código preparado para engañarla podría hacer que un problema real parezca un falso positivo.</p>
+        <p className="muted vf-note">Las opiniones son lo que dice la IA, también las de las otras IA: revísalas antes de decidir. El hallazgo no cambia; su estado lo decide una persona en <Link to={`/proyectos/${project.key}/seguridad/hallazgos`}>Hallazgos</Link>. Un código preparado para engañarla podría hacer que un problema real parezca un falso positivo.</p>
       ) : (
-        <p className="muted vf-note">Los veredictos y las observaciones son lo que dice la IA, también las opiniones de las revisoras: revísalos antes de decidir; decide una persona. Un código preparado para engañarla podría hacer que algo parezca cumplido.</p>
+        <p className="muted vf-note">Los veredictos y las observaciones son lo que dice la IA, también las opiniones de las otras IA: revísalos antes de decidir; decide una persona. Un código preparado para engañarla podría hacer que algo parezca cumplido.</p>
       )}
       {d.error && <Notice>{d.error}</Notice>}
       {d.summary.part_errors.length > 0 && <Notice tone="info">{d.summary.part_errors.join(' · ')}</Notice>}
@@ -520,13 +560,14 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
   )
 }
 
-/** Una observación de la revisión completa o un hallazgo revisado (S38), con lo que dijo cada IA revisora (S39). */
+/** Una observación de la revisión completa o un hallazgo revisado (S38), con lo que dijo cada una de las otras IA (S39) y quién la encontró (S42). */
 function Observation({ f, kind, canManage, onDecide, onAct }: { f: Finding; kind: Kind; canManage: boolean; onDecide: (action: 'confirmar' | 'descartar') => void; onAct: (url: string) => void }) {
   const { project } = useProject()
   const findingId = f.finding?.id ?? f.finding_id ?? null
   const base = `/proyectos/${project.key}/verificacion-ia/observaciones/${f.id}`
   const severity = f.finding?.severity ?? f.severity
   const opinions = f.opinions ?? []
+  const foundBy = f.found_by ?? []
   return (
     <article className="vf-item">
       <header>
@@ -546,14 +587,17 @@ function Observation({ f, kind, canManage, onDecide, onAct }: { f: Finding; kind
           <span className="muted">certeza {f.certainty}</span>
         </span>
       </header>
+      {foundBy.length > 0 && (
+        <div className="vf-tags vf-found"><span className="muted">Lo encontró:</span>{foundBy.map((a, k) => <Chip key={k} tone="baja">{who(a) || a.name}</Chip>)}</div>
+      )}
       <p>{kind === 'hallazgos' && <b>Explicación: </b>}{f.evidence}</p>
       {f.reproduction && <p className="muted"><b>{kind === 'hallazgos' ? 'Cómo corregirlo:' : 'Cómo comprobarlo:'}</b> {f.reproduction}</p>}
       {f.suggested_test && <p className="muted"><b>Prueba sugerida:</b> {f.suggested_test}</p>}
       {opinions.length > 0 && (
-        <ul className="vf-second vf-opinions" aria-label="Opiniones de las IA revisoras">
+        <ul className="vf-second vf-opinions" aria-label="Opiniones de las otras IA">
           {opinions.map((o, k) => (
             <li key={k}>
-              <span><b>{who(o) || 'IA revisora'}:</b> <Chip tone={VOTE[o.verdict]?.[1] ?? 'gris'}>{VOTE[o.verdict]?.[0] ?? o.verdict}</Chip></span>
+              <span><b>{who(o) || 'Otra IA'}:</b> {o.opinion ? <Chip tone={OPINION[o.opinion]?.[1] ?? 'gris'}>{OPINION[o.opinion]?.[0] ?? o.opinion}</Chip> : <Chip tone={VOTE[o.verdict]?.[1] ?? 'gris'}>{VOTE[o.verdict]?.[0] ?? o.verdict}</Chip>}</span>
               {o.evidence && <details><summary>Por qué</summary><p className="muted">{o.evidence}</p></details>}
             </li>
           ))}

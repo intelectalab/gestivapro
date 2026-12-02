@@ -78,11 +78,11 @@ class Verification
     {
         $ids = array_values(array_unique(array_map('intval', $ids)));
         if (count($ids) > AiReviewer::MAX_PER_RUN) {
-            throw new RuntimeException('Elige hasta '.AiReviewer::MAX_PER_RUN.' IA revisoras por análisis.');
+            throw new RuntimeException('Elige hasta '.AiReviewer::MAX_PER_RUN.' otras IA por análisis.');
         }
         $found = $ids === [] ? collect() : AiReviewer::whereIn('id', $ids)->orderBy('id')->get();
         if ($found->count() !== count($ids) || $found->contains(fn (AiReviewer $r) => ! $r->ready())) {
-            throw new RuntimeException('Alguna IA revisora elegida no existe o no está lista (encendida, con clave y política aceptada): revisa Configuración › IA › IA revisoras.');
+            throw new RuntimeException('Alguna de las otras IA elegidas no existe o no está lista (encendida, con clave y política aceptada): revisa Configuración › IA › Otras IA.');
         }
 
         return $found;
@@ -145,7 +145,7 @@ class Verification
         $links = IssueCodeLink::whereIn('issue_id', $issues->pluck('id')->all() ?: [0])->get()->groupBy('issue_id');
         $prs = RepoPullRequest::whereIn('id', $links->flatten()->pluck('pull_request_id')->filter()->unique()->all() ?: [0])->get()->keyBy('id');
         $withCode = 0;
-        $tokens = 0;
+        $in = 0;
         foreach ($issues as $issue) {
             $own = $links[$issue->id] ?? collect();
             if ($own->isEmpty()) {
@@ -154,10 +154,11 @@ class Verification
             $withCode++;
             $changed = $own->pluck('pull_request_id')->filter()->sum(fn ($id) => (($prs[$id]->additions ?? 0) + ($prs[$id]->deletions ?? 0)) * 60);
             $chars = min(self::MAX_CHARS_PER_ISSUE, max(6000, (int) $changed)) + strlen((string) $issue->description) + 2000;
-            $tokens += (int) ceil($chars / self::CHARS_PER_TOKEN) + self::OUTPUT_TOKENS;
+            $in += (int) ceil($chars / self::CHARS_PER_TOKEN);
         }
 
-        return $this->withCost(['issues' => $issues->count(), 'with_code' => $withCode, 'without_code' => $issues->count() - $withCode, 'parts' => $withCode, 'tokens' => $tokens]);
+        return $this->withCost(['issues' => $issues->count(), 'with_code' => $withCode, 'without_code' => $issues->count() - $withCode, 'parts' => $withCode]
+            + $this->spread(collect(), 'revision', $in, $withCode * self::OUTPUT_TOKENS, $withCode));
     }
 
     /**
@@ -166,7 +167,7 @@ class Verification
      * @param  list<string>  $folders
      * @return array<string, mixed>
      */
-    public function estimateFull(Project $project, SecAsset $asset, array $folders, int $reviewers = 0): array
+    public function estimateFull(Project $project, SecAsset $asset, array $folders, ?Collection $reviewers = null, string $mode = 'revision'): array
     {
         $files = $this->assetFiles($project, $asset);
         $folders = self::normalizeFolders($folders);
@@ -180,13 +181,13 @@ class Verification
         }
         arsort($top);
 
-        $tokens = (int) ceil($chars / self::CHARS_PER_TOKEN) + $parts * (self::OUTPUT_TOKENS + 3000);
+        $reviewers ??= collect();
+        $in = (int) ceil($chars / self::CHARS_PER_TOKEN) + $parts * 3000;
 
         return $this->withCost([
-            'files' => count($chosen), 'chars' => $chars, 'parts' => $parts, 'too_big' => $parts > self::MAX_PARTS, 'cross' => $reviewers > 0, 'reviewers' => $reviewers,
-            'tokens' => $tokens * (1 + $reviewers),
+            'files' => count($chosen), 'chars' => $chars, 'parts' => $parts, 'too_big' => $parts > self::MAX_PARTS, 'cross' => $reviewers->isNotEmpty(), 'reviewers' => $reviewers->count(),
             'folders' => collect($top)->take(30)->map(fn ($size, $dir) => ['folder' => $dir, 'parts' => max(1, (int) ceil($size / self::PART_CHARS))])->values()->all(),
-        ]);
+        ] + $this->spread($reviewers, $mode, $in, $parts * self::OUTPUT_TOKENS, $parts));
     }
 
     /**
@@ -200,11 +201,11 @@ class Verification
         $findings = $this->openFindings($project, $scope);
         $chars = $findings->sum(fn (Finding $f) => min(self::SNIPPET_CHARS, strlen((string) $f->snippet)) + strlen((string) $f->title) + min(1500, strlen((string) $f->description)) + 300);
         $parts = (int) ceil($findings->count() / self::FINDINGS_PER_PART);
-        $tokens = (int) ceil(($chars + $parts * 2500) / self::CHARS_PER_TOKEN) + $parts * self::OUTPUT_TOKENS;
+        $in = (int) ceil(($chars + $parts * 2500) / self::CHARS_PER_TOKEN);
+        $reviewers = self::reviewers((array) ($scope['reviewers'] ?? []));
 
-        $reviewers = count((array) ($scope['reviewers'] ?? []));
-
-        return $this->withCost(['findings' => $findings->count(), 'parts' => $parts, 'cross' => $reviewers > 0, 'reviewers' => $reviewers, 'tokens' => $tokens * (1 + $reviewers)]);
+        return $this->withCost(['findings' => $findings->count(), 'parts' => $parts, 'cross' => $reviewers->isNotEmpty(), 'reviewers' => $reviewers->count()]
+            + $this->spread($reviewers, CrossReview::mode($scope['mode'] ?? null), $in, $parts * self::OUTPUT_TOKENS, $parts));
     }
 
     /**
@@ -233,6 +234,8 @@ class Verification
         $reviewers = $kind === 'avance' ? collect() : self::reviewers((array) ($scope['reviewers'] ?? []));
         $scope['reviewers'] = $reviewers->pluck('id')->all();
         $scope['cross'] = $reviewers->isNotEmpty();
+        // S42-2: «en paralelo» necesita al menos otra IA; sin otras, es la revisión de siempre.
+        $scope['mode'] = $kind !== 'avance' && $reviewers->isNotEmpty() ? CrossReview::mode($scope['mode'] ?? null) : 'revision';
         if ($kind === 'completa') {
             $scope['focus'] = ($scope['focus'] ?? 'codigo') === 'pantallas' ? 'pantallas' : 'codigo';
             $note = isset($scope['note']) ? self::clean(Str::limit(trim((string) $scope['note']), self::MAX_NOTE, '')) : '';
@@ -257,7 +260,7 @@ class Verification
                 throw new RuntimeException('Elige el repositorio o el ZIP del proyecto que se va a revisar (Seguridad › Activos).');
             }
             $scope['folders'] = self::normalizeFolders((array) ($scope['folders'] ?? []));
-            $estimate = $this->estimateFull($project, $asset, $scope['folders'], $reviewers->count());
+            $estimate = $this->estimateFull($project, $asset, $scope['folders'], $reviewers, $scope['mode']);
             if ($estimate['parts'] === 0) {
                 throw new RuntimeException('No hay archivos de código para revisar con esas carpetas.');
             }
@@ -286,7 +289,7 @@ class Verification
         $verification = new AiVerification([
             'project_id' => $project->id, 'kind' => $kind, 'status' => 'en_cola', 'scope' => $scope, 'requested_by' => $user->id,
             'estimate_tokens' => $estimate['tokens'], 'estimate_usd' => $estimate['usd'], 'parts_total' => $estimate['parts'],
-            'summary' => ['provider' => $provider->provider, 'model' => $provider->model, 'reviewers' => $reviewers->map(fn (AiReviewer $r) => $r->label())->values()->all()],
+            'summary' => ['provider' => $provider->provider, 'model' => $provider->model, 'mode' => $scope['mode'] ?? 'revision', 'reviewers' => $reviewers->map(fn (AiReviewer $r) => $r->label())->values()->all(), 'by_ai' => $estimate['by_ai'] ?? []],
         ]);
         $verification->org_id = $project->org_id;
         $verification->save();
@@ -298,7 +301,7 @@ class Verification
         } else {
             $this->queueProgress($verification, $project, $scope);
         }
-        Activities::log($project, null, 'ai.verification', self::label($kind, $scope).': pedido ('.number_format($estimate['tokens'], 0, ',', '.').' tokens estimados'.($reviewers->isNotEmpty() ? ', con '.$reviewers->count().' IA revisora(s)' : '').')');
+        Activities::log($project, null, 'ai.verification', self::label($kind, $scope).': pedido ('.number_format($estimate['tokens'], 0, ',', '.').' tokens estimados'.($reviewers->isNotEmpty() ? ', con '.$reviewers->count().' otra(s) IA'.(($scope['mode'] ?? '') === 'paralelo' ? ' en paralelo' : '') : '').')');
 
         return $verification->fresh();
     }
@@ -531,6 +534,12 @@ class Verification
             $requirements = $screens ? collect() : $this->requirements($verification->project);
             $template = (string) file_get_contents(resource_path($screens ? 'prompts/revision_pantallas_v1.md' : 'prompts/revision_completa_v1.md'));
             $input = $this->partInput($requirements, $files, $index, $verification->parts_total, $verification->scope['note'] ?? null);
+            if (CrossReview::mode($verification->scope['mode'] ?? null) === 'paralelo') {
+                $this->parallelPart($verification, $provider, $template, $input, $requirements, $screens, "Parte {$index}", $index);
+                $this->partDone($verification);
+
+                return;
+            }
             $result = $this->client->complete($provider, $template, $input, 6000);
             $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
             [$observations] = app(Supervisor::class)->validate($result['text']);
@@ -574,6 +583,12 @@ class Verification
             }
             $template = (string) file_get_contents(resource_path('prompts/revision_hallazgos_v1.md'));
             $input = $this->findingsInput($findings);
+            if (CrossReview::mode($verification->scope['mode'] ?? null) === 'paralelo') {
+                $this->parallelFindings($verification, $provider, $template, $input, $findings, $index);
+                $this->partDone($verification);
+
+                return;
+            }
             $result = $this->client->complete($provider, $template, $input, 5000);
             $parsed = $this->parseFindings($result['text'], $findings);
             $this->record($provider, $verification, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
@@ -655,45 +670,33 @@ class Verification
      */
     private function secondOpinion(AiVerification $verification, string $input, array $rows, string $where): void
     {
-        $ids = (array) ($verification->scope['reviewers'] ?? []);
-        if ($ids === [] || $rows === []) {
+        $reviewers = $this->scopeReviewers($verification);
+        if ($reviewers->isEmpty() || $rows === []) {
             return;
         }
-        $reviewers = AiReviewer::whereIn('id', $ids)->orderBy('id')->get();
-        $template = (string) file_get_contents(resource_path('prompts/segunda_opinion_v1.md'));
-        $list = collect($rows)->values()->map(fn (AiVerificationFinding $r, int $i) => ($i + 1).'. '.($r->finding_id ? "Hallazgo {$r->finding_id} · " : '').'['.$r->severity.'] '.($r->file ? self::clean((string) $r->file).($r->line ? ":{$r->line}" : '').' · ' : '').($r->ai_verdict ? "opinión: {$r->ai_verdict} · " : '').$r->evidence)->implode("\n");
-        $full = $input."\n\n=== Observaciones de la otra IA ===\n".$list;
+        $lines = array_map(fn (AiVerificationFinding $r) => CrossReview::line($r->only(['finding_id', 'severity', 'file', 'line', 'ai_verdict']), (string) $r->evidence), $rows);
+        $ids = array_map(fn (AiVerificationFinding $r) => $r->finding_id, $rows);
         $opinions = array_fill(0, count($rows), []);
+        $cross = app(CrossReview::class);
 
-        foreach ($reviewers as $reviewer) {
+        foreach (CrossReview::participants(Supervisor::provider('supervisor'), $reviewers) as $p) {
+            if (! $p['reviewer']) {
+                continue;
+            }
             try {
-                if (! $reviewer->ready()) {
-                    throw new RuntimeException('se apagó o perdió su clave o su política.');
-                }
-                $provider = $reviewer->asProvider();
+                CrossReview::assertReady($p);
                 $this->budget->assertAvailable();
                 $this->assertWithinEstimate($verification);
-                $result = $this->client->complete($provider, $template, $full, 3000);
-                $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
-                $valid = is_array($json) && is_array($json['reviews'] ?? null);
-                $this->record($provider, $verification, $template, $full, $result, $valid ? 'ok' : 'descartada');
-                if (! $valid) {
+                $answer = $cross->ask($p['provider'], $input, $lines, $ids);
+                $this->record($p['provider'], $verification, $answer['template'], $answer['input'], $answer['result'], $answer['valid'] ? 'ok' : 'descartada');
+                if (! $answer['valid']) {
                     throw new RuntimeException('la respuesta no tenía el formato pedido.');
                 }
-                foreach ($json['reviews'] as $review) {
-                    $n = is_array($review) && is_numeric($review['n'] ?? null) ? (int) $review['n'] - 1 : -1;
-                    $row = $rows[$n] ?? null;
-                    if (! $row || ! in_array($review['verdict'] ?? null, ['confirma', 'rechaza', 'no_se_puede'], true) || isset($opinions[$n][$reviewer->id])) {
-                        continue;
-                    }
-                    // En el análisis de hallazgos, la respuesta debe decir de qué hallazgo habla; si no coincide, se descarta.
-                    if ($row->finding_id && (int) ($review['finding'] ?? 0) !== (int) $row->finding_id) {
-                        continue;
-                    }
-                    $opinions[$n][$reviewer->id] = $reviewer->label() + ['verdict' => $review['verdict'], 'evidence' => ResultParser::cleanAiOutput(Str::limit((string) ($review['evidence'] ?? ''), 3000, '…'))];
+                foreach ($answer['votes'] as $n => $vote) {
+                    $opinions[$n][$p['key']] = $p['label'] + $vote;
                 }
             } catch (Throwable $e) {
-                $this->partError($verification, "{$where} (IA revisora «".Str::limit((string) $reviewer->name, 60).'»): '.Str::limit(self::safeMessage($e) ?? 'no respondió.', 300));
+                $this->partError($verification, "{$where} (otra IA «".Str::limit($p['label']['name'], 60).'»): '.Str::limit(self::safeMessage($e) ?? 'no respondió.', 300));
             }
         }
 
@@ -708,15 +711,186 @@ class Verification
         }
     }
 
+    /**
+     * S42-2 · Una parte del código en paralelo: cada IA la revisa por su cuenta, se juntan las observaciones repetidas
+     * y cada IA vota las que encontraron las otras.
+     */
+    private function parallelPart(AiVerification $verification, AiProvider $provider, string $template, string $input, Collection $requirements, bool $screens, string $where, int $index): void
+    {
+        $participants = CrossReview::participants($provider, $this->scopeReviewers($verification));
+        $found = [];
+        foreach ($participants as $p) {
+            try {
+                CrossReview::assertReady($p);
+                $this->budget->assertAvailable();
+                $this->assertWithinEstimate($verification);
+                $result = $this->client->complete($p['provider'], $template, $input, 6000);
+                $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
+                [$observations] = app(Supervisor::class)->validate($result['text']);
+                $this->record($p['provider'], $verification, $template, $input, $result, is_array($json) ? 'ok' : 'descartada');
+                if (! is_array($json)) {
+                    throw new RuntimeException('la respuesta no tenía el formato pedido: se descartó.');
+                }
+                if (! $screens) {
+                    $this->applyRequirements($verification, $requirements, (array) ($json['requirements'] ?? []));
+                }
+                $found[$p['key']] = array_map(fn (array $o) => array_map(fn ($v) => is_string($v) ? ResultParser::cleanAiOutput($v) : $v, $o), $observations ?? []);
+            } catch (Throwable $e) {
+                $this->partError($verification, "{$where} («".Str::limit($p['label']['name'], 60).'»): '.Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
+            }
+        }
+        if ($found === []) {
+            throw new RuntimeException('ninguna IA pudo revisar esta parte.');
+        }
+        $labels = collect($participants)->keyBy('key')->map(fn ($p) => $p['label']);
+        $rows = [];
+        $foundBy = [];
+        foreach (CrossReview::merge($found) as $group) {
+            $finding = new AiVerificationFinding($group['row'] + ['verification_id' => $verification->id, 'part' => $index, 'status' => 'por_verificar',
+                'found_by' => array_map(fn ($k) => $labels[$k], $group['found_by'])]);
+            $finding->org_id = $verification->org_id;
+            $finding->save();
+            $rows[] = $finding;
+            $foundBy[] = $group['found_by'];
+        }
+        $this->crossVote($verification, $participants, array_keys($found), $input, $rows, $foundBy, $where);
+    }
+
+    /**
+     * Cada IA que pudo analizar vota lo que encontraron las otras. Quien lo encontró cuenta como «confirma».
+     *
+     * @param  list<string>  $active  las IA que respondieron el análisis (las que fallaron no votan ni cuentan)
+     * @param  list<AiVerificationFinding>  $rows
+     * @param  list<list<string>>  $foundBy
+     */
+    private function crossVote(AiVerification $verification, array $participants, array $active, string $input, array $rows, array $foundBy, string $where): void
+    {
+        $opinions = array_fill(0, count($rows), []);
+        $cross = app(CrossReview::class);
+        foreach ($participants as $p) {
+            $mine = array_values(array_filter(array_keys($rows), fn ($i) => ! in_array($p['key'], $foundBy[$i], true)));
+            if (! in_array($p['key'], $active, true) || $mine === []) {
+                continue;
+            }
+            try {
+                CrossReview::assertReady($p);
+                $this->budget->assertAvailable();
+                $this->assertWithinEstimate($verification);
+                $lines = array_map(fn ($i) => CrossReview::line($rows[$i]->only(['finding_id', 'severity', 'file', 'line', 'ai_verdict']), (string) $rows[$i]->evidence), $mine);
+                $answer = $cross->ask($p['provider'], $input, $lines);
+                $this->record($p['provider'], $verification, $answer['template'], $answer['input'], $answer['result'], $answer['valid'] ? 'ok' : 'descartada');
+                if (! $answer['valid']) {
+                    throw new RuntimeException('la respuesta no tenía el formato pedido.');
+                }
+                foreach ($answer['votes'] as $n => $vote) {
+                    $opinions[$mine[$n]][$p['key']] = $p['label'] + $vote;
+                }
+            } catch (Throwable $e) {
+                $this->partError($verification, "{$where} (votación de «".Str::limit($p['label']['name'], 60).'»): '.Str::limit(self::safeMessage($e) ?? 'no respondió.', 300));
+            }
+        }
+        foreach ($rows as $i => $row) {
+            $list = array_values($opinions[$i]);
+            $votes = ['confirma' => count($foundBy[$i]), 'rechaza' => 0, 'no_se_puede' => 0];
+            foreach ($list as $o) {
+                $votes[$o['verdict']]++;
+            }
+            $row->forceFill(['second_opinion' => $list, 'consensus' => self::consensus($votes, count($active))])->save();
+        }
+    }
+
+    /**
+     * S42-2 · Hallazgos en paralelo: cada IA dice por su cuenta si cada hallazgo es real, sin ver lo que dijeron las otras.
+     * El resultado es la mayoría; la explicación y la corrección son las de una IA que votó como la mayoría.
+     *
+     * @param  Collection<int, Finding>  $findings
+     */
+    private function parallelFindings(AiVerification $verification, AiProvider $provider, string $template, string $input, Collection $findings, int $index): void
+    {
+        $participants = CrossReview::participants($provider, $this->scopeReviewers($verification));
+        $answers = [];
+        foreach ($participants as $p) {
+            try {
+                CrossReview::assertReady($p);
+                $this->budget->assertAvailable();
+                $this->assertWithinEstimate($verification);
+                $result = $this->client->complete($p['provider'], $template, $input, 5000);
+                $parsed = $this->parseFindings($result['text'], $findings);
+                $this->record($p['provider'], $verification, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
+                if ($parsed === null) {
+                    throw new RuntimeException('la respuesta no tenía el formato pedido: se descartó.');
+                }
+                $answers[$p['key']] = ['label' => $p['label'], 'rows' => collect($parsed)->keyBy('finding_id')->all()];
+            } catch (Throwable $e) {
+                $this->partError($verification, "Grupo {$index} («".Str::limit($p['label']['name'], 60).'»): '.Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
+            }
+        }
+        if ($answers === []) {
+            throw new RuntimeException('ninguna IA pudo revisar este grupo.');
+        }
+        $asVote = ['real' => 'confirma', 'falso_positivo' => 'rechaza', 'dudoso' => 'no_se_puede'];
+        foreach ($findings as $finding) {
+            $said = array_filter(array_map(fn ($a) => isset($a['rows'][$finding->id]) ? $a['label'] + ['row' => $a['rows'][$finding->id]] : null, $answers));
+            if ($said === []) {
+                continue;
+            }
+            $votes = ['confirma' => 0, 'rechaza' => 0, 'no_se_puede' => 0];
+            $opinions = [];
+            foreach ($said as $o) {
+                $verdict = $asVote[$o['row']['ai_verdict']];
+                $votes[$verdict]++;
+                $opinions[] = ['id' => $o['id'], 'name' => $o['name'], 'provider' => $o['provider'], 'model' => $o['model'], 'verdict' => $verdict, 'opinion' => $o['row']['ai_verdict'], 'evidence' => $o['row']['evidence']];
+            }
+            $consensus = self::consensus($votes, count($answers));
+            $majority = ['confirmada' => 'real', 'rechazada' => 'falso_positivo'][$consensus] ?? 'dudoso';
+            $base = collect($said)->first(fn ($o) => $o['row']['ai_verdict'] === $majority) ?? reset($said);
+            $row = new AiVerificationFinding(['ai_verdict' => $majority] + $base['row'] + ['verification_id' => $verification->id, 'part' => $index, 'status' => 'por_verificar',
+                'second_opinion' => $opinions, 'consensus' => $consensus]);
+            $row->org_id = $verification->org_id;
+            $row->save();
+        }
+    }
+
+    /** @return Collection<int, AiReviewer> las otras IA elegidas para la corrida (de la organización). */
+    private function scopeReviewers(AiVerification $verification): Collection
+    {
+        $ids = array_map('intval', (array) ($verification->scope['reviewers'] ?? []));
+
+        return $ids === [] ? collect() : AiReviewer::whereIn('id', $ids)->orderBy('id')->get();
+    }
+
+    /**
+     * S42 · Tokens y costo estimados por IA. Revisión: la principal analiza y cada otra IA revisa con el mismo material.
+     * En paralelo: cada IA analiza y además vota lo que encontraron las demás.
+     *
+     * @param  Collection<int, AiReviewer>  $reviewers
+     * @return array{tokens: int, mode: string, by_ai: list<array<string, mixed>>}
+     */
+    private function spread(Collection $reviewers, string $mode, int $in, int $out, int $parts): array
+    {
+        $main = AiProvider::where('usage', 'supervisor')->first();
+        $people = [['name' => 'IA principal', 'provider' => $main?->provider, 'model' => $main?->model,
+            'price' => $main ? Providers::price((string) $main->provider, $main->model, $main->price_in, $main->price_out) : null]];
+        foreach ($reviewers as $r) {
+            $people[] = ['name' => (string) $r->name, 'provider' => $r->provider, 'model' => $r->model, 'price' => Providers::price((string) $r->provider, $r->model, $r->price_in, $r->price_out)];
+        }
+        $n = count($people);
+        $parallel = $mode === 'paralelo' && $n > 1;
+        $rows = [];
+        foreach ($people as $p) {
+            [$pin, $pout] = $parallel ? [2 * $in + ($n - 1) * $out, $out + $parts * 800] : [$in, $out];
+            $rows[] = ['name' => $p['name'], 'provider' => $p['provider'], 'model' => $p['model'], 'input_tokens' => $pin, 'output_tokens' => $pout, 'tokens' => $pin + $pout,
+                'price_in' => $p['price'][0] ?? null, 'price_out' => $p['price'][1] ?? null,
+                'usd' => $p['price'] ? round(($pin * $p['price'][0] + $pout * $p['price'][1]) / 1_000_000, 2) : null];
+        }
+
+        return ['tokens' => array_sum(array_column($rows, 'tokens')), 'mode' => $parallel ? 'paralelo' : 'revision', 'by_ai' => $rows];
+    }
+
     /** @param  array{confirma: int, rechaza: int, no_se_puede: int}  $votes */
     public static function consensus(array $votes, int $reviewers): string
     {
-        return match (true) {
-            $reviewers < $votes['confirma'] * 2 => 'confirmada',
-            $reviewers < $votes['rechaza'] * 2 => 'rechazada',
-            array_sum($votes) === 0 => 'sin_revisar',
-            default => 'empate',
-        };
+        return CrossReview::consensus($votes, $reviewers);
     }
 
     /** El runner terminó de entregar las partes (o el escaneo terminó sin entregarlas). */
@@ -941,9 +1115,11 @@ class Verification
     {
         $price = (float) ($this->settings->get('ai_budget')['usd_per_million'] ?? 0);
         $cap = $this->budget->cap();
+        $byAi = $estimate['by_ai'] ?? [];
+        $priced = $byAi !== [] && collect($byAi)->every(fn ($r) => $r['usd'] !== null);
 
         return $estimate + [
-            'usd' => $price > 0 ? round($estimate['tokens'] / 1_000_000 * $price, 2) : null,
+            'usd' => $priced ? round(array_sum(array_column($byAi, 'usd')), 2) : ($price > 0 ? round($estimate['tokens'] / 1_000_000 * $price, 2) : null),
             'month_used' => $this->budget->usedThisMonth(),
             'month_cap' => $cap,
         ];

@@ -373,8 +373,18 @@ function DecideModal({ deliveryId, control, result, onClose, onDone }: { deliver
   )
 }
 
-type Observation = { id: number; kind: string; severity: string; certainty: string; requirement: string | null; file: string | null; line: number | null; evidence: string | null; reproduction: string | null; suggested_test: string | null; status: string; decision_note: string | null; issue_id: number | null; case_id: number | null; commit: string; current: boolean }
-type Evaluation = { id: number; commit: string | null; provider: string; model: string; independent: boolean; status: string; tokens: number; error: string | null; at: string | null }
+type AiRef = { name: string; provider: string | null; model: string | null }
+type CrossVerdict = 'confirma' | 'rechaza' | 'no_se_puede'
+type CrossConsensus = 'confirmada' | 'rechazada' | 'empate' | 'sin_revisar'
+type Observation = {
+  id: number; kind: string; severity: string; certainty: string; requirement: string | null; file: string | null; line: number | null; evidence: string | null; reproduction: string | null; suggested_test: string | null; status: string; decision_note: string | null; issue_id: number | null; case_id: number | null; commit: string; current: boolean
+  /** S42-3: quién la encontró, qué votaron las otras IA y el resultado. */
+  found_by?: AiRef[]; opinions?: (AiRef & { id?: number; verdict: CrossVerdict; evidence: string })[]; consensus?: CrossConsensus | null
+}
+type Evaluation = { id: number; commit: string | null; provider: string; model: string; cross?: boolean; independent: boolean; status: string; tokens: number; error: string | null; at: string | null }
+const CROSS_VOTE: Record<CrossVerdict, [string, ChipTone]> = { confirma: ['Confirma', 'lila'], rechaza: ['Rechaza', 'gris'], no_se_puede: ['No se puede saber', 'gris'] }
+const CROSS_CONSENSUS: Record<CrossConsensus, [string, ChipTone]> = { confirmada: ['La mayoría confirma', 'lila'], rechazada: ['La mayoría rechaza', 'media'], empate: ['Empate', 'baja'], sin_revisar: ['Sin opinión de las otras IA', 'gris'] }
+const aiName = (a: AiRef) => [a.name || a.provider, a.model].filter(Boolean).join(' · ')
 
 /** S30 (SUP-02, SUP-03): revisión del supervisor IA y sus observaciones, que solo una persona confirma o descarta. */
 function SupervisorCard({ deliveryId, canRequest, onToast }: { deliveryId: number; canRequest: boolean; onToast: (m: string) => void }) {
@@ -396,12 +406,19 @@ function SupervisorCard({ deliveryId, canRequest, onToast }: { deliveryId: numbe
     const note = window.prompt(action === 'confirmar' ? 'Nota (o la prueba que falla):' : 'Motivo para descartarla:')
     if (note && note.trim().length >= 5) void act(() => api.post(`/proyectos/${project.key}/observaciones/${o.id}/decision`, { action, note: note.trim() }))
   }
-  const last = data.data?.evaluations[0]
+  // La revisión del supervisor (la principal); las de las otras IA (cross) se listan aparte.
+  const last = data.data?.evaluations.find((e) => !e.cross)
+  const cross = (data.data?.evaluations ?? []).filter((e) => e.cross && last && e.commit === last.commit)
   const sev: Record<string, ChipTone> = { critica: 'crit', alta: 'alta', media: 'media', baja: 'baja' }
   return (
     <Card title="Supervisor IA">
       <span className="muted" style={{ fontSize: 13.5 }}>Revisa el cambio del PR contra los criterios y las reglas de seguridad. Sus observaciones son sospechas: no aprueba ni cambia el expediente hasta que una persona las confirme.</span>
       {last && <span style={{ fontSize: 13.5 }}>Última revisión: commit <code>{last.commit}</code> · {last.provider} {last.model} · {last.tokens.toLocaleString('es-PE')} tokens · {when(last.at)} {!last.independent && <Chip tone="media">Revisión no independiente</Chip>}{last.status !== 'ok' && <Chip tone="crit">{last.status === 'descartada' ? 'Respuesta descartada (no cumplía el formato)' : 'Error'}</Chip>}</span>}
+      {cross.length > 0 && (
+        <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 2, fontSize: 13 }} aria-label="Revisiones de las otras IA">
+          {cross.map((e) => <li key={e.id}><Chip tone="lila">otra IA</Chip> {e.provider} {e.model} · {e.tokens.toLocaleString('es-PE')} tokens · {when(e.at)}{e.status !== 'ok' && <> <Chip tone="crit">{e.status === 'descartada' ? 'Respuesta descartada' : 'Error'}</Chip></>}</li>)}
+        </ul>
+      )}
       {canRequest && <div><Button small disabled={busy} onClick={() => void act(() => api.post(`/proyectos/${project.key}/entregas/${deliveryId}/supervisor`))}>{busy ? 'Revisando…' : 'Pedir revisión del supervisor'}</Button></div>}
       {data.data && data.data.observations.length > 0 && (
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 10 }}>
@@ -411,12 +428,26 @@ function SupervisorCard({ deliveryId, canRequest, onToast }: { deliveryId: numbe
                 <Chip tone={sev[o.severity] ?? 'gris'}>{o.severity}</Chip>
                 <Chip tone={o.status === 'confirmada' ? 'crit' : o.status === 'descartada' ? 'gris' : 'media'}>{o.status === 'por_verificar' ? 'Por verificar' : o.status}</Chip>
                 <span className="muted">{o.kind} · certeza {o.certainty}{o.file ? ` · ${o.file}${o.line ? `:${o.line}` : ''}` : ''}{o.current ? '' : ` · commit anterior ${o.commit}`}</span>
+                {o.consensus && <Chip tone={CROSS_CONSENSUS[o.consensus]?.[1] ?? 'gris'}>{CROSS_CONSENSUS[o.consensus]?.[0] ?? o.consensus}</Chip>}
               </div>
+              {(o.found_by?.length ?? 0) > 0 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><span className="muted">Lo encontró:</span>{o.found_by!.map((a, k) => <Chip key={k} tone="baja">{aiName(a)}</Chip>)}</div>
+              )}
               {o.requirement && <div><b>{o.requirement}</b></div>}
               <div style={{ whiteSpace: 'pre-wrap' }}>{o.evidence}</div>
               {o.reproduction && <div className="muted">Cómo comprobarlo: {o.reproduction}</div>}
               {o.suggested_test && <div className="muted">Prueba sugerida: {o.suggested_test}</div>}
               {o.decision_note && <div className="muted">Nota: {o.decision_note}</div>}
+              {(o.opinions?.length ?? 0) > 0 && (
+                <ul aria-label="Opiniones de las otras IA" style={{ margin: '4px 0 0', padding: '6px 10px', listStyle: 'none', display: 'grid', gap: 4, background: 'var(--surface-alt)', borderLeft: '3px solid var(--brand-border)', borderRadius: 8 }}>
+                  {o.opinions!.map((op, k) => (
+                    <li key={op.id ?? k}>
+                      <b>{aiName(op) || 'Otra IA'}:</b> <Chip tone={CROSS_VOTE[op.verdict]?.[1] ?? 'gris'}>{CROSS_VOTE[op.verdict]?.[0] ?? op.verdict}</Chip>
+                      {op.evidence && <details><summary className="muted" style={{ cursor: 'pointer', fontSize: 12.5 }}>Por qué</summary><span className="muted">{op.evidence}</span></details>}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {canRequest && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                   {o.status === 'por_verificar' && <><Button small onClick={() => decide(o, 'confirmar')}>Confirmar</Button><Button small onClick={() => decide(o, 'descartar')}>Descartar</Button></>}
