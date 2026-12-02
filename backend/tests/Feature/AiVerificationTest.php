@@ -251,6 +251,24 @@ class AiVerificationTest extends TestCase
         $this->actingInOrg($this->makeMember($other, 'admin'), $other)->getJson("/api/proyectos/PCL/verificacion-ia/{$id}")->assertNotFound();
     }
 
+    /** S41: el enfoque opcional que escribe quien pide la revisión llega a la IA, limpio y con un largo máximo. */
+    public function test_full_review_sends_the_optional_focus_note_cleaned(): void
+    {
+        $this->aiAnswer = json_encode(['requirements' => [], 'observations' => []]);
+        $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId, 'note' => str_repeat('x', 301)], 'confirm' => true])
+            ->assertStatus(422)->assertJsonValidationErrors('scope.note');
+        $id = $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId, 'note' => 'Revisa el flujo de pagos; clave '.self::SECRET], 'confirm' => true])
+            ->assertCreated()->json('data.id');
+        $this->assertStringNotContainsString(self::SECRET, (string) $this->asSystem(fn () => AiVerification::find($id))->scope['note']);
+        $token = $this->makeRunner('codigo');
+        $job = $this->runner($token, '1.1.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        $this->runner($token, '1.1.0')->postJson("/api/runner/trabajos/{$job['id']}/revision-ia", ['index' => 1, 'total' => 1, 'files' => [['path' => 'app/Pagos/Buscar.php', 'content' => '<?php echo 1;']]])->assertOk();
+
+        $this->assertCount(1, $this->aiBodies);
+        $this->assertStringContainsString('Revisa el flujo de pagos', $this->aiBodies[0]);
+        $this->assertStringNotContainsString(self::SECRET, $this->aiBodies[0]);
+    }
+
     /** Ronda como atacante (S37): un runner no cobra dos veces, no cierra escaneos normales y nada queda colgado. */
     public function test_attack_round_parts_cannot_be_replayed_and_runs_never_hang(): void
     {

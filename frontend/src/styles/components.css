@@ -288,3 +288,12 @@ pre.code-block { margin: 0; padding: 14px 16px; background: #0f1b2d; color: #d7e
 .cfg-hits li { padding: 6px 12px; }
 /* S34–S35: dos columnas que se apilan en el celular (formularios de perfiles). */
 .ia-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; }
+
+/* S41 · Perfiles y escaneos: elegir entre los motores del runner y el escaneo con IA. */
+.scan-mode { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.scan-mode button { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text-2); font: inherit; cursor: pointer; }
+.scan-mode button span { font-size: 12.5px; color: var(--text-muted); }
+.scan-mode button.on { border-color: var(--brand); background: var(--brand-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--brand); }
+.scan-mode button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ai-scan { display: flex; flex-direction: column; gap: 12px; }
+.ai-scan .card { box-shadow: none; background: var(--surface-alt); }

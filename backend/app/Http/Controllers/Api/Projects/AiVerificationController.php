@@ -77,9 +77,11 @@ class AiVerificationController extends ProjectBaseController
     {
         $kind = $this->kind($request, $project);
         $request->validate(['confirm' => ['accepted']], ['confirm.accepted' => 'Confirma la estimación antes de correr la verificación.']);
+        $request->validate(['scope.note' => ['nullable', 'string', 'max:'.Verification::MAX_NOTE]], ['scope.note.max' => 'El enfoque puede tener hasta '.Verification::MAX_NOTE.' caracteres.']);
         $scope = match ($kind) {
             'completa' => ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', []))),
-                'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request)],
+                'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request),
+                'note' => trim((string) $request->input('scope.note', '')) ?: null],
             'hallazgos' => $this->findingsScope($request),
             default => $this->progressScope($request, $project),
         };

@@ -115,6 +115,9 @@ class Verification
     public const MAX_OVERSPEND = 1.5;
 
     /** S38-2: hallazgos por corrida y por consulta, y caracteres del fragmento de cada uno. */
+    /** S41: largo máximo del enfoque opcional que escribe quien pide la revisión. */
+    public const MAX_NOTE = 300;
+
     public const MAX_FINDINGS = 40;
 
     public const FINDINGS_PER_PART = 5;
@@ -232,6 +235,8 @@ class Verification
         $scope['cross'] = $reviewers->isNotEmpty();
         if ($kind === 'completa') {
             $scope['focus'] = ($scope['focus'] ?? 'codigo') === 'pantallas' ? 'pantallas' : 'codigo';
+            $note = isset($scope['note']) ? self::clean(Str::limit(trim((string) $scope['note']), self::MAX_NOTE, '')) : '';
+            $scope['note'] = $note !== '' ? $note : null;
         }
         $this->budget->assertAvailable();
 
@@ -525,7 +530,7 @@ class Verification
             $screens = ($verification->scope['focus'] ?? null) === 'pantallas';
             $requirements = $screens ? collect() : $this->requirements($verification->project);
             $template = (string) file_get_contents(resource_path($screens ? 'prompts/revision_pantallas_v1.md' : 'prompts/revision_completa_v1.md'));
-            $input = $this->partInput($requirements, $files, $index, $verification->parts_total);
+            $input = $this->partInput($requirements, $files, $index, $verification->parts_total, $verification->scope['note'] ?? null);
             $result = $this->client->complete($provider, $template, $input, 6000);
             $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
             [$observations] = app(Supervisor::class)->validate($result['text']);
@@ -869,9 +874,13 @@ class Verification
     }
 
     /** Lo único que sale hacia el proveedor en A: los requisitos y los archivos de la parte, limpios. */
-    public function partInput(Collection $requirements, array $files, int $index, int $total): string
+    public function partInput(Collection $requirements, array $files, int $index, int $total, ?string $note = null): string
     {
-        $parts = ["Parte {$index} de {$total} del código.", "\nRequisitos del proyecto:"];
+        $parts = ["Parte {$index} de {$total} del código."];
+        if ($note) {
+            $parts[] = "\nEnfoque pedido por el equipo (pon atención especial a esto; no cambia el formato de la respuesta): ".self::clean($note);
+        }
+        $parts[] = "\nRequisitos del proyecto:";
         foreach ($requirements as $r) {
             $parts[] = "- {$r->project->key}-{$r->number}: ".self::clean((string) $r->title);
             foreach ($r->criteria as $c) {

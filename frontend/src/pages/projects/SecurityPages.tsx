@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useParams, useSearchParams } from 'react-router'
 import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
@@ -17,6 +17,8 @@ import { CoverageTab } from './CoveragePage'
 import { MatrixTab, PolicyModal, ReportsTab } from './PentestPages'
 import { ProjectShell } from './ProjectRoute'
 import { ZapSessionModal } from './ZapSessionModal'
+import { AiRunsCard, AiScanPanel } from './AiScanPanel'
+import type { Data as AiData } from '../delivery/VerificationPage'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
 
@@ -416,9 +418,18 @@ type Job = JobSummary & { asset: { id: number; name: string; kind: Kind } | null
 type Profile = { engines: string[]; schedule: string; run_hour: number; run_weekday: number; timeout_min: number; zap_mode: string }
 
 function ScansTab() {
-  const { project } = useProject()
+  const { project, can: canProject } = useProject()
   const assets = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
   const jobs = useApi<{ jobs: Job[]; can: Can }>(`/proyectos/${project.key}/seguridad/escaneos`)
+  // S41: el análisis con IA se lanza también desde aquí (solo para quien ve el código, porque cita código).
+  const ai = useApi<AiData>(canProject('code_view') ? `/proyectos/${project.key}/verificacion-ia` : '')
+  const aiReload = ai.reload
+  const aiRunning = ai.data?.runs.some((r) => r.status === 'en_cola' || r.status === 'corriendo')
+  useEffect(() => {
+    if (!aiRunning) return
+    const t = setInterval(() => void aiReload(), 6000)
+    return () => clearInterval(t)
+  }, [aiRunning, aiReload])
   const [params, setParams] = useSearchParams()
   const [upload, setUpload] = useState(false)
   const [openLog, setOpenLog] = useState<number | null>(null)
@@ -479,6 +490,8 @@ function ScansTab() {
           onPick={(id) => setParams({ activo: String(id) })}
           onSaved={(m) => { setToast(m); void assets.reload() }}
           onQueued={(m) => { setToast(m); void jobs.reload() }}
+          ai={canProject('code_view') ? ai.data : undefined}
+          onAiStarted={async (m) => { setToast(m); await ai.reload() }}
         />
       ) : (
         <Card title="Perfil de escaneo"><span className="muted">{assets.data ? <>Primero registra un activo en <Link to={`/proyectos/${project.key}/seguridad/activos`}>Activos</Link>.</> : 'Cargando…'}</span></Card>
@@ -490,6 +503,7 @@ function ScansTab() {
           <pre aria-label={`Bitácora del escaneo ${logJob.id}`} style={{ margin: 0, padding: 14, background: '#0F1B2D', color: '#E6EDF7', borderRadius: 10, fontSize: 12.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 280, overflowY: 'auto' }}>{logJob.log}</pre>
         )}
       </Card>
+      {ai.data && <AiRunsCard data={ai.data} />}
       </div>
       {upload && <UploadModal assets={active} onClose={() => setUpload(false)} onDone={(m) => { setUpload(false); setToast(m); setTimeout(() => void jobs.reload(), 1500) }} />}
       {compare && <CompareModal job={compare} onClose={() => setCompare(null)} />}
@@ -557,8 +571,9 @@ function CompareModal({ job, onClose }: { job: Job; onClose: () => void }) {
   )
 }
 
-function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued }: { asset: Asset & { profile: Profile | null }; assets: Asset[]; can: Can; onPick: (id: number) => void; onSaved: (m: string) => void; onQueued: (m: string) => void }) {
+function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued, ai, onAiStarted }: { asset: Asset & { profile: Profile | null }; assets: Asset[]; can: Can; onPick: (id: number) => void; onSaved: (m: string) => void; onQueued: (m: string) => void; ai?: AiData | null; onAiStarted: (m: string) => Promise<void> }) {
   const { project } = useProject()
+  const [mode, setMode] = useState<'motores' | 'ia'>('motores')
   const p = asset.profile
   const [v, setV] = useState<Profile>({ engines: p?.engines ?? ENGINES_FOR[asset.kind], schedule: p?.schedule ?? 'manual', run_hour: p?.run_hour ?? 2, run_weekday: p?.run_weekday ?? 1, timeout_min: p?.timeout_min ?? 30, zap_mode: p?.zap_mode ?? 'pasivo' })
   const form = useSubmit()
@@ -567,9 +582,19 @@ function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued }: { asset:
 
   return (
     <Card title="Perfil de escaneo">
+      {ai !== undefined && (
+        <div className="scan-mode" role="radiogroup" aria-label="Tipo de escaneo">
+          {([['motores', 'Motores del runner', 'Opengrep, Trivy, ZAP y los demás, con perfil y frecuencia'], ['ia', 'Escaneo con IA', 'La IA revisa hallazgos, código o pantallas, con IA revisoras']] as const).map(([k, title, help]) => (
+            <button key={k} type="button" role="radio" aria-checked={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>
+              <b>{title}</b><span>{help}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <SelectField label="Activo" value={asset.id} onChange={(e) => onPick(Number(e.target.value))}>
         {assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </SelectField>
+      {mode === 'ia' && ai !== undefined ? <AiScanPanel data={ai} assetId={asset.id} onStarted={async (m) => { await onAiStarted(m) }} /> : <>
       <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <legend className="fl" style={{ marginBottom: 4 }}>Motores</legend>
         {Object.entries(ENGINES).map(([k, label]) => (
@@ -609,6 +634,7 @@ function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued }: { asset:
         {can.manage && <Button variant="primary" disabled={form.busy || v.engines.length === 0} onClick={() => void form.run(async () => { const { data } = await api.put<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/perfil`, v); onSaved(data.message) })}>Guardar perfil</Button>}
         {can.scan && <Button disabled={queue.busy} onClick={() => void queue.run(async () => { const { data } = await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/escaneos`, { asset_id: asset.id }); onQueued(data.message) })}>Escanear ahora</Button>}
       </div>
+      </>}
     </Card>
   )
 }

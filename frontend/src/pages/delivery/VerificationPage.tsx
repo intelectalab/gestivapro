@@ -15,7 +15,7 @@ type Opinion = 'real' | 'falso_positivo' | 'dudoso'
 type Consensus = 'confirmada' | 'rechazada' | 'empate' | 'sin_revisar'
 type Verdict = 'confirma' | 'rechaza' | 'no_se_puede'
 type Reviewer = { id: number; name: string; provider: string | null; model: string | null }
-type Run = {
+export type Run = {
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
   scope?: { focus?: Focus | null } | null
@@ -36,7 +36,7 @@ type Finding = {
   finding?: { id: number; title: string; status: string; severity: string } | null
 }
 type Detail = Run & { items: Item[]; findings: Finding[]; job: { id: number; status: string; error: string | null; log: string[] } | null }
-type Data = {
+export type Data = {
   runs: Run[]
   versions: { id: number; name: string; status: string }[]
   sprints: { id: number; name: string; status: string }[]
@@ -48,14 +48,14 @@ type Data = {
 type Severity = 'critica' | 'alta' | 'media' | 'baja'
 type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; findings?: number; reviewers?: number }
 type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance'
-type Started = (message: string, id: number) => Promise<void>
+export type Started = (message: string, id: number) => Promise<void>
 
 const MAX_REVIEWERS = 4
 const VERDICT: Record<string, [string, ChipTone]> = {
   cumple: ['Cumple', 'ok'], parcial: ['Cumple en parte', 'media'], no_visto: ['No se ve en el código', 'crit'], sin_codigo: ['Sin código vinculado', 'gris'],
   error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
 }
-const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
+export const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
 const SEVERITY: Record<string, ChipTone> = { critica: 'crit', alta: 'alta', media: 'media', baja: 'baja' }
 const SEVERITIES: [Severity, string][] = [['critica', 'Crítica'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]
 const SEV_LABEL: Record<string, string> = Object.fromEntries(SEVERITIES)
@@ -77,7 +77,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE'
 const plural = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`
 
 /** Nombre del análisis según el tipo de corrida: «Código», «Pantallas», «Ciberseguridad» o «Avance». */
-function analysisName(r: { kind: Kind; scope?: { focus?: Focus | null } | null }): string {
+export function analysisName(r: { kind: Kind; scope?: { focus?: Focus | null } | null }): string {
   if (r.kind === 'avance') return 'Avance'
   if (r.kind === 'hallazgos') return 'Ciberseguridad'
   return r.scope?.focus === 'pantallas' ? 'Pantallas' : 'Código'
@@ -101,7 +101,7 @@ function screenFolders(folders: { folder: string }[]): string[] {
 }
 
 /** «3 reales · 1 falso positivo · 2 confirmadas por la mayoría» para la lista de corridas. */
-function runSummary(r: Run): string {
+export function runSummary(r: Run): string {
   const parts: string[] = []
   for (const [k, one, many] of OPINION_COUNT) {
     const c = r.summary.opinions?.[k]
@@ -122,7 +122,7 @@ export function VerificationPage() {
   const { project, can } = useProject()
   const page = useApi<Data>(`/proyectos/${project.key}/verificacion-ia`)
   const [params, setParams] = useSearchParams()
-  const [open, setOpen] = useState<number | null>(null)
+  const [open, setOpen] = useState<number | null>(() => Number(params.get('corrida')) || null)
   const [toast, setToast] = useState<string | null>(null)
   const d = page.data
   const reload = page.reload
@@ -279,17 +279,19 @@ function ProgressCard({ data, onStarted }: { data: Data; onStarted: Started }) {
 }
 
 /** Revisión del repositorio: «Código» (todo, contra requisitos y reglas de seguridad) o «Pantallas» (solo el código de las pantallas). */
-function FullCard({ focus, data, onStarted }: { focus: Focus; data: Data; onStarted: Started }) {
+export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; data: Data; onStarted: Started; assetId?: number }) {
   const { project } = useProject()
   const screens = focus === 'pantallas'
-  const [asset, setAsset] = useState(data.assets[0] ? String(data.assets[0].id) : '')
+  const first = data.assets.find((a) => a.id === assetId) ?? data.assets[0]
+  const [asset, setAsset] = useState(first ? String(first.id) : '')
+  const [note, setNote] = useState('')
   const [folders, setFolders] = useState<string[]>([])
   const [reviewers, setReviewers] = useState<number[]>([])
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const disabled = !data.can.full || !data.ai.ready || !asset || busy
-  const scope = (chosen: string[]) => ({ asset_id: Number(asset), folders: chosen, focus, reviewers })
+  const scope = (chosen: string[]) => ({ asset_id: Number(asset), folders: chosen, focus, reviewers, note: note.trim() || undefined })
 
   async function calc(chosen = folders, suggest = false) {
     setBusy(true); setError(null)
@@ -308,7 +310,7 @@ function FullCard({ focus, data, onStarted }: { focus: Focus; data: Data; onStar
     setBusy(true); setError(null)
     try {
       const r = (await api.post<{ data: Run; message: string }>(`/proyectos/${project.key}/verificacion-ia`, { kind: 'completa', scope: scope(folders), confirm: true })).data
-      setEstimate(null); setFolders([])
+      setEstimate(null); setFolders([]); setNote('')
       await onStarted(r.message, r.data.id)
     } catch (e) { setError(readError(e).message) } finally { setBusy(false) }
   }
@@ -330,6 +332,7 @@ function FullCard({ focus, data, onStarted }: { focus: Focus; data: Data; onStar
         {data.assets.length === 0 && <option value="">Registra el repositorio o un ZIP en Seguridad › Activos</option>}
         {data.assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === 'repo' ? 'repositorio' : 'ZIP'})</option>)}
       </SelectField>
+      <TextField label="Enfoque (opcional)" value={note} maxLength={300} placeholder={screens ? 'Ej.: formulario de pago y pantalla de usuarios' : 'Ej.: flujo de pagos y control de permisos'} onChange={(e) => setNote(e.target.value)} />
       <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); reset() }} />
       {estimate && (
         <>
@@ -355,7 +358,7 @@ function FullCard({ focus, data, onStarted }: { focus: Focus; data: Data; onStar
 }
 
 /** S38 · Ciberseguridad: la IA opina si cada hallazgo abierto es real, con el código donde aparece. */
-function FindingsCard({ data, onStarted }: { data: Data; onStarted: Started }) {
+export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Started }) {
   const { project } = useProject()
   const [severities, setSeverities] = useState<Severity[]>(['critica', 'alta'])
   const [reviewers, setReviewers] = useState<number[]>([])
