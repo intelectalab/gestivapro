@@ -11,10 +11,16 @@ import { useApi } from '../../lib/useApi'
  */
 
 type Status = 'sin_soporte' | 'por_vencer' | 'desactualizada' | 'al_dia' | 'sin_informacion'
-type Row = { product: string; name: string; kind: string; version: string; source: string; status: Status; cycle: string | null; latest: string | null; eol: string | null; note: string }
-type Data = { rows: Row[]; statuses: Record<Status, string>; can: { refresh: boolean } }
+type Priority = 'urgente' | 'antes' | 'planificar' | 'revisar' | 'ninguna'
+type Row = {
+  product: string; name: string; kind: string; version: string; source: string; status: Status; cycle: string | null; latest: string | null; eol: string | null; note: string
+  /** S43: qué hacer, con la versión mínima segura, la recomendada, la prioridad y el plazo. */
+  action?: string; priority?: Priority; deadline?: string | null; min_version?: string | null; recommended_version?: string | null
+}
+type Data = { rows: Row[]; statuses: Record<Status, string>; priorities?: Record<Priority, string>; can: { refresh: boolean } }
 
 const TONE: Record<Status, ChipTone> = { sin_soporte: 'crit', por_vencer: 'media', desactualizada: 'media', al_dia: 'ok', sin_informacion: 'gris' }
+const PRIORITY_TONE: Record<Priority, ChipTone> = { urgente: 'crit', antes: 'media', planificar: 'lila', revisar: 'gris', ninguna: 'ok' }
 
 function fecha(value: string | null): string {
   if (!value) return '—'
@@ -69,6 +75,17 @@ export function TechnologiesCard({ onMessage }: { onMessage: (m: string) => void
           { key: 'latest', title: 'Última', render: (r) => r.latest ?? '—' },
           { key: 'eol', title: 'Fin de soporte', render: (r) => fecha(r.eol) },
           { key: 'status', title: 'Estado', render: (r) => <div><Chip tone={TONE[r.status]}>{page.data?.statuses[r.status] ?? r.status}</Chip><br /><small className="muted">{r.note}</small></div> },
+          {
+            key: 'action',
+            title: 'Qué hacer',
+            render: (r) => r.priority ? (
+              <div style={{ maxWidth: 320 }}>
+                <Chip tone={PRIORITY_TONE[r.priority]}>{page.data?.priorities?.[r.priority] ?? r.priority}</Chip>
+                {r.deadline && <small className="muted"> · plazo {fecha(r.deadline)}</small>}
+                {r.priority !== 'ninguna' && <><br /><small>{r.action}</small></>}
+              </div>
+            ) : '—',
+          },
         ]}
       />
       {page.data?.can.refresh && (

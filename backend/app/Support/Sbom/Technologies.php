@@ -28,6 +28,8 @@ use ZipArchive;
  * responde, se usa lo último guardado. Estado: sin_soporte (ya pasó el fin de soporte), por_vencer (menos de 6 meses),
  * desactualizada (2 o más versiones detrás de la última), al_dia o sin_informacion.
  * Las que están sin soporte o por vencer abren un hallazgo (motor «versiones») que se cierra solo cuando se actualiza.
+ * S43: cada una trae qué hacer: la versión mínima segura (la más cercana con soporte), la recomendada (la última, o la de
+ * soporte largo si el producto la tiene), la prioridad y el plazo.
  */
 class Technologies
 {
@@ -72,6 +74,12 @@ class Technologies
 
     public const STATUS = ['sin_soporte' => 'Sin soporte', 'por_vencer' => 'Soporte por vencer', 'desactualizada' => 'Desactualizada', 'al_dia' => 'Al día', 'sin_informacion' => 'Sin información'];
 
+    /** S43-2 · Prioridad de la recomendación, de la más urgente a la que no pide nada. */
+    public const PRIORITY = ['urgente' => 'Urgente', 'antes' => 'Antes del fin de soporte', 'planificar' => 'Planificar', 'revisar' => 'Revisar a mano', 'ninguna' => 'Nada por ahora'];
+
+    /** Campos de cada fila que van a la pantalla y a la «foto» del informe. */
+    private const REPORT_FIELDS = ['name', 'kind', 'version', 'source', 'latest', 'eol', 'status', 'note', 'action', 'priority', 'deadline', 'min_version', 'recommended_version'];
+
     /**
      * Tecnologías del proyecto con su estado (para la pantalla y los informes).
      *
@@ -81,7 +89,15 @@ class Technologies
     {
         $rows = [];
         foreach ($this->detect($project) as $d) {
-            $rows[] = $d + $this->evaluate($d['product'], $d['version']);
+            $row = $d + $this->evaluate($d['product'], $d['version']);
+            if ($row['priority'] === 'urgente' && $d['asset_id'] && $row['cycle']) {
+                // El plazo de lo urgente es el del hallazgo abierto (según la política de la organización).
+                $due = Finding::where('asset_id', $d['asset_id'])->where('fingerprint', hash('sha256', self::ENGINE.'|'.$d['asset_id'].'|'.$d['product'].'|'.$row['cycle']))
+                    ->whereIn('status', Finding::OPEN)->value('due_on');
+                $row['deadline'] = $due ? Carbon::parse($due)->toDateString() : null;
+                $row['action'] = self::actionText($row);
+            }
+            $rows[] = $row;
         }
         $order = array_flip(array_keys(self::STATUS));
         usort($rows, fn ($a, $b) => [$order[$a['status']], $a['kind'] === 'lenguaje' ? 0 : 1, $a['name']] <=> [$order[$b['status']], $b['kind'] === 'lenguaje' ? 0 : 1, $b['name']]);
@@ -94,8 +110,14 @@ class Technologies
     {
         $rows = $this->forProject($project);
 
+        $order = array_flip(array_keys(self::PRIORITY));
+        $todo = array_values(array_filter($rows, fn ($r) => ! in_array($r['priority'], ['ninguna'], true)));
+        usort($todo, fn ($a, $b) => [$order[$a['priority']], $a['deadline'] ?? '9999'] <=> [$order[$b['priority']], $b['deadline'] ?? '9999']);
+
         return [
-            'rows' => array_map(fn ($r) => array_intersect_key($r, array_flip(['name', 'kind', 'version', 'source', 'latest', 'eol', 'status', 'note'])), $rows),
+            'rows' => array_map(fn ($r) => array_intersect_key($r, array_flip(self::REPORT_FIELDS)), $rows),
+            // S43-3 · Lista de acciones ordenada por prioridad (lo urgente primero).
+            'recommendations' => array_map(fn ($r) => array_intersect_key($r, array_flip(self::REPORT_FIELDS)), $todo),
             'unsupported' => count(array_filter($rows, fn ($r) => $r['status'] === 'sin_soporte')),
             'expiring' => count(array_filter($rows, fn ($r) => $r['status'] === 'por_vencer')),
             'outdated' => count(array_filter($rows, fn ($r) => $r['status'] === 'desactualizada')),
@@ -138,8 +160,8 @@ class Technologies
     {
         $severity = $r['status'] === 'sin_soporte' ? 'alta' : 'media';
         $title = $r['status'] === 'sin_soporte' ? "{$r['name']} {$r['version']} sin soporte de seguridad" : "{$r['name']} {$r['version']}: el soporte de seguridad termina pronto";
-        $description = "El proyecto usa {$r['name']} {$r['version']} (detectado en {$r['source']}). {$r['note']}".($r['latest'] ? " La última versión es {$r['latest']}." : '')
-            .' Una versión sin soporte ya no recibe parches de seguridad: planifica la actualización. Fuente: endoflife.date.';
+        $description = "El proyecto usa {$r['name']} {$r['version']} (detectado en {$r['source']}). {$r['note']} Qué hacer: {$r['action']}"
+            .' Una versión sin soporte ya no recibe parches de seguridad. Fuente: endoflife.date.';
         $existing = Finding::where('asset_id', $r['asset_id'])->where('fingerprint', $fingerprint)->first();
         if ($existing) {
             if (in_array($existing->status, Finding::OPEN, true)) {
@@ -154,7 +176,7 @@ class Technologies
         $f = new Finding([
             'project_id' => $project->id, 'asset_id' => $r['asset_id'], 'fingerprint' => $fingerprint,
             'title' => Str::limit($title, 255, ''), 'category' => 'sca', 'engine' => self::ENGINE,
-            'package' => Str::limit($r['name'], 200, ''), 'package_version' => Str::limit((string) $r['version'], 100, ''), 'fixed_version' => $r['latest'] ? Str::limit((string) $r['latest'], 100, '') : null,
+            'package' => Str::limit($r['name'], 200, ''), 'package_version' => Str::limit((string) $r['version'], 100, ''), 'fixed_version' => ($r['min_fix'] ?? $r['latest']) ? Str::limit((string) ($r['min_fix'] ?? $r['latest']), 100, '') : null,
             'severity' => $severity, 'priority' => $severity, 'priority_reason' => $r['status'] === 'sin_soporte' ? 'Versión sin soporte de seguridad' : 'Soporte de seguridad por vencer',
             'status' => 'nuevo', 'location' => Str::limit((string) $r['source'], 250, ''), 'description' => $description,
             'first_seen_at' => now(), 'last_seen_at' => now(), 'due_on' => Findings::dueOn($project->org_id, $severity, now()),
@@ -339,12 +361,12 @@ class Technologies
     {
         $cycles = $this->cycles($product);
         if ($cycles === []) {
-            return ['status' => 'sin_informacion', 'cycle' => null, 'latest' => null, 'eol' => null, 'note' => 'No hay datos de fin de soporte para esta tecnología.'];
+            return ['status' => 'sin_informacion', 'cycle' => null, 'latest' => null, 'eol' => null, 'note' => 'No hay datos de fin de soporte para esta tecnología.'] + self::noAdvice();
         }
         [$index, $cycle] = self::matchCycle($cycles, $version);
         $latest = isset($cycles[0]['latest']) ? (string) $cycles[0]['latest'] : (string) ($cycles[0]['cycle'] ?? '');
         if ($cycle === null) {
-            return ['status' => 'sin_informacion', 'cycle' => null, 'latest' => $latest ?: null, 'eol' => null, 'note' => 'No se encontró la versión '.$version.' en los datos de fin de soporte.'];
+            return ['status' => 'sin_informacion', 'cycle' => null, 'latest' => $latest ?: null, 'eol' => null, 'note' => 'No se encontró la versión '.$version.' en los datos de fin de soporte.'] + self::noAdvice();
         }
         $eolRaw = $cycle['eol'] ?? false;
         $eol = is_string($eolRaw) ? Carbon::parse($eolRaw) : null;
@@ -362,7 +384,81 @@ class Technologies
             default => $eol ? 'Con soporte hasta el '.$eol->format('d/m/Y').'.' : 'Con soporte vigente.',
         };
 
-        return ['status' => $status, 'cycle' => (string) $cycle['cycle'], 'latest' => $latest ?: null, 'eol' => $eol?->toDateString() ?? ($eolRaw === true ? 'vencido' : null), 'note' => $note];
+        $row = ['status' => $status, 'cycle' => (string) $cycle['cycle'], 'latest' => $latest ?: null, 'eol' => $eol?->toDateString() ?? ($eolRaw === true ? 'vencido' : null), 'note' => $note]
+            + self::advise($cycles, $index, $status, $eol);
+        $row['action'] = self::actionText($row);
+
+        return $row;
+    }
+
+    /**
+     * S43-1 y S43-2 · Qué hacer con una versión: el mínimo seguro (el ciclo más cercano, más nuevo, con soporte por más de
+     * 6 meses), la recomendada (el ciclo de soporte largo más nuevo con soporte, o el último) y la prioridad con su plazo.
+     *
+     * @param  list<array<string, mixed>>  $cycles  de la más nueva a la más vieja
+     * @return array{priority: string, deadline: string|null, min_version: string|null, recommended_version: string|null, min_eol: string|null, recommended_eol: string|null, min_fix: string|null}
+     */
+    public static function advise(array $cycles, int $index, string $status, ?Carbon $eol): array
+    {
+        $supported = fn (array $c) => ($c['eol'] ?? false) === false || (is_string($c['eol']) && Carbon::parse($c['eol'])->gt(now()->addMonths(self::WARN_MONTHS)));
+        $label = fn (array $c) => (string) $c['cycle'].(isset($c['latest']) && (string) $c['latest'] !== (string) $c['cycle'] ? ' ('.$c['latest'].')' : '');
+        $until = fn (array $c) => is_string($c['eol'] ?? null) ? Carbon::parse($c['eol'])->toDateString() : null;
+
+        $min = null;
+        if (in_array($status, ['sin_soporte', 'por_vencer'], true)) {
+            for ($j = $index - 1; $j >= 0; $j--) {
+                if ($supported($cycles[$j])) {
+                    $min = $cycles[$j];
+                    break;
+                }
+            }
+        }
+        $recommended = null;
+        foreach (array_slice($cycles, 0, max(1, $index)) as $c) {
+            if (! empty($c['lts']) && ($c['lts'] === true || (is_string($c['lts']) && Carbon::parse($c['lts'])->isPast())) && $supported($c)) {
+                $recommended = $c;
+                break;
+            }
+        }
+        $recommended ??= $index > 0 ? $cycles[0] : null;
+        if ($min && $recommended && (string) $min['cycle'] === (string) $recommended['cycle']) {
+            $min = null; // el salto más corto ya es el recomendado: una sola opción
+        }
+
+        return [
+            'priority' => match ($status) {
+                'sin_soporte' => 'urgente',
+                'por_vencer' => 'antes',
+                'desactualizada' => 'planificar',
+                default => 'ninguna',
+            },
+            'deadline' => $status === 'por_vencer' ? $eol?->toDateString() : null,
+            'min_version' => $min ? $label($min) : null, 'min_eol' => $min ? $until($min) : null, 'min_fix' => $min ? (string) ($min['latest'] ?? $min['cycle']) : null,
+            'recommended_version' => in_array($status, ['al_dia'], true) || ! $recommended ? null : $label($recommended), 'recommended_eol' => $recommended ? $until($recommended) : null,
+        ];
+    }
+
+    /** @return array{priority: string, deadline: null, min_version: null, recommended_version: null, min_eol: null, recommended_eol: null, action: string} */
+    private static function noAdvice(): array
+    {
+        return ['priority' => 'revisar', 'deadline' => null, 'min_version' => null, 'recommended_version' => null, 'min_eol' => null, 'recommended_eol' => null, 'min_fix' => null,
+            'action' => 'Revisar a mano en la página del fabricante si esta versión sigue con soporte.'];
+    }
+
+    /** Texto de «Qué hacer», en una o dos frases. @param  array<string, mixed>  $r */
+    public static function actionText(array $r): string
+    {
+        $date = fn (?string $d) => $d ? Carbon::parse($d)->format('d/m/Y') : null;
+        $min = $r['min_version'] ? "Mínimo seguro: la {$r['min_version']}".($r['min_eol'] ? ', con soporte hasta el '.$date($r['min_eol']) : ', con soporte vigente').' (el salto más corto).' : '';
+        $rec = $r['recommended_version'] ? ($r['min_version'] ? ' Recomendada: ' : 'Recomendada: ')."la {$r['recommended_version']}".($r['recommended_eol'] ? ', con soporte hasta el '.$date($r['recommended_eol']) : '').'.' : '';
+
+        return match ($r['priority']) {
+            'urgente' => 'Actualizar cuanto antes'.($r['deadline'] ? ' (plazo del hallazgo: '.$date($r['deadline']).')' : '').'. '.trim($min.$rec),
+            'antes' => 'Actualizar antes del '.$date($r['deadline']).'. '.trim($min.$rec),
+            'planificar' => 'Sigue con soporte: planificar en los próximos meses el paso a la '.($r['recommended_version'] ?? $r['latest']).'.',
+            'revisar' => 'Revisar a mano en la página del fabricante si esta versión sigue con soporte.',
+            default => 'Nada por ahora.',
+        };
     }
 
     /**

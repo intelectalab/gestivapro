@@ -20,6 +20,7 @@ class TechnologyController extends ProjectBaseController
         return response()->json(['data' => [
             'rows' => array_map(fn ($r) => array_diff_key($r, ['asset_id' => 1]), $technologies->forProject($project)),
             'statuses' => Technologies::STATUS,
+            'priorities' => Technologies::PRIORITY,
             'can' => ['refresh' => ! $project->isArchived() && $this->projects->can(request()->user(), $project, 'sec_scan')],
         ]]);
     }

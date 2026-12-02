@@ -163,6 +163,65 @@ class TechnologiesTest extends TestCase
         $this->assertStringContainsString('Laravel', $html);
     }
 
+    /**
+     * S43 · Qué hacer con cada tecnología: el mínimo seguro (el salto más corto a una versión con más de 6 meses de soporte),
+     * la recomendada (la de soporte largo o la última), la prioridad y el plazo; y la sección «Recomendaciones» del informe.
+     */
+    public function test_each_technology_says_what_to_do_with_priority_and_deadline(): void
+    {
+        $this->postJson('/api/proyectos/PCL/seguridad/tecnologias/revisar')->assertOk();
+        $data = $this->getJson('/api/proyectos/PCL/seguridad/tecnologias')->assertOk()->json('data');
+        $rows = collect($data['rows'])->keyBy('name');
+        $this->assertSame('Urgente', $data['priorities']['urgente']);
+
+        // PHP 8.1: la 8.2 termina en menos de 6 meses, así que el mínimo seguro es la 8.3; la recomendada, la última (8.5).
+        $php = $rows['PHP'];
+        $this->assertSame(['urgente', '8.3 (8.3.27)', '8.5 (8.5.0)'], [$php['priority'], $php['min_version'], $php['recommended_version']]);
+        $this->assertStringContainsString('Mínimo seguro: la 8.3 (8.3.27), con soporte hasta el 31/12/2027 (el salto más corto). Recomendada: la 8.5 (8.5.0)', $php['action']);
+        $due = $this->asSystem(fn () => Finding::where('package', 'PHP')->value('due_on'));
+        $this->assertSame(Carbon::parse($due)->toDateString(), $php['deadline']); // el plazo de lo urgente es el del hallazgo
+        $this->assertStringContainsString('plazo del hallazgo', $php['action']);
+        $this->assertSame('8.3.27', $this->asSystem(fn () => Finding::where('package', 'PHP')->value('fixed_version'))); // versión corregida: el mínimo seguro
+        $this->assertStringContainsString('Qué hacer:', $this->asSystem(fn () => Finding::where('package', 'PHP')->value('description')));
+
+        // Laravel 9: la 12 termina pronto, el salto más corto ya es la 13 (una sola opción).
+        $this->assertSame([null, '13 (13.2.0)'], [$rows['Laravel']['min_version'], $rows['Laravel']['recommended_version']]);
+        $this->assertSame('al_dia', $rows['React']['status']);
+        $this->assertSame(['ninguna', 'Nada por ahora.'], [$rows['React']['priority'], $rows['React']['action']]);
+
+        $t = app(Technologies::class);
+        $soon = $t->evaluate('php', '8.2.10'); // por vencer: antes de su fin de soporte
+        $this->assertSame(['antes', '2026-12-31'], [$soon['priority'], $soon['deadline']]);
+        $this->assertStringStartsWith('Actualizar antes del 31/12/2026.', $soon['action']);
+        $old = $t->evaluate('php', '8.3');
+        $this->assertSame('planificar', $old['priority']);
+        $this->assertStringContainsString('planificar en los próximos meses el paso a la 8.5', $old['action']);
+        $this->assertSame('revisar', $t->evaluate('laravel', '4.2')['priority']);
+
+        // Si el producto tiene versión de soporte largo, esa es la recomendada (no la última).
+        $cycles = [
+            ['cycle' => '26', 'latest' => '26.1.0', 'eol' => '2029-04-30', 'lts' => false],
+            ['cycle' => '24', 'latest' => '24.11.0', 'eol' => '2028-04-30', 'lts' => '2025-10-28'],
+            ['cycle' => '22', 'latest' => '22.21.0', 'eol' => '2027-10-30', 'lts' => true],
+            ['cycle' => '20', 'latest' => '20.19.0', 'eol' => '2026-04-30', 'lts' => true],
+        ];
+        $advice = Technologies::advise($cycles, 3, 'sin_soporte', Carbon::parse('2026-04-30'));
+        $this->assertSame(['22 (22.21.0)', '24 (24.11.0)'], [$advice['min_version'], $advice['recommended_version']]);
+
+        // El informe trae la columna «Qué hacer» y la lista de recomendaciones, lo urgente primero.
+        $report = app(OrgContext::class)->runForOrg($this->org->id, fn () => app(ProjectReports::class)->readiness(Project::where('key', 'PCL')->firstOrFail(), $this->leader));
+        $tech = $report->snapshot['technologies'];
+        $this->assertSame('urgente', $tech['recommendations'][0]['priority']);
+        $this->assertNotContains('React', array_column($tech['recommendations'], 'name')); // lo que está al día no pide nada
+        $html = view('reports.partials.tecnologias', ['tech' => $tech])->render();
+        $this->assertStringContainsString('Qué hacer', $html);
+        $this->assertStringContainsString('Recomendaciones', $html);
+        $this->assertStringContainsString('Mínimo seguro: la 8.3', $html);
+        // Una foto de antes de S43 (sin esos datos) se sigue mostrando, sin la columna.
+        $legacy = ['rows' => [['name' => 'PHP', 'kind' => 'lenguaje', 'version' => '8.1', 'source' => 'Dockerfile', 'latest' => '8.5.0', 'eol' => '2025-12-31', 'status' => 'sin_soporte', 'note' => 'x']], 'unsupported' => 1, 'expiring' => 0];
+        $this->assertStringNotContainsString('Qué hacer', view('reports.partials.tecnologias', ['tech' => $legacy])->render());
+    }
+
     public function test_who_sees_and_who_refreshes_the_versions(): void
     {
         $dev = $this->addToProject('dev');
