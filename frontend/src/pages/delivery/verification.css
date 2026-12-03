@@ -7,6 +7,11 @@
 .vf-folders { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
 .vf-folders legend { font-weight: 600; padding: 0 4px; }
 .vf-folders label { display: inline-flex; align-items: center; gap: 6px; }
+.vf-tree { display: flex; flex-wrap: wrap; gap: 6px 16px; width: 100%; }
+.vf-folders:has(.vf-sub) .vf-tree { flex-direction: column; flex-wrap: nowrap; }
+.vf-folder { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vf-sub { border: 0; background: none; color: var(--brand-link); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0; text-decoration: underline; }
+.vf-sub-help { width: 100%; margin: 0; font-size: 12.5px; }
 .vf-selected { background: color-mix(in srgb, var(--brand) 6%, transparent); }
 .vf-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; }
 .vf-items { display: flex; flex-direction: column; gap: 10px; }
@@ -43,3 +48,6 @@
 .vf-mode label { display: inline-flex; align-items: center; gap: 6px; }
 .vf-by-ai { font-size: 13px; margin-top: 4px; }
 .vf-found { margin: 4px 0; }
+/* S45-2 · revisión en varias corridas */
+.vf-batches { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; background: var(--surface-alt); }
+.vf-batches ol { margin: 0; padding-left: 20px; }

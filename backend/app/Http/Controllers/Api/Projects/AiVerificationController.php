@@ -82,7 +82,7 @@ class AiVerificationController extends ProjectBaseController
         $scope = match ($kind) {
             'completa' => ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', []))),
                 'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request),
-                'note' => trim((string) $request->input('scope.note', '')) ?: null],
+                'note' => trim((string) $request->input('scope.note', '')) ?: null, 'batch' => $request->boolean('scope.batch')],
             'hallazgos' => $this->findingsScope($request),
             default => $this->progressScope($request, $project),
         };
@@ -351,6 +351,8 @@ class AiVerificationController extends ProjectBaseController
                 'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'reviewers' => $v->summary['reviewers'] ?? (isset($v->summary['second']) ? [$v->summary['second'] + ['id' => null, 'name' => 'Segundo revisor']] : []),
                 'mode' => $v->summary['mode'] ?? 'revision', 'by_ai' => $v->summary['by_ai'] ?? []],
             'cross' => (bool) ($v->scope['cross'] ?? false),
+            // S45-2: tanda de una revisión en varias corridas.
+            'batch' => is_array($v->scope['batch'] ?? null) ? ['index' => (int) $v->scope['batch']['index'], 'total' => (int) $v->scope['batch']['total'], 'skipped' => (int) ($v->scope['batch']['skipped'] ?? 0)] : null,
             'error' => $v->error, 'by' => $v->requester?->name, 'created_at' => $v->created_at?->toIso8601String(), 'finished_at' => $v->finished_at?->toIso8601String(),
         ];
     }

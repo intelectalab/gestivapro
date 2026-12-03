@@ -187,6 +187,9 @@ class Verification
         return $this->withCost([
             'files' => count($chosen), 'chars' => $chars, 'parts' => $parts, 'too_big' => $parts > self::MAX_PARTS, 'cross' => $reviewers->isNotEmpty(), 'reviewers' => $reviewers->count(),
             'folders' => collect($top)->take(30)->map(fn ($size, $dir) => ['folder' => $dir, 'parts' => max(1, (int) ceil($size / self::PART_CHARS))])->values()->all(),
+            'subfolders' => self::subfolders(array_values(array_filter($files, fn ($f) => self::reviewable($f['path'], $f['size'])))),
+            // S45-2: si pasa de 40 partes, cómo se repartiría en varias corridas.
+            'batches' => $parts > self::MAX_PARTS ? self::summarizeBatches(self::planBatches($chosen)) : null,
         ] + $this->spread($reviewers, $mode, $in, $parts * self::OUTPUT_TOKENS, $parts));
     }
 
@@ -236,6 +239,9 @@ class Verification
         $scope['cross'] = $reviewers->isNotEmpty();
         // S42-2: «en paralelo» necesita al menos otra IA; sin otras, es la revisión de siempre.
         $scope['mode'] = $kind !== 'avance' && $reviewers->isNotEmpty() ? CrossReview::mode($scope['mode'] ?? null) : 'revision';
+        if ($kind === 'completa' && ($scope['batch'] ?? null) === true) {
+            $scope = $this->batchScope($project, $scope, $reviewers);
+        }
         if ($kind === 'completa') {
             $scope['focus'] = ($scope['focus'] ?? 'codigo') === 'pantallas' ? 'pantallas' : 'codigo';
             $note = isset($scope['note']) ? self::clean(Str::limit(trim((string) $scope['note']), self::MAX_NOTE, '')) : '';
@@ -972,6 +978,143 @@ class Verification
         }
         $verification->forceFill(['status' => 'terminado', 'finished_at' => now()])->save();
         $this->summarize($verification);
+        $batch = $verification->scope['batch'] ?? null;
+        if ($verification->kind === 'completa' && is_array($batch) && (int) $batch['index'] < (int) $batch['total']) {
+            $id = $verification->id;
+            DB::afterCommit(fn () => $this->startNextBatch($id));
+        }
+    }
+
+    // ———————————————————————————————————————————— S45-2: varias corridas
+
+    /**
+     * Reparte los archivos elegidos en tandas de hasta MAX_PARTS partes. Una carpeta que pasa del máximo se abre en sus
+     * subcarpetas (hasta 5 niveles); los archivos sueltos de esa carpeta grande no entran (se cuentan en «skipped»).
+     * Las piezas se juntan en tandas, de la más grande a la más chica, sin pasar el máximo.
+     *
+     * @param  list<array{path: string, size: int}>  $files  ya filtrados (revisables y en las carpetas elegidas)
+     * @return array{groups: list<list<string>>, parts: list<int>, skipped: int, too_big: list<string>}
+     */
+    public static function planBatches(array $files): array
+    {
+        $units = [];
+        $skipped = 0;
+        $tooBig = [];
+        $walk = function (string $prefix, array $list, int $depth) use (&$walk, &$units, &$skipped, &$tooBig): void {
+            $parts = self::countParts($list);
+            if ($parts <= self::MAX_PARTS) {
+                $units[] = ['folder' => $prefix, 'parts' => $parts, 'files' => $list];
+
+                return;
+            }
+            if ($prefix === '(raíz)' || $depth >= 5) {
+                $tooBig[] = $prefix;
+
+                return;
+            }
+            $children = [];
+            foreach ($list as $f) {
+                $rest = substr($f['path'], strlen($prefix) + 1);
+                if (! str_contains($rest, '/')) {
+                    $skipped++; // archivo suelto dentro de una carpeta demasiado grande
+
+                    continue;
+                }
+                $children[$prefix.'/'.strstr($rest, '/', true)][] = $f;
+            }
+            foreach ($children as $child => $childFiles) {
+                $walk($child, $childFiles, $depth + 1);
+            }
+        };
+        $top = [];
+        foreach ($files as $f) {
+            $top[str_contains($f['path'], '/') ? strstr($f['path'], '/', true) : '(raíz)'][] = $f;
+        }
+        foreach ($top as $folder => $list) {
+            $walk((string) $folder, $list, 1);
+        }
+
+        usort($units, fn ($a, $b) => $b['parts'] <=> $a['parts']);
+        $groups = [];
+        foreach ($units as $u) {
+            $placed = false;
+            foreach ($groups as $i => $g) {
+                if (self::countParts([...$g['files'], ...$u['files']]) <= self::MAX_PARTS) {
+                    $groups[$i]['folders'][] = $u['folder'];
+                    $groups[$i]['files'] = [...$g['files'], ...$u['files']];
+                    $placed = true;
+                    break;
+                }
+            }
+            if (! $placed) {
+                $groups[] = ['folders' => [$u['folder']], 'files' => $u['files']];
+            }
+        }
+
+        return ['groups' => array_map(fn ($g) => $g['folders'], $groups), 'parts' => array_map(fn ($g) => self::countParts($g['files']), $groups), 'skipped' => $skipped, 'too_big' => $tooBig];
+    }
+
+    /** @param  array{groups: list<list<string>>, parts: list<int>, skipped: int, too_big: list<string>}  $plan */
+    private static function summarizeBatches(array $plan): array
+    {
+        return ['count' => count($plan['groups']), 'parts' => $plan['parts'], 'folders' => $plan['groups'], 'skipped' => $plan['skipped'], 'too_big' => $plan['too_big']];
+    }
+
+    /**
+     * Prepara la primera tanda: reparte, revisa el tope mensual con el total y deja el plan en el alcance.
+     *
+     * @param  array<string, mixed>  $scope
+     * @return array<string, mixed>
+     */
+    private function batchScope(Project $project, array $scope, Collection $reviewers): array
+    {
+        $asset = SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->find((int) ($scope['asset_id'] ?? 0));
+        if (! $asset) {
+            throw new RuntimeException('Elige el repositorio o el ZIP del proyecto que se va a revisar (Seguridad › Activos).');
+        }
+        $folders = self::normalizeFolders((array) ($scope['folders'] ?? []));
+        $files = array_values(array_filter($this->assetFiles($project, $asset), fn ($f) => self::reviewable($f['path'], $f['size']) && self::inFolders($f['path'], $folders)));
+        $plan = self::planBatches($files);
+        if ($plan['too_big'] !== []) {
+            throw new RuntimeException('La carpeta '.implode(', ', $plan['too_big']).' sigue pasando de '.self::MAX_PARTS.' partes aunque se abra en subcarpetas: revísala con un ZIP más chico.');
+        }
+        if (count($plan['groups']) > 10) {
+            throw new RuntimeException('Serían '.count($plan['groups']).' corridas: elige menos carpetas (hasta 10 corridas seguidas).');
+        }
+        $total = $this->estimateFull($project, $asset, $folders, $reviewers, CrossReview::mode($scope['mode'] ?? null));
+        $cap = $this->budget->cap();
+        if ($cap > 0 && $this->budget->usedThisMonth() + $total['tokens'] > $cap) {
+            throw new RuntimeException('Las '.count($plan['groups']).' corridas juntas ('.number_format($total['tokens'], 0, ',', '.').' tokens) pasarían el tope mensual de IA. Elige menos carpetas o pide al Administrador que suba el tope.');
+        }
+        $scope['folders'] = $plan['groups'][0];
+        $scope['batch'] = ['id' => (string) Str::uuid(), 'index' => 1, 'total' => count($plan['groups']), 'groups' => $plan['groups'], 'skipped' => $plan['skipped'], 'tokens' => $total['tokens']];
+
+        return $scope;
+    }
+
+    /** Terminó una tanda: arranca la siguiente con el mismo pedido. Si no puede, lo anota en la que terminó. */
+    public function startNextBatch(int $verificationId): void
+    {
+        $done = AiVerification::with('project')->find($verificationId);
+        $batch = $done?->scope['batch'] ?? null;
+        if (! $done || ! is_array($batch) || (int) $batch['index'] >= (int) $batch['total']) {
+            return;
+        }
+        $scope = $done->scope;
+        $scope['batch']['index'] = (int) $batch['index'] + 1;
+        $scope['folders'] = $batch['groups'][$batch['index']] ?? [];
+        $user = User::find($done->requested_by);
+        try {
+            if (! $user) {
+                throw new RuntimeException('quien la pidió ya no está en la organización.');
+            }
+            $this->start($done->project, 'completa', $scope, $user);
+        } catch (RuntimeException $e) {
+            $summary = (array) $done->fresh()->summary;
+            $summary['part_errors'] = [...(array) ($summary['part_errors'] ?? []), 'No se pudo empezar la tanda '.$scope['batch']['index'].' de '.$batch['total'].': '.$e->getMessage()];
+            $done->forceFill(['summary' => $summary])->save();
+            Activities::log($done->project, null, 'ai.verification', 'Revisión por tandas detenida en la tanda '.$scope['batch']['index'].': '.$e->getMessage());
+        }
     }
 
     public function summarize(AiVerification $verification): void
@@ -1164,6 +1307,46 @@ class Verification
     public static function reviewable(string $path, int $size): bool
     {
         return $size > 0 && $size <= self::MAX_FILE_BYTES && ! preg_match(self::SKIP, $path);
+    }
+
+    /**
+     * Subcarpetas de cada carpeta que tiene más de una parte (hasta 4 niveles y 30 por carpeta, las más grandes primero):
+     * así un repositorio con una carpeta enorme (por ejemplo apps con 79 partes) se puede revisar por tandas eligiendo
+     * apps/web, apps/api… Los archivos sueltos dentro de la carpeta grande solo entran si se elige la carpeta entera.
+     *
+     * @param  list<array{path: string, size: int}>  $files
+     * @return array<string, list<array{folder: string, parts: int}>>
+     */
+    public static function subfolders(array $files, int $maxDepth = 4): array
+    {
+        $sizes = [];
+        foreach ($files as $f) {
+            $dirs = explode('/', $f['path']);
+            array_pop($dirs);
+            for ($depth = 1; $depth <= min(count($dirs), $maxDepth); $depth++) {
+                $dir = implode('/', array_slice($dirs, 0, $depth));
+                $sizes[$dir] = ($sizes[$dir] ?? 0) + $f['size'];
+            }
+        }
+        $parts = fn (int $size) => max(1, (int) ceil($size / self::PART_CHARS));
+        $children = [];
+        foreach ($sizes as $dir => $size) {
+            if (! str_contains($dir, '/')) {
+                continue;
+            }
+            $parent = substr($dir, 0, (int) strrpos($dir, '/'));
+            if ($parts($sizes[$parent]) > 1) {
+                $children[$parent][$dir] = $size;
+            }
+        }
+        $out = [];
+        foreach ($children as $parent => $list) {
+            arsort($list);
+            $out[$parent] = collect($list)->take(30)->map(fn ($size, $dir) => ['folder' => (string) $dir, 'parts' => $parts($size)])->values()->all();
+        }
+        ksort($out);
+
+        return $out;
     }
 
     /** @param  list<string>  $folders */

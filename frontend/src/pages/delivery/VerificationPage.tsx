@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
@@ -20,6 +20,8 @@ type AiRef = { name: string; provider: string | null; model: string | null }
 /** S42: tokens y costo de cada IA en la estimación (y en el resumen de la corrida). */
 type ByAi = AiRef & { input_tokens: number; output_tokens: number; tokens: number; price_in: number | null; price_out: number | null; usd: number | null }
 export type Run = {
+  /** S45-2: tanda de una revisión en varias corridas. */
+  batch?: { index: number; total: number; skipped: number } | null
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
   scope?: { focus?: Focus | null } | null
@@ -53,7 +55,9 @@ export type Data = {
   can: { progress: boolean; full: boolean; findings?: boolean; triage?: boolean }
 }
 type Severity = 'critica' | 'alta' | 'media' | 'baja'
-type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
+type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; batches?: Batches | null; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
+/** S45-2: cómo se repartiría en varias corridas lo que pasa de 40 partes. */
+type Batches = { count: number; parts: number[]; folders: string[][]; skipped: number; too_big: string[] }
 type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance'
 export type Started = (message: string, id: number) => Promise<void>
 
@@ -180,6 +184,7 @@ export function VerificationPage() {
                           <td>{when(r.created_at)}</td>
                           <td>
                             {analysisName(r)}{revs ? <span className="muted"> · con {plural(revs, 'otra IA', 'otras IA')}{r.summary.mode === 'paralelo' ? ' · en paralelo' : ''}</span> : null}
+                            {r.batch && <span className="muted"> · tanda {r.batch.index} de {r.batch.total}</span>}
                             {sum && <div className="muted vf-run-sum">{sum}</div>}
                           </td>
                           <td><Chip tone={STATUS[r.status]?.[1] ?? 'gris'}>{STATUS[r.status]?.[0] ?? r.status}</Chip></td>
@@ -324,6 +329,8 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   const [asset, setAsset] = useState(first ? String(first.id) : '')
   const [note, setNote] = useState('')
   const [folders, setFolders] = useState<string[]>([])
+  // Carpetas abiertas o cerradas a mano (las de más de 40 partes empiezan abiertas).
+  const [flipped, setFlipped] = useState<string[]>([])
   const [reviewers, setReviewers] = useState<number[]>([])
   const [mode, setMode] = useState<CrossMode>('revision')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
@@ -345,21 +352,52 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
       setEstimate(e)
     } catch (e) { setError(readError(e).message); setEstimate(null) } finally { setBusy(false) }
   }
-  async function start() {
+  async function start(batch = false) {
     setBusy(true); setError(null)
     try {
-      const r = (await api.post<{ data: Run; message: string }>(`/proyectos/${project.key}/verificacion-ia`, { kind: 'completa', scope: scope(folders), confirm: true })).data
+      const r = (await api.post<{ data: Run; message: string }>(`/proyectos/${project.key}/verificacion-ia`, { kind: 'completa', scope: { ...scope(folders), batch }, confirm: true })).data
       setEstimate(null); setFolders([]); setNote('')
       await onStarted(r.message, r.data.id)
     } catch (e) { setError(readError(e).message) } finally { setBusy(false) }
   }
   function toggle(folder: string) {
-    const next = folders.includes(folder) ? folders.filter((f) => f !== folder) : [...folders, folder]
+    // Elegir una carpeta quita sus subcarpetas (ya van dentro) y elegir una subcarpeta quita la carpeta que la contiene.
+    const next = folders.includes(folder)
+      ? folders.filter((f) => f !== folder)
+      : [...folders.filter((f) => !f.startsWith(`${folder}/`) && !folder.startsWith(`${f}/`)), folder]
     setFolders(next)
     void calc(next)
   }
-  const reset = () => { setEstimate(null); setFolders([]) }
+  const reset = () => { setEstimate(null); setFolders([]); setFlipped([]) }
+  const isOpen = (f: { folder: string; parts: number }) => flipped.includes(f.folder) !== f.parts > 40
+  const flip = (folder: string) => setFlipped((l) => (l.includes(folder) ? l.filter((x) => x !== folder) : [...l, folder]))
+  const folderRows = (list: { folder: string; parts: number }[], depth: number): ReactNode[] =>
+    list.flatMap((f) => {
+      const children = estimate?.subfolders?.[f.folder] ?? []
+      const name = depth === 0 ? f.folder : f.folder.slice(f.folder.lastIndexOf('/') + 1)
+      const open = children.length > 0 && isOpen(f)
+      return [
+        <div key={f.folder} className="vf-folder" style={{ paddingLeft: depth * 22 }}>
+          <label><input type="checkbox" checked={folders.includes(f.folder)} disabled={busy} onChange={() => toggle(f.folder)} /> {name} <span className="muted">({f.parts} {f.parts === 1 ? 'parte' : 'partes'})</span></label>
+          {children.length > 0 && (
+            <button type="button" className="vf-sub" aria-expanded={open} onClick={() => flip(f.folder)}>
+              {open ? 'Ocultar subcarpetas' : `Ver subcarpetas (${children.length})`}
+            </button>
+          )}
+        </div>,
+        ...(open ? folderRows(children, depth + 1) : []),
+      ]
+    })
   const showFolders = estimate?.folders && (estimate.too_big || folders.length > 0 || screens)
+  // S45-3: por qué no se puede correr, con la carpeta que se pasa del máximo.
+  const allFolders = [...(estimate?.folders ?? []), ...Object.values(estimate?.subfolders ?? {}).flat()]
+  const partsOf = (folder: string) => allFolders.find((f) => f.folder === folder)?.parts ?? 0
+  const big = (folders.length ? folders : (estimate?.folders ?? []).map((f) => f.folder)).filter((f) => partsOf(f) > 40)
+  const tooBigReason = !estimate?.too_big ? null
+    : big.length
+      ? `${big.map((f) => `«${f}» sola tiene ${partsOf(f)} partes`).join(' y ')} y el máximo por corrida es 40: ábrela con «Ver subcarpetas» para elegir una parte, o revisa todo en varias corridas.`
+      : `Lo elegido suma ${estimate.parts} partes y el máximo por corrida es 40: quita alguna carpeta o revisa todo en varias corridas.`
+  const batches = estimate?.too_big && estimate.batches && estimate.batches.too_big.length === 0 && estimate.batches.count <= 10 ? estimate.batches : null
 
   return (
     <Card title={screens ? 'Revisión de pantallas' : 'Revisión del código'}>
@@ -379,18 +417,34 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
           {showFolders && (
             <fieldset className="vf-folders">
               <legend>{estimate.too_big ? 'Son más de 40 partes: elige solo algunas carpetas.' : screens && folders.length === 0 ? 'Carpetas (sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
-              {estimate.folders?.map((f) => (
-                <label key={f.folder}><input type="checkbox" checked={folders.includes(f.folder)} disabled={busy} onChange={() => toggle(f.folder)} /> {f.folder} <span className="muted">({f.parts} {f.parts === 1 ? 'parte' : 'partes'})</span></label>
-              ))}
+              {estimate.too_big && <p className="muted vf-sub-help">Si una carpeta sola pasa de 40 partes, elige sus subcarpetas y revísala por tandas (por ejemplo, primero apps/web y después apps/api).</p>}
+              <div className="vf-tree">{folderRows(estimate.folders ?? [], 0)}</div>
             </fieldset>
           )}
         </>
+      )}
+      {tooBigReason && <Notice tone="info">{tooBigReason}</Notice>}
+      {batches && (
+        <div className="vf-batches" role="group" aria-label="Revisión en varias corridas">
+          <b>En varias corridas: {batches.count} {batches.count === 1 ? 'corrida' : 'corridas'}, una después de otra</b>
+          <ol>
+            {batches.folders.map((list, i) => <li key={i}>{list.join(', ')} <span className="muted">({batches.parts[i]} {batches.parts[i] === 1 ? 'parte' : 'partes'})</span></li>)}
+          </ol>
+          <span className="muted">Cuando termina una, empieza sola la siguiente. El costo de todas juntas es el de arriba y debe caber en el tope mensual.{batches.skipped ? ` ${batches.skipped === 1 ? '1 archivo suelto' : `${batches.skipped} archivos sueltos`} dentro de las carpetas grandes no ${batches.skipped === 1 ? 'entra' : 'entran'} (si importa, elige esa carpeta sola).` : ''}</span>
+        </div>
+      )}
+      {estimate?.too_big && estimate.batches && estimate.batches.too_big.length > 0 && (
+        <Notice>La carpeta {estimate.batches.too_big.join(', ')} pasa de 40 partes aunque se abra en subcarpetas: revísala con un ZIP más chico.</Notice>
       )}
       {error && <Notice>{error}</Notice>}
       {!data.can.full && <p className="muted vf-help">La pide solo quien lidera el proyecto, porque es la que más cuesta.</p>}
       <div className="vf-actions">
         {!estimate ? <Button disabled={disabled} onClick={() => void calc(folders, true)}>Calcular costo</Button>
-          : <><Button onClick={reset}>Cancelar</Button><Button variant="primary" disabled={disabled || estimate.too_big || estimate.parts === 0} onClick={() => void start()}>Correr revisión</Button></>}
+          : <>
+            <Button onClick={reset}>Cancelar</Button>
+            {batches && <Button disabled={disabled} onClick={() => void start(true)}>Revisar todo en varias corridas ({batches.count})</Button>}
+            <Button variant="primary" disabled={disabled || estimate.too_big || estimate.parts === 0} onClick={() => void start()}>Correr revisión</Button>
+          </>}
       </div>
     </Card>
   )
