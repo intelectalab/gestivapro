@@ -4,21 +4,32 @@ import { EmptyState } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
 import { projectNav } from '../../layout/navigation'
 import { api, readError } from '../../lib/api'
-import { METHODOLOGY, ProjectContext, useProject, type ProjectDetail } from '../../lib/projects'
+import { METHODOLOGY, ProjectContext, useProject, type ProjectDetail, type ProjectHeader } from '../../lib/projects'
 import { initials } from '../../lib/session'
 import { useAppearance } from '../../lib/useAppearance'
 import { NewIssueButton } from './NewIssueModal'
+import { ProjectHero } from './ProjectHero'
 
 /** Carga el proyecto de la dirección (/proyectos/PCL/…) y lo comparte con todas sus pantallas. */
 export function ProjectRoute() {
   const { key = '' } = useParams()
   const [project, setProject] = useState<ProjectDetail | null>(null)
+  const [header, setHeader] = useState<ProjectHeader | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // La cabecera (sello y cifras) se pide aparte: si falla, el proyecto se usa igual, sin sello.
+  const loadHeader = useCallback(() => {
+    api
+      .get<{ data: ProjectHeader }>(`/proyectos/${encodeURIComponent(key)}/cabecera`)
+      .then(({ data }) => setHeader(data.data))
+      .catch(() => setHeader(null))
+  }, [key])
 
   const reload = useCallback(async () => {
     const { data } = await api.get<{ data: ProjectDetail }>(`/proyectos/${encodeURIComponent(key)}`)
     setProject(data.data)
-  }, [key])
+    loadHeader()
+  }, [key, loadHeader])
 
   useEffect(() => {
     let alive = true
@@ -26,12 +37,13 @@ export function ProjectRoute() {
       .get<{ data: ProjectDetail }>(`/proyectos/${encodeURIComponent(key)}`)
       .then(({ data }) => alive && (setProject(data.data), setError(null)))
       .catch((e) => alive && setError(readError(e).message))
+    loadHeader()
     return () => {
       alive = false
     }
-  }, [key])
+  }, [key, loadHeader])
 
-  const value = useMemo(() => (project ? { project, reload, can: (p: string) => project.permissions.includes(p) } : null), [project, reload])
+  const value = useMemo(() => (project ? { project, header, reload, can: (p: string) => project.permissions.includes(p) } : null), [project, header, reload])
 
   if (error) {
     return (
@@ -54,15 +66,17 @@ export function ProjectRoute() {
 
 /** Marco de las pantallas de un proyecto: menú del proyecto, miga «Proyectos › nombre» y botón «+ Nueva incidencia». */
 export function ProjectShell({ title, tabs, actions, children }: { title: string; tabs?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  const { project } = useProject()
+  const { project, header } = useProject()
   const { display_name } = useAppearance()
+  const findings = header?.findings
 
   return (
     <AppShell
       crumb={`Proyectos › ${project.name}`}
       title={title}
       tabs={tabs}
-      nav={projectNav(project.key)}
+      hero={<ProjectHero project={project} header={header} />}
+      nav={projectNav(project.key, findings ? { seguridad: { count: findings.open, bad: findings.critical > 0 } } : {})}
       navContext={
         <Link className="tf-ctx" to={`/proyectos/${project.key}/resumen`}>
           <span className="av">{initials(project.name)}</span>

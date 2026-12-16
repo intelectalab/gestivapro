@@ -47,6 +47,7 @@ function Sidebar({ open, items, context }: { open: boolean; items?: NavItem[]; c
               return Icon ? <Icon aria-hidden="true" /> : null
             })()}
             <span>{label(item.labelKey, item.label)}</span>
+            {item.count ? <span className={`nv-count${item.countBad ? ' bad' : ''}`} aria-label={`${item.count} abiertos`}>{item.count > 99 ? '99+' : item.count}</span> : null}
           </NavLink>
         )
       })}
@@ -123,7 +124,7 @@ function SubNav({ children }: { children: ReactNode }) {
   )
 }
 
-export function AppShell({ crumb, title, actions, search, tabs, nav, navContext, children }: { crumb: string; title: string; actions?: ReactNode; search?: ReactNode; tabs?: ReactNode; nav?: NavItem[]; navContext?: ReactNode; children: ReactNode }) {
+export function AppShell({ crumb, title, actions, search, tabs, hero, nav, navContext, children }: { crumb: string; title: string; actions?: ReactNode; search?: ReactNode; tabs?: ReactNode; hero?: ReactNode; nav?: NavItem[]; navContext?: ReactNode; children: ReactNode }) {
   const { pathname } = useLocation()
   // El menú del celular queda abierto solo en la página donde se abrió: al navegar se cierra.
   const [openOn, setOpenOn] = useState<string | null>(null)
@@ -153,6 +154,7 @@ export function AppShell({ crumb, title, actions, search, tabs, nav, navContext,
           <NoticeBell />
           <UserMenu />
         </header>
+        {hero}
         <PlanBanner />
         {tabs && <SubNav>{tabs}</SubNav>}
         <main className="tf-main">{children}</main>

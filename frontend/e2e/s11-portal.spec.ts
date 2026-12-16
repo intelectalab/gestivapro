@@ -59,7 +59,7 @@ test('la verificación pública funciona sin sesión y un código inventado no e
   await expect(page.getByTestId('estado-informe')).toContainText('Vigente', { timeout: 15000 })
   await expect(page.getByRole('heading', { name: 'Informe AUD-2026-005' })).toBeVisible()
   await expect(page.getByText('Comercial Andina SAC')).toBeVisible()
-  await expect(page.getByText('Con observaciones')).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: 'Con observaciones' })).toBeVisible()
   await expect(page.getByText(/Compara la huella con la del PDF/)).toBeVisible()
   await expect(page.getByText(/Acceso a fichas/)).toHaveCount(0)
 

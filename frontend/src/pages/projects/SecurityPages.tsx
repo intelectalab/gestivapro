@@ -154,7 +154,7 @@ export function SecurityShell({ slug, title, intro, actions, children }: { slug:
 
 function StatCard({ value, label, sub, color }: { value: ReactNode; label: string; sub?: ReactNode; color: string }) {
   return (
-    <div className="card kpi" style={{ borderLeftColor: color }}>
+    <div className="card kpi" style={{ boxShadow: `inset 0 3px 0 ${color}` }}>
       <b>{value}</b>
       <span>{label}</span>
       {sub && <small className="muted" style={{ fontSize: 12 }}>{sub}</small>}

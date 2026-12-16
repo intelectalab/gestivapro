@@ -348,6 +348,7 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
 
             Route::prefix('proyectos/{project}')->group(function () {
                 Route::get('/', [ProjectController::class, 'show'])->name('api.projects.show');
+                Route::get('/cabecera', [ProjectController::class, 'header'])->name('api.projects.header');
                 Route::put('/', [ProjectController::class, 'update'])->name('api.projects.update');
                 Route::delete('/', [ProjectController::class, 'destroy'])->name('api.projects.destroy');
                 Route::post('/plantilla', [ProjectController::class, 'storeTemplate'])->name('api.projects.template');

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { Notice } from '../../components/feedback'
 import { Button, Chip, EmptyState, type ChipTone } from '../../components/ui'
+import { Seal, type SealTone } from '../../components/Seal'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
@@ -86,8 +87,11 @@ function AuditCard({ a }: { a: PortalAudit }) {
   const r = a.report
   const tone: ChipTone = r ? (r.state === 'revocado' ? 'crit' : VERDICT_TONE[r.verdict] ?? 'gris') : 'gris'
   const label = r ? (r.state === 'revocado' ? 'Revocado' : VERDICTS[r.verdict] ?? r.verdict) : STATUSES[a.status] ?? a.status
+  const sealTone: SealTone = !r ? 'neutro' : r.state === 'revocado' ? 'rojo' : ({ aprobado: 'verde', observaciones: 'ambar', no_aprobado: 'rojo' } as Record<string, SealTone>)[r.verdict] ?? 'neutro'
   return (
-    <section className="card ap-card" data-testid={`portal-${a.code}`}>
+    <section className="card ap-card ap-sealed" data-testid={`portal-${a.code}`}>
+      <Seal tone={sealTone} size={104} value={r ? score(r.score) : `${a.progress}%`} caption={r ? 'puntaje' : 'avance'} ring={`INFORME ${a.code} · ${label.toUpperCase()} · `} label={`${a.code}: ${label}`} />
+      <div className="ap-sealed-body">
       <div className="ap-card-head"><b>{a.title}</b><Chip tone={tone}>{label}</Chip></div>
       {r ? (
         <>
@@ -107,6 +111,7 @@ function AuditCard({ a }: { a: PortalAudit }) {
           <Link className="ap-more" to={`/portal/${a.id}`}>Comentarios con el auditor</Link>
         </>
       )}
+      </div>
     </section>
   )
 }

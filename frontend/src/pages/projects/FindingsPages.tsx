@@ -144,8 +144,33 @@ export function FindingsTab() {
     setSel([])
   }
 
+  // Rediseño «sello»: filtros rápidos de un toque sobre los mismos parámetros de la dirección.
+  const only = (changes: Record<string, string>) => {
+    const next = new URLSearchParams()
+    Object.entries(changes).forEach(([k, v]) => v && next.set(k, v))
+    setParams(next, { replace: true })
+    setSel([])
+  }
+  const priority = params.get('priority') ?? ''
+  const sla = params.get('sla') ?? ''
+  const plain = FILTERS.every((k) => k === 'status' || !params.get(k))
+  const quick = [
+    { label: 'Abiertos', count: data?.counts.abiertos, on: status === 'abiertos' && plain, go: () => only({}) },
+    { label: 'Críticos', on: status === 'abiertos' && priority === 'critica' && !sla, go: () => only({ priority: 'critica' }) },
+    { label: 'Fuera de plazo', on: status === 'abiertos' && sla === 'vencidos' && !priority, go: () => only({ sla: 'vencidos' }) },
+    { label: 'Vencen en 7 días', on: status === 'abiertos' && sla === '7dias' && !priority, go: () => only({ sla: '7dias' }) },
+    { label: 'Por verificar', count: data?.counts.corregido, on: status === 'corregido' && FILTERS.every((k) => k === 'status' || !params.get(k)), go: () => only({ status: 'corregido' }) },
+  ]
+
   return (
     <SecurityShell slug="hallazgos" intro="Lo que encontraron los escaneos, consolidado por activo. Un hallazgo solo se cierra cuando el escaneo ya no lo encuentra.">
+      <div className="quick-filters" role="group" aria-label="Filtros rápidos">
+        {quick.map((q) => (
+          <button key={q.label} type="button" className={`qf${q.on ? ' on' : ''}`} aria-pressed={q.on} onClick={q.go}>
+            {q.label}{q.count !== undefined ? ` (${q.count})` : ''}
+          </button>
+        ))}
+      </div>
       <section className="card" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '14px 16px' }}>
         <select className="in" aria-label="Estado" value={status} onChange={(e) => setFilter('status', e.target.value === 'abiertos' ? '' : e.target.value)} style={{ width: 'auto', maxWidth: 260 }}>
           {STATUS_FILTER.map(([k, l]) => (
@@ -214,7 +239,7 @@ export function FindingsTab() {
                 rows.map((r) => {
                   const [slaText, slaTone] = slaInfo(r.due_on, isOpen(r.status))
                   return (
-                    <tr key={r.id}>
+                    <tr key={r.id} className={`row-${r.priority === 'critica' ? 'crit' : r.priority}`}>
                       <td>{data?.can.triage && <input type="checkbox" aria-label={`Seleccionar hallazgo ${r.id}`} checked={sel.includes(r.id)} onChange={() => setSel(sel.includes(r.id) ? sel.filter((x) => x !== r.id) : [...sel, r.id])} />}</td>
                       <td style={{ minWidth: 240 }}>
                         <Link to={`${r.id}`} style={{ fontWeight: 600 }}>{r.title}</Link>

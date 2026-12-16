@@ -183,14 +183,14 @@ export function PaymentsPage() {
                 hint={secretHint(data?.mifact.token ?? null)} error={fields.token} onChange={(e) => setMf({ ...mf, token: e.target.value })} />
               <TextField label="Dirección del servicio" value={String(mf.base_url)} maxLength={300} hint="La que entrega Mifact. La de demostración empieza con https://demo.mifact.net.pe." error={fields.base_url} onChange={(e) => setMf({ ...mf, base_url: e.target.value })} />
             </div>
-            <h3 className="muted" style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', margin: '6px 0 0' }}>Emisor</h3>
+            <h3 className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>Emisor</h3>
             <div className="grid-form">
               {MIFACT_FIELDS.map(([k, label, o]) => (
                 <TextField key={k} label={label} value={String(mf[k] ?? '')} maxLength={o.max} inputMode={o.mode} error={fields[k]}
                   onChange={(e) => setMf({ ...mf, [k]: o.mode ? e.target.value.replace(/\D/g, '') : e.target.value })} />
               ))}
             </div>
-            <h3 className="muted" style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', margin: '6px 0 0' }}>Series</h3>
+            <h3 className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>Series</h3>
             <div className="grid-form">
               {SERIES_FIELDS.map(([k, label]) => (
                 <TextField key={k} label={label} value={String(mf[k] ?? '')} maxLength={4} error={fields[k]} onChange={(e) => setMf({ ...mf, [k]: e.target.value.toUpperCase() })} />

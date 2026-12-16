@@ -36,7 +36,7 @@ test('la líder arma versión y requisito, aprueba la fase, registra un desplieg
     await page.getByRole('button', { name: 'Crear y abrir' }).click()
     await expect(page.getByRole('heading', { name: new RegExp(title) })).toBeVisible()
   }
-  await page.getByLabel('Versión').selectOption({ label: '1.0' })
+  await page.getByLabel('Versión', { exact: true }).selectOption({ label: '1.0' })
   await page.getByRole('button', { name: `${KEY}-1` }).click()
   await expect(page.getByRole('button', { name: `${KEY}-1` })).toHaveAttribute('aria-pressed', 'true')
 

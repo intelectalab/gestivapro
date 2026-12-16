@@ -1,0 +1,48 @@
+/* Rediseño «sello» (16/12/2026): el sello del Estándar mínimo y la cabecera de los proyectos. */
+.seal { position: relative; flex: none; --seal: var(--text-muted); --seal-bg: var(--surface-alt); }
+.seal-rojo { --seal: var(--chip-crit); --seal-bg: var(--chip-crit-bg); }
+.seal-ambar { --seal: var(--chip-alta); --seal-bg: var(--chip-alta-bg); }
+.seal-verde { --seal: var(--chip-ok); --seal-bg: var(--chip-ok-bg); }
+.seal svg { width: 100%; height: 100%; display: block; }
+.seal-outer { fill: var(--seal-bg); stroke: var(--seal); stroke-width: 2; }
+.seal-inner { fill: var(--surface); stroke: var(--seal); stroke-width: 1; stroke-dasharray: 2 3; }
+.seal-ring { fill: var(--seal); font: 700 10.5px var(--font-title); }
+.seal-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.seal-center b { font: 800 calc(var(--seal-size, 140px) * 0.165) / 1 var(--font-title); color: var(--seal); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.seal-center span { font-size: 10.5px; line-height: 1.2; color: var(--text-2); margin-top: 3px; max-width: 50%; }
+a.seal-link { display: block; border-radius: 50%; text-decoration: none; transition: transform 0.15s; }
+a.seal-link:hover { transform: rotate(-4deg); }
+@media (prefers-reduced-motion: reduce) { a.seal-link:hover { transform: none; } }
+
+/* Cabecera del proyecto: clave, nombre, estado en una frase y cuatro cifras; el sello a la derecha. */
+.p-hero { background: var(--surface); padding: 22px 32px 0; display: flex; gap: 28px; align-items: flex-end; justify-content: space-between; }
+.p-hero-main { min-width: 0; flex: 1; }
+.p-hero-key { font: 800 13px var(--font-title); color: var(--brand-link); letter-spacing: 0.02em; }
+.p-hero-name { font: 700 30px / 1.12 var(--font-title); letter-spacing: -0.02em; margin: 2px 0 6px; overflow-wrap: anywhere; }
+.p-hero-say { margin: 0 0 14px; color: var(--text-2); max-width: 70ch; }
+.p-hero-say.bad { color: var(--chip-crit); font-weight: 500; }
+.p-hero-facts { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0 0 18px; padding: 0; list-style: none; }
+.p-hero-facts li { display: flex; flex-direction: column; }
+.p-hero-facts b { font: 700 21px / 1.2 var(--font-title); }
+.p-hero-facts b.bad { color: var(--chip-crit); }
+.p-hero-facts span { font-size: 12.5px; color: var(--text-muted); }
+.p-hero .seal { margin-bottom: 14px; }
+.tf-top:has(+ .p-hero) { border-bottom-color: var(--line); }
+
+@media (max-width: 720px) {
+  .p-hero { padding: 16px 16px 0; gap: 14px; align-items: flex-start; }
+  .p-hero-name { font-size: 23px; }
+  .p-hero .seal { width: 96px !important; height: 96px !important; --seal-size: 96px; }
+  .p-hero .seal-center span { display: none; }
+  .p-hero-facts { gap: 4px 18px; }
+  .p-hero-facts b { font-size: 18px; }
+}
+
+/* Dashboard: saludo, estado de la organización en una frase y el sello de los proyectos. */
+.home-hero { display: flex; gap: 24px; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px 24px; }
+.home-hero .p-hero-say { margin-bottom: 12px; }
+@media (max-width: 720px) {
+  .home-hero { padding: 16px; align-items: flex-start; }
+  .home-hero .seal { width: 96px !important; height: 96px !important; --seal-size: 96px; }
+  .home-hero .seal-center span { display: none; }
+}

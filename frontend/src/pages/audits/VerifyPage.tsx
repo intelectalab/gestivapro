@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import axios from 'axios'
 import { api } from '../../lib/api'
+import { Seal, type SealTone } from '../../components/Seal'
 import './audits-public.css'
 
 type Verify = {
@@ -98,6 +99,8 @@ export function VerifyPage() {
   }
 
   const [band, label] = BAND[data.state] ?? ['vp-gray', data.state]
+  // El sello sigue al estado del informe (como la banda); el dictamen va escrito en el anillo.
+  const sealTone: SealTone = data.state === 'vigente' ? 'verde' : data.state === 'revocado' ? 'rojo' : data.state === 'vencido' ? 'ambar' : 'neutro'
   const extra: [string, string] =
     data.state === 'revocado' && data.revoked_at ? ['Revocado', `el ${day(data.revoked_at)}`]
       : data.state === 'reemplazado' ? ['Reemplazado', data.replaced_by ? `por la versión ${data.replaced_by}` : 'por una versión posterior']
@@ -111,8 +114,8 @@ export function VerifyPage() {
       <div className="vp-issuer"><span className="vp-logo" aria-hidden="true">{initials}</span><b>{data.issuer}</b></div>
       <main className="vp-card">
         <div className={`vp-band ${band}`} data-testid="estado-informe">
-          <Icon ok={data.state === 'vigente'} />
-          <div><small>Estado del informe</small><b>{label}</b></div>
+          <Seal tone={sealTone} size={112} value={data.state === 'vigente' ? '✓' : '✕'} caption={label} ring={`INFORME ${data.code} · ${data.verdict_label.toUpperCase()} · `} label={`Informe ${data.code}: ${label}, ${data.verdict_label}`} />
+          <div><small>Estado del informe</small><b>{label}</b><span className="vp-verdict">{data.verdict_label}</span></div>
         </div>
         <div className="vp-body">
           <h1>Informe {data.code}</h1>

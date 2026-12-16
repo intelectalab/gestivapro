@@ -71,6 +71,24 @@ class DeliveryTest extends TestCase
         $this->assertSame(1, $this->getJson('/api/proyectos/PCL/seguridad/hallazgos?point=S4')->json('data.total'));
     }
 
+    public function test_the_project_header_shows_the_seal_only_to_who_can_see_security(): void
+    {
+        $this->scan(['opengrep.sarif']);
+
+        $header = $this->actingInOrg($this->leader, $this->org)->getJson('/api/proyectos/PCL/cabecera')->assertOk();
+        $header->assertJsonPath('data.standard.light', 'rojo')->assertJsonPath('data.standard.allows_production', false)->assertJsonPath('data.standard.version', '2.4');
+        $this->assertGreaterThanOrEqual(1, $header->json('data.findings.critical'));
+        $this->assertSame(21, $header->json('data.standard.total'));
+
+        $client = $this->addToProject('cliente');
+        $this->actingInOrg($client, $this->org)->getJson('/api/proyectos/PCL/cabecera')->assertOk()
+            ->assertJsonPath('data.standard', null)->assertJsonPath('data.findings', null);
+
+        $other = $this->makeOrg('andina');
+        $outsider = $this->makeMember($other, 'admin');
+        $this->actingInOrg($outsider, $other)->getJson('/api/proyectos/PCL/cabecera')->assertNotFound();
+    }
+
     public function test_status_flow_only_the_scan_closes_and_fixed_findings_reopen(): void
     {
         $dev = $this->addToProject('dev');

@@ -7,7 +7,7 @@
 .ai-top { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 @media (min-width: 900px) { .ai-top { grid-template-columns: 260px minmax(0, 1fr); } }
 .ai-score { display: grid; place-items: center; gap: 4px; text-align: center; padding: 18px; }
-.ai-cap { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.ai-cap { font-size: 12.5px; }
 .ai-ring { width: 150px; height: 150px; }
 .ai-ring circle { fill: none; stroke-width: 12; }
 .ai-ring .bg { stroke: var(--chip-gris-bg, #f0f2f6); }

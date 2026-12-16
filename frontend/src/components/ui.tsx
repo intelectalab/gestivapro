@@ -34,7 +34,7 @@ export function Button({
 
 export function Kpi({ value, label, color }: { value: ReactNode; label: string; color?: string }) {
   return (
-    <div className="card kpi" style={color ? { borderLeftColor: color, background: `color-mix(in srgb, ${color} 7%, var(--surface))` } : undefined}>
+    <div className="card kpi" style={color ? { boxShadow: `inset 0 3px 0 ${color}` } : undefined}>
       <b>{value}</b>
       <span>{label}</span>
     </div>

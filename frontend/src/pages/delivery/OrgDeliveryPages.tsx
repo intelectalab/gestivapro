@@ -1,5 +1,6 @@
-import { useState, type ChangeEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { Seal, type SealTone } from '../../components/Seal'
 import { LoadState, Notice } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, EmptyState, ProgressBar } from '../../components/ui'
@@ -121,6 +122,22 @@ export function HomeDashboard() {
   const [prefs, setPrefs] = useState<Home['prefs'] | null>(null)
   const current = prefs ?? data?.prefs ?? { order: ['metrics', 'trends', 'attention', 'projects'] as Widget[], hidden: [] as Widget[] }
   const metrics = (data?.metrics ?? []).filter((m) => data?.show_security || !['overdue', 'red'].includes(m.key))
+  // Rediseño «sello»: el sello del Dashboard dice cuántos de los proyectos con Estándar pueden pasar a Producción.
+  const sealInfo = useMemo(() => {
+    const lit = data?.show_security ? data.projects.filter((p) => p.light) : []
+    if (!lit.length) return null
+    const red = lit.filter((p) => p.light === 'rojo').length
+    const amber = lit.filter((p) => p.light === 'ambar').length
+    const green = lit.length - red - amber
+    const tone: SealTone = red ? 'rojo' : amber ? 'ambar' : 'verde'
+    const say = red
+      ? `${red} de ${lit.length} ${lit.length === 1 ? 'proyecto no puede' : 'proyectos no pueden'} pasar a Producción por el Estándar mínimo.`
+      : amber
+        ? `${amber} de ${lit.length} ${lit.length === 1 ? 'proyecto tiene' : 'proyectos tienen'} puntos del Estándar sin evidencia.`
+        : `Los ${lit.length} proyectos con Estándar mínimo pueden pasar a Producción.`
+    const ring = red ? `ESTÁNDAR MÍNIMO · ${red} EN ROJO · ` : amber ? `ESTÁNDAR MÍNIMO · ${amber} EN ÁMBAR · ` : 'ESTÁNDAR MÍNIMO · TODO EN VERDE · '
+    return { tone, value: `${green}/${lit.length}`, say, ring, bad: red > 0 }
+  }, [data])
 
   const savePrefs = async (next: Home['prefs'] & { period?: string }) => {
     setPrefs({ order: next.order, hidden: next.hidden })
@@ -140,7 +157,7 @@ export function HomeDashboard() {
     metrics: (
       <div className="home-kpis">
         {metrics.map((m) => (
-          <Link key={m.key} to={m.link} className={`card home-kpi${['overdue', 'red'].includes(m.key) ? ' nw' : ''}`} style={{ borderLeftColor: KPI_COLOR[m.key] }}>
+          <Link key={m.key} to={m.link} className={`card home-kpi${['overdue', 'red'].includes(m.key) ? ' nw' : ''}`} style={{ boxShadow: `inset 0 3px 0 ${KPI_COLOR[m.key]}` }}>
             <b>{m.value}</b>
             <span>{m.label}</span>
           </Link>
@@ -193,24 +210,29 @@ export function HomeDashboard() {
 
   return (
     <AppShell crumb="Proyectos" title="Dashboard">
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-        <div>
-          <h2 style={{ fontSize: 20, margin: 0 }}>Hola, {first}</h2>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            {me?.organization ? `${me.organization.name} · ${me.role?.name ?? ''}` : 'Todavía no estás en ninguna organización.'}
+      <section className="home-hero">
+        <div className="p-hero-main">
+          <h2 className="p-hero-name">Hola, {first}</h2>
+          <p className={`p-hero-say${sealInfo?.bad ? ' bad' : ''}`}>
+            {sealInfo ? sealInfo.say : me?.organization ? `${me.organization.name} · ${me.role?.name ?? ''}` : 'Todavía no estás en ninguna organización.'}
           </p>
-        </div>
-        {me?.organization && data && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div className="seg" role="group" aria-label="Periodo">
-              {Object.entries(data.periods).map(([k, label]) => (
-                <button key={k} type="button" className={(period ?? data.period) === k ? 'on' : ''} onClick={() => { setPeriod(k); void api.put('/inicio/preferencias', { period: k }).catch(() => undefined) }}>{label}</button>
-              ))}
+          {me?.organization && data && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="seg" role="group" aria-label="Periodo">
+                {Object.entries(data.periods).map(([k, label]) => (
+                  <button key={k} type="button" className={(period ?? data.period) === k ? 'on' : ''} onClick={() => { setPeriod(k); void api.put('/inicio/preferencias', { period: k }).catch(() => undefined) }}>{label}</button>
+                ))}
+              </div>
+              <Button small onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Listo' : 'Ordenar bloques'}</Button>
             </div>
-            <Button small onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Listo' : 'Ordenar bloques'}</Button>
-          </div>
+          )}
+        </div>
+        {sealInfo && (
+          <Link className="seal-link" to="/entregas" title="Ver el semáforo de entregas">
+            <Seal tone={sealInfo.tone} size={128} value={sealInfo.value} caption="proyectos aptos" ring={sealInfo.ring} label={sealInfo.say} />
+          </Link>
         )}
-      </div>
+      </section>
       {me?.organization && !data && <LoadState loading={page.loading} error={page.error} onRetry={() => void page.reload()} />}
       {me?.organization && data && current.order.map((w, n) => {
         const hidden = current.hidden.includes(w)

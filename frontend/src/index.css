@@ -1,4 +1,6 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/schibsted-grotesk';
 @import './styles/tokens.css';
 @import './styles/components.css';
+@import './styles/seal.css';

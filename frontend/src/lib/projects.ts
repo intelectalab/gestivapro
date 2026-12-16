@@ -132,7 +132,13 @@ export function rankBetween(before: number | undefined, after: number | undefine
   return (before + after) / 2
 }
 
-type ProjectContextValue = { project: ProjectDetail; reload: () => Promise<void>; can: (p: string) => boolean }
+/** Rediseño «sello»: datos de la cabecera del proyecto. Nulos si la persona no ve la seguridad del proyecto. */
+export type ProjectHeader = {
+  standard: null | { light: 'rojo' | 'ambar' | 'verde'; pass_count: number; fail_count: number; missing_count: number; total: number; blocking_count: number; allows_production: boolean; version: string | null }
+  findings: null | { open: number; critical: number; high: number; to_verify: number; overdue: number; last_scan_at: string | null }
+}
+
+type ProjectContextValue = { project: ProjectDetail; header: ProjectHeader | null; reload: () => Promise<void>; can: (p: string) => boolean }
 
 export const ProjectContext = createContext<ProjectContextValue | null>(null)
 

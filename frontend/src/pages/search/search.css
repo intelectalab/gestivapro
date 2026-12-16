@@ -7,7 +7,7 @@
 .gs-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 18px; color: var(--text-muted); }
 .gs-input input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 16px; background: transparent; color: var(--text); }
 .gs-list { list-style: none; margin: 0; padding: 6px 0; overflow-y: auto; }
-.gs-group { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); padding: 10px 16px 4px; }
+.gs-group { font-size: 12.5px; font-weight: 700; color: var(--text-muted); padding: 10px 16px 4px; }
 .gs-opt { display: flex; flex-direction: column; gap: 2px; padding: 8px 16px; cursor: pointer; }
 .gs-opt.on { background: var(--chip-baja-bg); }
 .gs-title { font-size: 14px; color: var(--text); overflow-wrap: anywhere; }

@@ -2,19 +2,23 @@
 
 namespace App\Http\Controllers\Api\Projects;
 
+use App\Models\Finding;
 use App\Models\Issue;
 use App\Models\IssueType;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\ProjectTemplate;
+use App\Models\ScanJob;
 use App\Models\Sprint;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\Access;
+use App\Support\Delivery\Standard;
 use App\Support\Projects\Activities;
 use App\Support\Projects\ProjectFactory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /** Proyectos: lista, crear desde plantilla, ficha y resumen, datos generales, plantillas propias y papelera. */
@@ -133,6 +137,43 @@ class ProjectController extends ProjectBaseController
                     'days_total' => $active->starts_on && $active->ends_on ? $active->starts_on->diffInDays($active->ends_on) + 1 : null,
                     'days_elapsed' => $active->starts_on ? (int) min(max($active->starts_on->diffInDays(now()) + 1, 0), $active->starts_on->diffInDays($active->ends_on ?? now()) + 1) : null,
                 ] : null,
+            ],
+        ]]);
+    }
+
+    /**
+     * Rediseño «sello» (16/12/2026): datos de la cabecera de todas las pantallas del proyecto. El sello del Estándar
+     * y las cifras de hallazgos solo van para quien puede ver la seguridad del proyecto; los demás reciben nulos.
+     */
+    public function header(Request $request, Project $project, Standard $standard): JsonResponse
+    {
+        $this->authorizeProject($project);
+        if (! $this->projects->can($request->user(), $project, 'sec_view')) {
+            return response()->json(['data' => ['standard' => null, 'findings' => null]]);
+        }
+
+        $open = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->get(['priority', 'status', 'due_on']);
+        $evaluation = $project->apply_delivery_standard ? $standard->evaluate($project) : null;
+        $lastScan = ScanJob::where('project_id', $project->id)->where('status', 'terminado')->max('finished_at');
+
+        return response()->json(['data' => [
+            'standard' => $evaluation ? [
+                'light' => $evaluation['light'],
+                'pass_count' => $evaluation['pass_count'],
+                'fail_count' => collect($evaluation['items'])->where('result', 'falla')->count(),
+                'missing_count' => collect($evaluation['items'])->whereIn('result', ['pendiente', 'sin_evidencia'])->count(),
+                'total' => $evaluation['total'],
+                'blocking_count' => $evaluation['blocking_count'],
+                'allows_production' => $standard->allowsProduction($evaluation),
+                'version' => $evaluation['version']['name'] ?? null,
+            ] : null,
+            'findings' => [
+                'open' => $open->where('status', '!=', 'corregido')->count(),
+                'critical' => $open->where('status', '!=', 'corregido')->where('priority', 'critica')->count(),
+                'high' => $open->where('status', '!=', 'corregido')->where('priority', 'alta')->count(),
+                'to_verify' => $open->where('status', 'corregido')->count(),
+                'overdue' => $open->where('status', '!=', 'corregido')->filter(fn (Finding $f) => $f->due_on && $f->due_on->isPast() && ! $f->due_on->isToday())->count(),
+                'last_scan_at' => $lastScan ? Carbon::parse($lastScan)->toIso8601String() : null,
             ],
         ]]);
     }
