@@ -20,6 +20,13 @@ const HEIGHT = 820
 
 /** Acciones que dejan la pantalla lista antes de la captura (nunca muestran claves). */
 const PREPARE = {
+  // S46 (KIT-01): vista previa de la muestra del kit (no se importa: la demo queda igual).
+  async kitPreview(page) {
+    await page.getByLabel('Versión del kit').fill('1.9')
+    await page.getByLabel('CSV del kit').setInputFiles(join(dirname(fileURLToPath(import.meta.url)), '../../backend/tests/fixtures/kits/kit-jira-muestra.csv'))
+    await page.getByRole('button', { name: 'Ver vista previa' }).click()
+    await page.getByText('Sin errores').waitFor()
+  },
   async mfaStep(page) {
     await page.getByLabel('Correo').fill(PEOPLE.usuario)
     await page.getByLabel('Contraseña').fill(DEMO_PASSWORD)

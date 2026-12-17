@@ -1,0 +1,1332 @@
+﻿Issue Id,Issue Type,Summary,Description,Parent,Labels,Labels,Priority,Fix Version,Fix Version,Fix Version,Fix Version,Fix Version,Fix Version,Blocked By,Blocked By,Blocked By
+1,Epic,Base técnica,"Esquema v7, ajustes por organización, permisos, runner y normalizador
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+Versiones: 4.2, 4.3, 4.4",,gestivapro,TEC,Medium,4.2,4.3,4.4,,,,,,
+2,Epic,M1 · Activos y escaneos,"Activos, perfiles, cola de escaneos, runner y CI
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+Versiones: 4.2, 4.3",,gestivapro,M1,Medium,4.2,4.3,,,,,,,
+3,Epic,M2 · Hallazgos y vulnerabilidades,"Ciclo de vida del hallazgo, SLA, verificación e incidencias
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+Versiones: 4.2",,gestivapro,M2,Medium,4.2,,,,,,,,
+4,Epic,"M3 · SBOM, licencias y vigilancia","Componentes, licencias, CVE nuevas y priorización
+
+Especificación: docs/audit/modulos/M03-sbom-licencias-vigilancia.md
+Versiones: 4.3",,gestivapro,M3,Medium,4.3,,,,,,,,
+5,Epic,M4 · Auditorías y normas,"Encargos de auditoría, controles, pentest manual
+
+Especificación: docs/audit/modulos/M04-auditorias-y-normas.md
+Versiones: 4.4",,gestivapro,M4,Medium,4.4,,,,,,,,
+6,Epic,M5 · Informes y portal,"Informe emitido con QR, verificación pública y portal del cliente
+
+Especificación: docs/audit/modulos/M05-informes-y-portal.md
+Versiones: 4.4",,gestivapro,M5,Medium,4.4,,,,,,,,
+7,Epic,M6 · Riesgo IA y asistente,"Índice de riesgo IA, ficha del proveedor y asistente opcional
+
+Especificación: docs/audit/modulos/M06-riesgo-ia-y-asistente.md
+Versiones: 4.5",,gestivapro,M6,Medium,4.5,,,,,,,,
+8,Epic,M7 · Estándar mínimo de entrega,"Lista obligatoria, bloqueo de entrega, semáforo y plantilla base segura
+
+Especificación: docs/audit/modulos/M07-estandar-minimo-de-entrega.md
+Versiones: 4.2",,gestivapro,M7,Medium,4.2,,,,,,,,
+9,Epic,M8 · Centro de ayuda de procesos,"Guías por proceso en help/*.md y ayuda contextual
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md
+Versiones: 4.2, 4.3, 4.4, 4.5, 4.6, 4.7",,gestivapro,M8,Medium,4.2,4.3,4.4,4.5,4.6,4.7,,,
+10,Epic,M9 · Cobertura ampliada,"APIs, móvil, apps con IA, amenazas, nube, datos personales, firma y TOTP
+
+Especificación: docs/audit/modulos/M09-cobertura-ampliada.md
+Versiones: 4.6",,gestivapro,M9,Medium,4.6,,,,,,,,
+11,Epic,M10 · Venta del SaaS,"Registro, planes, cobro, facturación SUNAT, legal, salida del cliente y métricas
+
+Especificación: docs/audit/modulos/M10-venta-del-saas.md
+Versiones: 4.7",,gestivapro,M10,Medium,4.7,,,,,,,,
+12,Epic,Integraciones externas,"Panel de integraciones y modo sin internet
+
+Especificación: docs/audit/08-integraciones.md
+Versiones: 4.2",,gestivapro,EXT,Medium,4.2,,,,,,,,
+13,Epic,Calidad del desarrollo y liberación,"Rama protegida, aislamiento en todas las salidas, compatibilidad, liberación con vuelta atrás e indicadores
+
+Especificación: docs/audit/modulos/M13-calidad-y-liberacion.md
+Versiones: 4.2, 4.3",,gestivapro,QA,Medium,4.2,4.3,,,,,,,
+14,Epic,Pantallas y experiencia,"Componentes y estados comunes, y mejora de Dashboard, Proyectos, Tareas, Calendario, Reportes, Auditoría y administración
+
+Especificación: docs/audit/modulos/M12-pantallas.md
+Versiones: 4.2, 4.3, 4.4",,gestivapro,UX,Medium,4.2,4.3,4.4,,,,,,
+15,Epic,Cronograma profesional (Gantt),"Tabla y línea de tiempo, edición, dependencias, calendario laboral, línea base, ruta crítica y exportación
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+Versiones: 4.3, 4.4",,gestivapro,GAN,Medium,4.3,4.4,,,,,,,
+16,Epic,M14 · Control de entregas,"Expediente de entrega por PR, compuertas por riesgo, aprobación independiente atada al commit, excepciones, liberación con expediente y cambios sensibles
+
+Especificación: docs/audit/modulos/M14-control-de-entregas.md
+Versiones: 4.3, 4.4, 4.5",,gestivapro,ENT,Medium,4.3,4.4,4.5,,,,,,
+17,Epic,M15 · Pruebas y regresión,"Casos de prueba vinculados a criterios, resultados JUnit del CI, cobertura de criterios, propuestas con IA y suites afectadas
+
+Especificación: docs/audit/modulos/M15-pruebas-y-regresion.md
+Versiones: 4.3, 4.4",,gestivapro,PRU,Medium,4.3,4.4,,,,,,,
+18,Epic,M16 · Supervisor IA,"Proveedores de IA con política de datos, revisión de PR contra requisitos y clasificación humana de observaciones
+
+Especificación: docs/audit/modulos/M16-supervisor-ia.md
+Versiones: 4.4",,gestivapro,SUP,Medium,4.4,,,,,,,,
+19,Epic,M17 · Preparación para pentest,"Matriz de controles del proyecto, política de ejecución de pruebas activas e informe de preparación
+
+Especificación: docs/audit/modulos/M17-preparacion-pentest.md
+Versiones: 4.4",,gestivapro,PEN,Medium,4.4,,,,,,,,
+20,Epic,M18 · Seguridad de apps con IA,"Perfil IA, pruebas adversariales, aislamiento en RAG y herramientas, regresión de modelos e instrucciones
+
+Especificación: docs/audit/modulos/M18-seguridad-apps-con-ia.md
+Versiones: 4.5",,gestivapro,IAS,Medium,4.5,,,,,,,,
+21,Epic,M19 · Errores recurrentes,"Biblioteca de defectos con causa raíz, reglas propias probadas y reincidencia
+
+Especificación: docs/audit/modulos/M19-errores-recurrentes.md
+Versiones: 4.5",,gestivapro,LEC,Medium,4.5,,,,,,,,
+22,Epic,M20 · Centro de calidad,"Bandejas por rol e informe de calidad por versión
+
+Especificación: docs/audit/modulos/M20-centro-de-calidad.md
+Versiones: 4.4",,gestivapro,CAL,Medium,4.4,,,,,,,,
+23,Story,"TEC-01 · Como sistema, migro el esquema a v7 sin tocar los datos existentes","Criterios de aceptación:
+- Tablas, índices y columnas de tfa/database/schema_v7.php agregados en lib/schema.php
+- SCHEMA_VERSION = 7; ensure_schema() migra una base 4.1.2 sin perder datos
+- Cada tabla nueva documentada en DEVDOC_TABLES y `php bin/tf.php docs` sin errores
+- Las tablas con project_id entran en la papelera y en las copias de seguridad
+- Prueba: restaurar una copia de 4.1.2 en 4.2 y ver la migración aplicada
+- Migración de datos: la organización 1 de una instalación existente queda con kind = 'interna' (las nuevas del registro, 'saas')
+- tests/run_unit.php: ejecutor mínimo de pruebas PHP sin dependencias (sale con 1 si alguna falla), llamado desde tests/lint.sh y desde la CI
+- tfa/, runner/, ci-templates/, .claude/, CLAUDE.md, PROMPTS.md, REVISION.md y .env.audit.example bloqueados en .htaccess (RedirectMatch 403), en deploy/nginx y excluidos en .dockerignore (S1)
+- `php tfa/tools/verificar_esquema.php .` en verde en modo integrado
+- org_id sin valor por defecto en todas las tablas nuevas; verificar_esquema comprueba que un INSERT sin org_id falla (RN-008)
+- Columnas prev_hash y row_hash agregadas a audit_log (audit_log#7) para TEC-10
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.2,Highest,4.2,,,,,,,,
+24,Story,"TEC-02 · Como administrador, configuro ajustes por organización","Criterios de aceptación:
+- Funciones org_setting($k) y org_settings_save([...]) sobre la tabla org_settings, con valores por defecto de tfa/database/seeds/settings.json
+- Pestaña «Seguridad y entrega» en Configuración con SLA, umbrales de prioridad, bloqueo de entrega y retención
+- Cada cambio queda en auditoría con valor anterior y nuevo
+- Una organización no ve ni cambia los ajustes de otra
+- Nueva función e2e de dos organizaciones en tests/e2e/run_e2e.py (crea la segunda organización y un usuario en ella); cada historia posterior agrega ahí sus comprobaciones de aislamiento (RN-001)
+- Al terminar la E2E, ninguna tabla nueva tiene filas con org_id = 0 (RN-008)
+
+Depende de: TEC-01
+
+Ayuda: config-seguridad-y-entrega
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Config-Seguridad.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+25,Story,"TEC-03 · Como administrador, asigno los roles y permisos nuevos","Criterios de aceptación:
+- Permisos y roles de tfa/database/seeds/roles_permissions.json agregados a ROLE_PERMISSIONS y a los roles del sistema
+- La matriz de Roles y permisos los muestra y permite editarlos
+- sec_accept y delivery_force no se otorgan por defecto a Desarrollador ni Analista
+- Migración de datos en run_data_migrations(): en una base 4.1.2 agrega las claves nuevas a roles.perms de los roles del sistema y crea los 4 roles nuevos (seed_defaults() solo siembra si la tabla roles está vacía)
+
+Depende de: TEC-01
+
+Ayuda: roles-y-permisos
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Dashboard-Roles.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+26,Story,"TEC-04 · Como superadministrador, registro runners con su token","Criterios de aceptación:
+- Pantalla Plataforma → Runners: crear, revocar, ver último contacto e IP
+- El token (prefijo tfr_) se muestra una sola vez; se guarda solo su hash SHA-256
+- Un runner de organización solo recibe trabajos de su organización; uno de plataforma, de todas
+- Endpoints del protocolo del runner (docs/audit/06-api.md) rechazan tokens revocados con 401
+- rest.php valida tfr_ antes de api_token_check() y fija la organización con runner_org_id(), nunca current_org_id() (docs/audit/06 §1)
+
+Depende de: TEC-01
+
+Ayuda: instalar-y-escalar-el-runner
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Plataforma-Runners.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+27,Story,"TEC-05 · Como sistema, normalizo los resultados de cualquier motor a un hallazgo común","Criterios de aceptación:
+- lib/findings.php con un lector por formato: SARIF 2.1.0, CycloneDX 1.4–1.6, ZAP JSON tradicional, Trivy JSON
+- Cada lector conserva título, regla, CWE, severidad, ubicación, fragmento y recomendación
+- Huella = sha256(regla normalizada | CWE | ruta | fragmento normalizado), sin número de línea (docs/audit/04 RN-020)
+- El ruleId de Semgrep se normaliza según RN-020 y la severidad usa defaultConfiguration.level si el resultado no trae level (RN-022)
+- Secretos: huella con properties.tfa_secret_hash; si falta (CI), por línea y marcados «huella por línea»
+- Pruebas con los archivos reales de tests/fixtures/audit (Semgrep, Gitleaks, Syft) pasan
+- Lector de secretos: vuelve a limpiar snippet y message.text, no guarda el correo del autor (RN-023) y guarda tfa_in_head y el commit cuando el resultado viene del historial (RN-026)
+
+Depende de: TEC-01
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+28,Story,"TEC-06 · Como administrador del servidor, levanto el runner con Docker","Criterios de aceptación:
+- runner/Dockerfile construye la imagen con Semgrep, Gitleaks (8.19 o superior), Trivy, Syft y PHP CLI, cada binario verificado con su suma SHA-256 escrita en el Dockerfile (RN-028)
+- docker-compose.audit.yml agrega runner, runner-dast y zap a la instalación existente
+- Los runners corren sin privilegios, con /work temporal y sin red compartida con app ni db; entran por la URL pública
+- `docker compose -f docker-compose.yml -f docker-compose.audit.yml up -d --scale runner=2` funciona
+- Prueba: un motor no puede leer TFA_RUNNER_TOKEN ni el token de clonado (entorno mínimo)
+- Reemplazar tests/fixtures/audit/trivy.sarif y zap.json por salidas reales sobre Juice Shop
+- Cortafuegos de salida de docs/audit/15 aplicado en el servidor de pruebas: desde un runner no se llega a 172.17.0.1:3306 ni a IP privadas y sí a TFA_PUBLIC_URL (RN-019, DT-10)
+- `TFA_RUNNER_TEST=1 php runner/tests/test_runner.php` en verde (también dentro de `make -C tfa verify`)
+- Plantillas de ci-templates/ con actions fijadas por SHA y motores con versión y suma fijas, probadas en un repositorio de prueba de GitHub y de GitLab (RN-028)
+
+Depende de: TEC-04
+
+Ayuda: instalar-y-escalar-el-runner
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Plataforma-Runners.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,26,,
+29,Story,"SEC-01 · Como líder, registro un activo (repositorio, imagen, URL o ZIP) con su criticidad","Criterios de aceptación:
+- Se guarda con org_id y project_id
+- Una URL no permite DAST sin carta de autorización vigente y dominio verificado (RN-010, SEC-16)
+- La dirección de un repositorio solo acepta https:// sin usuario ni contraseña, y la rama solo caracteres válidos (RN-018)
+- Queda en auditoría
+
+Depende de: TEC-01, TEC-03
+
+Ayuda: registrar-activos
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Activos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,23,25,
+30,Story,"SEC-02 · Como líder, defino un perfil de escaneo y su frecuencia","Criterios de aceptación:
+- Puedo elegir motores y horario
+- El cron crea los trabajos programados una sola vez por periodo
+- Opción «Revisar secretos en todo el historial» (options.secrets_history), activada por defecto según el ajuste secretos_historial (RN-026)
+
+Depende de: SEC-01
+
+Ayuda: configurar-escaneos
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Escaneos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,High,4.2,,,,,,29,,
+31,Story,"SEC-03 · Como sistema, el runner toma un trabajo y envía resultados","Criterios de aceptación:
+- Dos runners no toman el mismo trabajo
+- Un runner solo recibe trabajos cuyos motores acepta
+- Un trabajo que supera su tiempo queda «failed» con el motivo
+- Sin código que analizar o sin ningún motor con resultados → «failed»; la verificación RN-031 usa solo engines_ok
+- ZAP: sesión nueva por trabajo e informe solo del sitio del activo
+- El código clonado se borra al terminar
+- Eventos de webhooks salientes scan.finished y scan.failed (WEBHOOK_EVENTS)
+- El runner clona solo por https, con «--» antes de la dirección y GIT_ALLOW_PROTOCOL=https; una dirección como «--upload-pack=…» o «file://» se rechaza (RN-018)
+- Antes de ZAP, GestivaPro (al entregar el trabajo) y el runner comprueban que el destino resuelva solo a IP públicas (RN-019)
+- El ZIP se revisa antes de descomprimir: rutas, cantidad de archivos y tamaño (RN-027)
+- Con secrets_history: clonado completo y gitleaks git; cada resultado trae tfa_in_head (RN-026)
+- Si un motor falla, la bitácora muestra sus últimas 15 líneas de salida sin tokens; un resultado mayor a limits.results_max_mb no se envía y la bitácora dice por qué
+
+Depende de: TEC-04, TEC-05, TEC-06
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Escaneos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,26,27,28
+32,Story,"SEC-04 · Como integrador, subo un SARIF desde mi CI por la API REST","Criterios de aceptación:
+- Token de API con permiso de escritura
+- Respuesta con hallazgos nuevos, repetidos y cerrados
+- Archivo mayor a 20 MB rechazado con 413
+- La ruta lee $_POST y $_FILES (multipart), no el JSON del cuerpo
+- Guarda branch, pull_request y commit_sha en scan_jobs (los usa SEC-17)
+
+Depende de: TEC-05
+
+Ayuda: conectar-el-ci
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Conectar-CI.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,27,,
+33,Story,"SEC-05 · Como sistema, deduplico hallazgos por huella","Criterios de aceptación:
+- El mismo problema de dos motores es un hallazgo con dos ocurrencias
+- Si cambia el número de línea, conserva la huella
+- Solo los escaneos de la rama del activo deduplican y actualizan hallazgos (RN-021, RN-025)
+
+Depende de: TEC-05
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Seguridad-Hallazgos.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,Highest,4.2,,,,,,27,,
+34,Story,"SEC-06 · Como desarrollador, gestiono el ciclo de un hallazgo","Criterios de aceptación:
+- Estados y transiciones de docs/audit/03
+- Falso positivo y riesgo aceptado exigen justificación
+- Riesgo aceptado exige fecha de vencimiento
+- Eventos de webhooks salientes finding.created, finding.status_changed y finding.regression
+- Los cambios de estado aparecen en la actividad del proyecto y en la incidencia vinculada
+
+Depende de: SEC-05
+
+Ayuda: atender-un-hallazgo, falso-positivo-y-riesgo-aceptado
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Hallazgo-Detalle.html, Seguridad-Hallazgos.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,Highest,4.2,,,,,,33,,
+35,Story,"SEC-07 · Como líder, veo el SLA de corrección por prioridad","Criterios de aceptación:
+- SLA configurable por organización
+- Vencidos en rojo
+- Aviso por campana y correo al responsable y al líder
+- Widgets del dashboard sec_findings (abiertos por prioridad) y sec_sla (vencidos y por vencer), categoría «Calidad y riesgo»
+- Plantillas del centro de reportes security_findings y security_sla con PDF, Excel y CSV
+
+Depende de: SEC-06, TEC-02
+
+Ayuda: sla-y-verificacion
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Dashboard-Roles.html, Seguridad-Hallazgos.html, Seguridad-Resumen.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,High,4.2,,,,,,34,24,
+36,Story,"SEC-08 · Como líder, creo una incidencia desde uno o varios hallazgos","Criterios de aceptación:
+- La incidencia queda vinculada
+- Al cerrarla, el hallazgo pasa a «Corregido» pendiente de verificar
+
+Depende de: SEC-06
+
+Ayuda: atender-un-hallazgo
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Hallazgo-Detalle.html, Seguridad-Hallazgos.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,High,4.2,,,,,,34,,
+37,Story,"SEC-09 · Como sistema, verifico correcciones en el siguiente escaneo","Criterios de aceptación:
+- Si no aparece, pasa a Verificado
+- Si reaparece, se reabre como regresión
+- Solo los escaneos de la rama del activo verifican o reabren (RN-025, RN-031)
+- Secretos: se verifican con los archivos actuales (tfa_in_head); un secreto corregido (clave cambiada) que sigue solo en el historial no se reabre (RN-026)
+
+Depende de: SEC-05
+
+Ayuda: sla-y-verificacion, secretos-en-el-historial
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Hallazgo-Detalle.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,High,4.2,,,,,,33,,
+38,Story,"SEC-10 · Como líder, uso puertas de calidad de seguridad en el ciclo de vida","Criterios de aceptación:
+- Nuevas puertas en SDLC_GATES: sin críticas abiertas, sin SLA vencido, sin secretos expuestos
+- Sin datos de seguridad la puerta queda «no aplica» y no bloquea
+
+Depende de: SEC-06
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Proyecto-Ciclo.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,Highest,4.2,,,,,,34,,
+39,Story,"SEC-15 · Como administrador, veo y controlo las integraciones externas","Criterios de aceptación:
+- Estado y última actualización por conexión
+- Interruptor
+- Prueba de conexión
+- Opcionales apagadas por defecto
+- Carga manual de bases en modo sin internet
+- Cambios en auditoría
+- Las integraciones de plataforma (ext_integrations: EPSS, KEV, OSV, bases, registros) las cambia solo el superadministrador; el administrador de la organización las ve en solo lectura y controla las propias (asistente con IA en org_settings) (docs/audit/08)
+
+Depende de: TEC-01
+
+Ayuda: integraciones-externas, modo-sin-internet
+
+Especificación: docs/audit/08-integraciones.md
+
+Pantalla del prototipo: Config-Integraciones.html (docs/audit/prototipo/html/)",12,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+40,Story,"TEC-09 · Como superadministrador, roto la clave de cifrado sin cortar el servicio","Criterios de aceptación:
+- Cada valor cifrado guarda la versión de la clave (v<n>:); se lee con la clave actual o la anterior y se cifra siempre con la actual (RN-121)
+- `php bin/tf.php key-rotate` vuelve a cifrar por lotes credenciales de activos, clave de IA, segundo factor, secretos de webhooks y tokens de GitHub; se puede repetir y termina informando cuántos quedan pendientes
+- Plataforma → Clave de cifrado muestra la versión actual y los valores pendientes; la clave nunca se muestra
+- Prueba: rotar con datos de dos organizaciones y comprobar que todo se sigue leyendo
+- Guía de respaldo de la clave aparte de las copias (docs/audit/15, DT-11)
+
+Depende de: TEC-01
+
+Ayuda: rotar-la-clave
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Plataforma-Claves.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,High,4.2,,,,,,23,,
+41,Story,"TEC-10 · Como sistema, encadeno la bitácora de auditoría y la verifico","Criterios de aceptación:
+- audit() calcula prev_hash y row_hash en la misma transacción del INSERT, con bloqueo por organización (RN-120)
+- Ningún código hace UPDATE ni DELETE sobre audit_log salvo la purga por retención, que guarda antes un ancla en audit_chain_anchors (prueba que busca esas consultas en el código)
+- `php bin/tf.php audit-verify [--org=N]` dice «Cadena íntegra» o desde qué registro está rota
+- Plataforma → Auditoría muestra el estado de la cadena y el botón «Verificar ahora»
+- Prueba: cambiar a mano un registro en la base de prueba y ver la cadena rota desde ese registro
+- Los registros anteriores a la migración quedan antes de un ancla migracion
+
+Depende de: TEC-01
+
+Ayuda: bitacora-verificable
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Plataforma-Auditoria.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,High,4.2,,,,,,23,,
+42,Story,"TEC-11 · Como sistema, limito y pagino la API REST","Criterios de aceptación:
+- Límite por token y minuto: lectura tfa_api_lectura_min (120), escritura tfa_api_escritura_min (30), runners tfa_api_runner_min (120); al superarlo, 429 con Retry-After (RN-122)
+- Contadores en api_rate_limits, limpiados por el cron
+- Toda lista pagina con limit (máximo 200) y offset aunque se pida más
+- Prueba: 31 escrituras seguidas con el mismo token → la 31 responde 429
+
+Depende de: TEC-04
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.2,Highest,4.2,,,,,,26,,
+43,Story,"SEC-16 · Como líder, verifico el dominio de un activo antes del escaneo dinámico","Criterios de aceptación:
+- Genera domain_token y muestra el registro DNS TXT _gestivapro.<dominio> o el archivo /.well-known/gestivapro.txt a publicar (RN-019)
+- «Comprobar ahora» verifica por DNS o archivo y guarda domain_method y domain_verified_at
+- La verificación vence a los dominio_reverificar_dias (30); el cron la repite y, si falla, bloquea el DAST y avisa al líder
+- Una URL con IP en lugar de nombre o que resuelva a una IP privada, local, reservada o CGNAT no permite DAST (salvo instalación dedicada con tfa_dast_red_interna = 1)
+- Prueba: activo cuyo dominio resuelve a 127.0.0.1 o 169.254.169.254 → la cola rechaza el trabajo con el motivo
+
+Depende de: SEC-01
+
+Ayuda: verificar-dominio
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Activos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,29,,
+44,Story,"SEC-17 · Como líder, separo los escaneos de rama y de pull request","Criterios de aceptación:
+- Un escaneo de otra rama o con pull_request queda branch_scan = 1 y sus resultados van solo a branch_scan_results (RN-025)
+- Un escaneo de rama nunca crea hallazgos, ni cambia last_seen, ni verifica o reabre, ni cuenta para SLA, Estándar mínimo, puertas o auditorías
+- La respuesta de la API y el webhook scan.finished traen branch_new y base_branch («N nuevos respecto a main»)
+- La pestaña Escaneos muestra la rama o el PR y filtra «Solo la rama del activo»
+- Prueba: escaneo de un PR donde ya no está un hallazgo de main → el hallazgo de main sigue abierto
+
+Depende de: SEC-04, SEC-05
+
+Ayuda: escaneos-de-rama
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Escaneos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,32,33,
+45,Story,"SEC-18 · Como integrador, recibo webhooks salientes firmados","Criterios de aceptación:
+- Cada webhook saliente tiene secreto propio cifrado en webhook_secrets, que se ve una sola vez y se puede rotar (RN-123)
+- Cada envío lleva X-GestivaPro-Event, X-GestivaPro-Delivery, X-GestivaPro-Timestamp y X-GestivaPro-Signature (HMAC-SHA256 de timestamp.cuerpo)
+- El destino solo puede ser https con IP pública (RN-019); sin redirecciones; 10 s de espera; 3 reintentos
+- Botón «Enviar prueba firmada» y última respuesta del destino
+- El artículo de ayuda trae el código de verificación en PHP, Node y Python, probado contra un envío real
+- Confirmar antes de programar si TaskFlow 4.1.2 ya firma sus webhooks (DT-09)
+
+Depende de: TEC-01
+
+Ayuda: webhooks-firmados
+
+Especificación: docs/audit/08-integraciones.md
+
+Pantalla del prototipo: Proyecto-Config-Integraciones.html (docs/audit/prototipo/html/)",12,gestivapro,v4.2,High,4.2,,,,,,23,,
+46,Story,"SEC-19 · Como líder, creo un token de CI para el proyecto","Criterios de aceptación:
+- Proyecto → Conectar CI → Crear token de CI (permiso sec_manage): tfc_ + 40 hex, se muestra una vez, se guarda su hash en ci_tokens (RN-124)
+- El token solo sirve para POST /projects/{id}/scans y GET /scans/{id} de su proyecto; cualquier otra ruta o proyecto → 403
+- Registra último uso e IP; se revoca en un clic y queda en auditoría
+- Los escaneos muestran «CI: <nombre>»; los subidos con token personal, «token personal», y la pantalla recomienda cambiarlo
+- Las plantillas de Conectar CI usan GESTIVAPRO_TOKEN = token de CI
+
+Depende de: SEC-04
+
+Ayuda: tokens-de-ci
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Conectar-CI.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,32,,
+47,Story,"SEC-20 · Como sistema, borro el código guardado de los hallazgos cerrados al vencer su retención","Criterios de aceptación:
+- El cron borra findings.snippet (NULL y snippet_purged_at) pasados fragmentos_retencion_dias (365) desde el cierre (verificado, falso_positivo, duplicado) (RN-125)
+- La huella, la ubicación y el historial se conservan: la deduplicación y la verificación siguen funcionando
+- El detalle del hallazgo muestra «Fragmento borrado por retención el …»
+- Los informes emitidos no cambian
+
+Depende de: SEC-06, TEC-02
+
+Ayuda: config-seguridad-y-entrega
+
+Especificación: docs/audit/modulos/M02-hallazgos.md
+
+Pantalla del prototipo: Hallazgo-Detalle.html (docs/audit/prototipo/html/)",3,gestivapro,v4.2,High,4.2,,,,,,34,24,
+48,Story,"DEL-01 · Como revisión, aplico el Estándar mínimo de entrega a cada proyecto","Criterios de aceptación:
+- Se aplica al crear el proyecto (también desde una plantilla del sistema o una «Plantilla propia»; las puertas no se guardan en `project_snapshot()`, se crean siempre con la lista vigente) y, para los proyectos existentes, con `php bin/tf.php delivery-apply [--org=N]` (idempotente)
+- Crea las puertas en la fase de liberación según la tabla «Fases» de docs/audit/01
+- Los puntos automáticos se marcan con el último escaneo
+- Los manuales exigen evidencia
+
+Depende de: TEC-01, SEC-06
+
+Ayuda: estandar-minimo-de-entrega
+
+Especificación: docs/audit/modulos/M07-estandar-minimo-de-entrega.md
+
+Pantalla del prototipo: Entrega-Proyecto.html (docs/audit/prototipo/html/)",8,gestivapro,v4.2,Highest,4.2,,,,,,23,34,
+49,Story,"DEL-02 · Como sistema, bloqueo el paso a Producción si falta un punto","Criterios de aceptación:
+- Sin puntos pendientes ni hallazgos críticos o altos abiertos
+- Solo quien tiene delivery_force fuerza, con motivo en la bitácora
+- Eventos de webhooks salientes delivery.blocked y delivery.released
+
+Depende de: DEL-01
+
+Ayuda: estandar-minimo-de-entrega
+
+Especificación: docs/audit/modulos/M07-estandar-minimo-de-entrega.md
+
+Pantalla del prototipo: Entrega-Proyecto.html (docs/audit/prototipo/html/)",8,gestivapro,v4.2,High,4.2,,,,,,48,,
+50,Story,"DEL-03 · Como revisión, veo el semáforo de entrega de todos los proyectos","Criterios de aceptación:
+- Verde, ámbar o rojo por proyecto
+- Próximas entregas de la semana
+- Aviso a 3 días con puntos pendientes
+- Widget delivery_traffic (semáforo) en el dashboard
+- Plantilla de reporte delivery_status por proyecto y versión
+- El resumen del proyecto muestra el semáforo de la próxima entrega
+
+Depende de: DEL-01
+
+Ayuda: semaforo-de-entregas
+
+Especificación: docs/audit/modulos/M07-estandar-minimo-de-entrega.md
+
+Pantalla del prototipo: Dashboard-Roles.html, Semaforo-Entregas.html (docs/audit/prototipo/html/)",8,gestivapro,v4.2,High,4.2,,,,,,48,,
+51,Story,"DEL-04 · Como desarrollador, inicio un proyecto desde la plantilla base segura","Criterios de aceptación:
+- Repositorio de inicio PHP y Laravel que pasa S2, S3, S6, S8, S9 y S11 sin cambios
+- Workflow de CI ya conectado a GestivaPro con token de CI del proyecto, actions por SHA y motores con suma fija (RN-028)
+
+Depende de: SEC-04, SEC-19
+
+Ayuda: plantilla-base-segura
+
+Especificación: docs/audit/modulos/M07-estandar-minimo-de-entrega.md",8,gestivapro,v4.2,High,4.2,,,,,,32,46,
+52,Story,"QA-01 · Como ingeniero de proyecto, protejo main y exijo las verificaciones antes de fusionar","Criterios de aceptación:
+- ci-templates/gestivapro-repo-calidad.yml copiado a .github/workflows/calidad.yml con los trabajos lint, unitarias, e2e, kit, semgrep, gitleaks y trivy, y el trabajo calidad que los reúne; en la protección se marca como obligatoria solo calidad (RN-150, docs/audit/16 §1.2)
+- Línea base de los escáneres revisada y aprobada por quien cuida la seguridad: .gitleaks-baseline.json y .trivyignore con vencimiento de 90 días como máximo; cada secreto de la línea base rotado; lo que ya traía TaskFlow 4.1.2 queda como incidencias deuda-seguridad (docs/audit/16 §1.4)
+- Protección de main y release/* configurada como la tabla de docs/audit/16 §1.1, sin excepción para administradores
+- Archivo .github/CODEOWNERS con las rutas sensibles y sus responsables (DT-16)
+- `bash tfa/tools/verificar_proteccion.sh <repositorio>` en verde
+- Evidencia: un PR de prueba con una verificación en rojo no se puede fusionar, otro con un hallazgo que ya estaba en la línea base sí se puede, y un commit nuevo después de la aprobación la anula
+
+Ayuda: calidad-del-desarrollo
+
+Especificación: docs/audit/modulos/M13-calidad-y-liberacion.md",13,gestivapro,v4.2,Highest,4.2,,,,,,,,
+53,Story,"QA-02 · Como sistema, pruebo el aislamiento entre organizaciones en todas las salidas","Criterios de aceptación:
+- La E2E de dos organizaciones cubre las filas de QA-02 de docs/audit/16 §2: adjuntos, exportaciones, webhooks, cola de escaneos, cron, búsqueda, notificaciones y caché (RN-151)
+- Cada prueba cambia el id a mano en la petición directa (no solo por la pantalla) y espera 404 o 403
+- La E2E falla si alguna tabla nueva queda con org_id = 0 (RN-008)
+- La tabla de §2 marca qué filas tienen prueba; las historias posteriores agregan las suyas
+
+Depende de: TEC-02
+
+Ayuda: calidad-del-desarrollo
+
+Especificación: docs/audit/modulos/M13-calidad-y-liberacion.md",13,gestivapro,v4.2,High,4.2,,,,,,24,,
+54,Story,"QA-03 · Como equipo, pruebo en todas las versiones soportadas, controlo las pruebas inestables y solo uso datos anonimizados","Criterios de aceptación:
+- La CI corre lint y unitarias en PHP 8.1, 8.2 y 8.3, y la E2E con SQLite y MariaDB 11.4 (RN-152)
+- La prueba de migración arranca la versión anterior de la aplicación sobre la base migrada y funciona (migraciones que solo agregan)
+- Marca @inestable con incidencia, cuarentena de 14 días como máximo y no más de 5; la CI publica la lista (RN-155)
+- `tfa/tools/verificar_anonimizacion.py` sobre toda copia real antes de usarla; el resultado va en la evidencia de la versión (RN-156)
+
+Depende de: QA-01
+
+Ayuda: calidad-del-desarrollo
+
+Especificación: docs/audit/modulos/M13-calidad-y-liberacion.md",13,gestivapro,v4.2,Highest,4.2,,,,,,52,,
+55,Story,"REL-01 · Como superadministrador, libero una versión con respaldo comprobado, prueba de humo y vuelta atrás","Criterios de aceptación:
+- `php bin/tf.php smoke` comprueba ingreso, que `GET /rest.php/health` responde 200, que `php bin/tf.php version` da la versión esperada, cron, latido de runners, cola, correo de prueba y cadena de la bitácora; sale con 1 si algo falla (RN-153)
+- `GET /rest.php/health` sin token devuelve solo {""status"":""ok""}, sin versión ni datos de clientes; la versión solo con token de runner o de CI, o por línea de comandos (`php bin/tf.php version`)
+- La imagen de la aplicación lleva la etiqueta de su versión (variable GP_VERSION en docker-compose.yml); nunca latest
+- Respaldo de base y archivos con comprobación por restauración en una base temporal (`backup-verify`, DT-17)
+- Procedimiento de docs/audit/16 §4 ensayado en el entorno de pruebas, incluida la vuelta atrás a la imagen anterior
+- Evidencia de la liberación registrada en el proyecto GestivaPro de la instalación interna (RN-154)
+
+Depende de: TEC-01
+
+Ayuda: calidad-del-desarrollo
+
+Especificación: docs/audit/modulos/M13-calidad-y-liberacion.md",13,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+56,Story,"UX-01 · Como usuario, veo estados claros y componentes iguales en todas las pantallas","Criterios de aceptación:
+- lib/ui.php con ui_state_loading, ui_state_empty, ui_state_error, ui_state_forbidden, ui_state_conflict, ui_state_partial, ui_table, ui_confirm, ui_toast, ui_drawer y ui_chip (docs/audit/17 §1, RN-140)
+- Las pantallas nuevas de la 4.2 usan estos componentes (las ya terminadas se adaptan en esta historia)
+- Una respuesta 401 en AJAX abre el ingreso sobre la pantalla y repite la acción sin perder lo escrito
+- La E2E abre cada pantalla nueva sin datos y comprueba su estado vacío; la recorre con el teclado; a 390 px no hay desplazamiento horizontal (RN-142, RN-143)
+- Iconos monocromáticos, sin emojis; contraste de texto de al menos 4,5:1
+
+Depende de: TEC-01
+
+Ayuda: estados-de-pantalla
+
+Especificación: docs/audit/modulos/M12-pantallas.md
+
+Pantalla del prototipo: Estandar-Pantallas.html (docs/audit/prototipo/html/)",14,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+57,Story,"HLP-01 · Como usuario, encuentro las guías de seguridad y entrega en el Centro de ayuda","Criterios de aceptación:
+- Artículos de la versión 4.2 listados en docs/audit/14
+- Contexto del botón «?» en cada pantalla nueva
+- Enlace «Cómo corregirlo» por tipo de hallazgo (CWE)
+- La prueba E2E verifica el contexto de cada pantalla nueva
+- render_markdown() acepta imágenes solo de assets/help/ para los diagramas de proceso (docs/audit/14)
+
+Depende de: DEL-01, SEC-06
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md
+
+Pantalla del prototipo: Centro-Ayuda.html (docs/audit/prototipo/html/)",9,gestivapro,v4.2,High,4.2,,,,,,48,34,
+58,Story,"SEC-11 · Como líder, veo el SBOM de cada versión y lo exporto","Criterios de aceptación:
+- Lista con nombre, versión, purl y licencia
+- Exportación CycloneDX JSON válida
+
+Depende de: SEC-03
+
+Ayuda: leer-el-sbom
+
+Especificación: docs/audit/modulos/M03-sbom-licencias-vigilancia.md
+
+Pantalla del prototipo: Componentes-SBOM.html (docs/audit/prototipo/html/)",4,gestivapro,v4.3,Highest,4.3,,,,,,31,,
+59,Story,"SEC-12 · Como administrador, defino la política de licencias","Criterios de aceptación:
+- Una licencia prohibida genera un hallazgo de severidad alta
+
+Depende de: SEC-11, TEC-02
+
+Ayuda: politica-de-licencias
+
+Especificación: docs/audit/modulos/M03-sbom-licencias-vigilancia.md
+
+Pantalla del prototipo: Componentes-SBOM.html (docs/audit/prototipo/html/)",4,gestivapro,v4.3,Medium,4.3,,,,,,58,24,
+60,Story,"SEC-13 · Como sistema, vigilo CVE nuevas contra los SBOM","Criterios de aceptación:
+- Proceso diario
+- Crea hallazgos sin re-escanear
+- No duplica los existentes
+
+Depende de: SEC-11, TEC-07
+
+Ayuda: alertas-de-vigilancia
+
+Especificación: docs/audit/modulos/M03-sbom-licencias-vigilancia.md
+
+Pantalla del prototipo: Componentes-SBOM.html (docs/audit/prototipo/html/)",4,gestivapro,v4.3,Medium,4.3,,,,,,58,62,
+61,Story,"SEC-14 · Como sistema, calculo la prioridad con CVSS, EPSS y KEV","Criterios de aceptación:
+- EPSS y KEV se actualizan a diario
+- La regla de prioridad es configurable y queda explicada en el hallazgo
+
+Depende de: TEC-07
+
+Especificación: docs/audit/modulos/M03-sbom-licencias-vigilancia.md
+
+Pantalla del prototipo: Hallazgo-Detalle.html (docs/audit/prototipo/html/)",4,gestivapro,v4.3,Medium,4.3,,,,,,62,,
+62,Story,"TEC-07 · Como sistema, descargo la inteligencia de vulnerabilidades","Criterios de aceptación:
+- Cron diario: EPSS (FIRST), KEV (CISA) y OSV por paquete
+- Respeta el interruptor de cada integración y el modo sin internet
+- Registra última actualización y error en ext_integrations
+
+Depende de: SEC-15
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.3,Medium,4.3,,,,,,39,,
+63,Story,"GAN-01 · Como sistema, migro el cronograma al esquema v8 a partir del Gantt actual","Criterios de aceptación:
+- Inventario del Gantt actual en el PR: qué es real, simulado, incompleto o falta, con archivo y línea (docs/audit/17 §4)
+- DT-12 resuelta y anotada en docs/audit/11: dónde viven las fechas y las dependencias
+- Tablas de tfa/database/schema_v8.php agregadas y SCHEMA_VERSION = 8, si ENT-01 no lo hizo ya (el v8 se migra completo en la primera historia de la 4.3); `php tfa/tools/verificar_esquema_v8.php .` en verde
+- Migración de datos: las dependencias existentes pasan a tipo FS con desfase 0; se crea el calendario de la organización (lunes a viernes)
+- `php bin/tf.php holidays-seed --year=2027` carga los feriados de holidays_pe.json, calculando Jueves y Viernes Santo
+- Restaurar una copia de 4.2 en 4.3 y ver el Gantt con los mismos datos que antes
+
+Depende de: TEC-01
+
+Ayuda: gantt-cronograma
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+
+Pantalla del prototipo: Proyecto-Gantt.html (docs/audit/prototipo/html/)",15,gestivapro,v4.3,Highest,4.3,,,,,,23,,
+64,Story,"GAN-02 · Como líder, veo el cronograma con tabla y línea de tiempo sincronizadas","Criterios de aceptación:
+- Tabla jerárquica y línea de tiempo con el mismo desplazamiento, división ajustable y columnas elegibles (docs/audit/18 §1)
+- Escalas día, semana, mes y trimestre; Hoy; fines de semana y feriados sombreados
+- Fases y resúmenes calculados (RN-135), hitos, entregas de versión con su semáforo, flechas de dependencia
+- Marcas distintas para atrasada y crítica; ventana de detalle accesible con teclado
+- Filtros, búsqueda y tareas sin fechas con «Programar» (RN-131)
+- gantt.load por bloques de 500 y solo filas visibles dibujadas: 2 000 tareas abren en menos de 2 s en el equipo de referencia (RN-139, DT-13)
+- En celular, vista tabla en lugar de la línea de tiempo (RN-143)
+- GET /projects/{id}/schedule paginado (RN-122)
+
+Depende de: GAN-01, UX-01
+
+Ayuda: gantt-cronograma
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+
+Pantalla del prototipo: Proyecto-Gantt.html (docs/audit/prototipo/html/)",15,gestivapro,v4.3,Highest,4.3,,,,,,63,56,
+65,Story,"GAN-03 · Como miembro del equipo, muevo tareas y cambio su duración con ratón o teclado","Criterios de aceptación:
+- Arrastrar y cambiar duración con vista previa; teclado con Alt y flechas (docs/audit/18 §2)
+- Si afecta a otras tareas, confirmación con la lista de las que se mueven (gantt.task.preview)
+- Envío con row_version: 409 muestra el conflicto (RN-134); 422 devuelve la barra a su lugar con el motivo; 403 sin permiso
+- Deshacer el último cambio; cada cambio en la bitácora con fechas anteriores y nuevas
+- Edición en la tabla con validación en el servidor
+- gantt_task_save() es la única función que escribe fechas, duración, avance, hito y dependencias: la usan el Gantt, el formulario de tareas que ya tenía TaskFlow, la API REST (cabecera If-Match) y las importaciones (RN-134)
+- Prueba E2E: cambiar la fecha desde el formulario de la tarea y después mover la barra en el Gantt con la versión anterior da 409
+- Usuario de otra organización no puede mover una tarea cambiando el id (RN-130, RN-151)
+
+Depende de: GAN-02
+
+Ayuda: gantt-cronograma
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+
+Pantalla del prototipo: Proyecto-Gantt.html (docs/audit/prototipo/html/)",15,gestivapro,v4.3,Highest,4.3,,,,,,64,,
+66,Story,"GAN-04 · Como líder, defino dependencias y el calendario laboral del proyecto","Criterios de aceptación:
+- Dependencias FS, SS, FF y SF con desfase positivo o negativo, creadas arrastrando o desde el panel (RN-132)
+- Rechazo con 422 y mensaje con el camino: ciclo, autodependencia, par repetido, entre proyectos, resumen con sus hijas
+- Reprogramación según gantt_reprogramar (avisar, automatico, no) sin mover terminadas ni fechas fijadas, en una transacción (RN-133)
+- Calendarios de organización y de proyecto con días hábiles, feriados y días no laborables; permiso calendar_manage (RN-131, DT-14)
+- Pruebas unitarias de tests/unit/gantt_test.php de docs/audit/18 §3.5
+
+Depende de: GAN-03
+
+Ayuda: gantt-dependencias, calendario-laboral
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+
+Pantalla del prototipo: Config-Calendario.html, Proyecto-Gantt.html (docs/audit/prototipo/html/)",15,gestivapro,v4.3,Highest,4.3,,,,,,65,,
+67,Story,"SEC-21 · Como líder, escaneo con ZAP también lo que está detrás del inicio de sesión","Criterios de aceptación:
+- Perfil de acceso por activo: formulario, cabecera o cookie, con texto de sesión activa y direcciones excluidas (RN-029)
+- Hasta 3 usuarios de prueba por activo, cada uno con un rol distinto, con credenciales cifradas; nunca en la bitácora; llegan al runner solo en claim (zap_auth)
+- El runner arma la sesión de ZAP desde zap_auth (contexto, usuarios, texto de sesión activa y direcciones excluidas), no escribe las credenciales en su registro ni en disco fuera de la carpeta temporal del trabajo, y la borra al terminar; prueba en runner/tests/test_runner.php
+- «Probar inicio de sesión» antes de guardar
+- En producción solo escaneo pasivo, salvo autorización del líder con motivo en la auditoría
+- El informe dice si la sesión se perdió; las reglas que exigían sesión quedan pending
+- Prueba con Juice Shop: hallazgos que solo aparecen con sesión iniciada
+
+Depende de: SEC-16, SEC-03
+
+Ayuda: zap-con-sesion
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Activos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.3,Medium,4.3,,,,,,43,31,
+68,Story,"UX-02 · Como usuario, trabajo con un Dashboard, Proyectos, Tareas y Calendario más completos","Criterios de aceptación:
+- Inventario de cada pantalla en el PR antes de cambiarla (docs/audit/17 §4)
+- Mejoras de docs/audit/17 §6 para Dashboard, Proyectos, Tareas (Lista y Tabla) y Calendario
+- Cada acción con su matriz en el PR y nada sin función (RN-141)
+- Acciones masivas con vista previa y confirmación; paginación y filtros en el servidor
+- El calendario usa el calendario laboral y la misma validación que el Gantt al mover (RN-131, RN-133)
+- La edición en línea, las acciones masivas y el arrastre en el Calendario guardan con gantt_task_save() y row_version; 409 muestra el conflicto con ui_state_conflict (RN-134)
+- Pruebas comunes de docs/audit/17 §5 para cada pantalla
+
+Depende de: UX-01, GAN-04
+
+Ayuda: estados-de-pantalla
+
+Especificación: docs/audit/modulos/M12-pantallas.md
+
+Pantalla del prototipo: Mi-Dashboard.html, Proyecto-Calendario.html, Proyecto-Lista.html, Proyectos.html (docs/audit/prototipo/html/)",14,gestivapro,v4.3,Medium,4.3,,,,,,56,66,
+69,Story,"QA-04 · Como líder, veo los indicadores de calidad del desarrollo","Criterios de aceptación:
+- Widget quality_dev y plantilla de reporte quality_dev con defectos escapados, fallos de despliegue, tiempo de reparación y pruebas en cuarentena por versión (RN-157)
+- Etiqueta defecto-produccion disponible en todos los proyectos
+- Cada cifra lleva al listado que la explica
+
+Depende de: REL-01, QA-03
+
+Ayuda: calidad-del-desarrollo
+
+Especificación: docs/audit/modulos/M13-calidad-y-liberacion.md
+
+Pantalla del prototipo: Mi-Dashboard.html (docs/audit/prototipo/html/)",13,gestivapro,v4.3,Medium,4.3,,,,,,55,54,
+70,Story,"HLP-02 · Como usuario, encuentro las guías de componentes y licencias","Criterios de aceptación:
+- Artículos de la versión 4.3 listados en docs/audit/14 con su contexto
+
+Depende de: SEC-11
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.3,Medium,4.3,,,,,,58,,
+71,Story,"ENT-01 · Como sistema, creo el expediente de entrega de cada PR a partir de lo que envía el CI","Criterios de aceptación:
+- Si el esquema v8 aún no está migrado, esta historia agrega todas sus tablas y pone SCHEMA_VERSION = 8 (docs/audit/19 §2.1)
+- POST /projects/{id}/scans y /test-results crean o actualizan el expediente por delivery_key (un PR = un expediente, RN-160)
+- commit_sha es el commit cabeza del PR y tested_sha el que usó el CI; las plantillas de ci-templates/ los envían así (RN-161)
+- Vínculo con incidencias por el código en el título del PR o en la rama, y a mano con ent.task.link
+- Autores de los commits y quién subió el último guardados desde la API de GitHub o GitLab (DT-18)
+- Pantalla Entregas (lista con filtros por proyecto, programador, estado y riesgo) y expediente con pestaña Historial de commits
+- GET /projects/{id}/deliveries y GET /deliveries/{id} paginados (RN-122)
+- Un commit nuevo deja la evidencia anterior como «De un commit anterior» sin borrarla
+- Usuario de otra organización: 404 en el expediente, sus evidencias y sus rutas REST (RN-151)
+
+Depende de: SEC-17, SEC-19, TEC-11
+
+Ayuda: entregas-y-compuertas
+
+Especificación: docs/audit/modulos/M14-control-de-entregas.md
+
+Pantalla del prototipo: Entrega-Expediente.html, Entregas.html (docs/audit/prototipo/html/)",16,gestivapro,v4.3,Highest,4.3,,,,,,44,46,42
+72,Story,"ENT-02 · Como líder, defino compuertas por nivel de riesgo y veo el resultado de cada control","Criterios de aceptación:
+- Nivel de riesgo del proyecto y controles obligatorios por nivel desde delivery_gate_profiles.json, editables con delivery_policy (RN-162)
+- Un control obligatorio sin dato, pending, cancelled o skipped bloquea; na solo con delivery_policy y motivo
+- Controles escaneo_secretos, escaneo_sast y escaneo_dependencias con hallazgos nuevos del PR respecto de la rama del activo (RN-025)
+- Controles repositorio_protegido y revision_codigo leídos de la API de GitHub o GitLab (RN-167)
+- Paso validacion_seguridad con pentest_prep o sec_accept, y estados de docs/audit/03 §6 (RN-163)
+- GET /projects/{id}/gate y paso opcional «Compuerta GestivaPro» en las plantillas de CI, apagado por defecto (GESTIVAPRO_GATE)
+- Fusión sin aprobación: marca merged_unapproved y aviso a quien tiene delivery_policy
+- Eventos de webhooks salientes review.gate_failed y review.merged_unapproved
+- Prueba transversal 1: control cancelado, omitido o de un commit anterior → la compuerta no da pass
+
+Depende de: ENT-01, SEC-10
+
+Ayuda: entregas-y-compuertas, compuerta-en-el-repositorio
+
+Especificación: docs/audit/modulos/M14-control-de-entregas.md
+
+Pantalla del prototipo: Config-Compuertas.html, Entrega-Expediente.html (docs/audit/prototipo/html/)",16,gestivapro,v4.3,Highest,4.3,,,,,,71,38,
+73,Story,"ENT-03 · Como revisor, apruebo una entrega de forma independiente y gestiono las excepciones","Criterios de aceptación:
+- Aprobar solo con delivery_approve y sesión iniciada; el autor de un commit del PR o quien subió el último no puede (RN-164)
+- La aprobación guarda el commit y los hashes de las evidencias que se vieron; un commit nuevo la anula (prueba transversal 2)
+- Excepción con motivo, responsable, riesgo residual y vencimiento (30 días por defecto, 90 como máximo); críticas con delivery_exception_critical, que el líder no tiene por defecto (RN-165, DN-12)
+- Sin excepción posible para un secreto expuesto sin rotar ni para S14
+- Cron: excepción vencida vuelve a bloquear, crea una incidencia de seguimiento y envía gate_exception.expired (prueba transversal 6)
+- Eventos de webhooks salientes review.approved y review.rejected
+- Widget exceptions_due (excepciones por vencer) en el dashboard
+- Ningún token puede aprobar ni conceder excepciones (no hay ruta REST)
+
+Depende de: ENT-02
+
+Ayuda: aprobar-entregas-y-excepciones
+
+Especificación: docs/audit/modulos/M14-control-de-entregas.md
+
+Pantalla del prototipo: Entrega-Expediente.html (docs/audit/prototipo/html/)",16,gestivapro,v4.3,Highest,4.3,,,,,,72,,
+74,Story,"PRU-01 · Como QA, vinculo casos de prueba a los criterios e importo los resultados del CI","Criterios de aceptación:
+- Casos de prueba por incidencia y criterio, automáticos (match_name) o manuales (pasos y resultado esperado); acceptance_criteria si los criterios son texto libre (DT-18)
+- POST /projects/{id}/test-results con JUnit XML atado al commit, suite y entorno; mensajes pasados por los limpiadores de RN-023 y RN-092 (RN-180)
+- Ejecución manual con evidencia adjunta, que cuenta para qa_funcional
+- Clasificación de fallos en producto, entorno o inestable solo con test_manage; un fallo que pasó al reintentar queda guardado
+- Controles pruebas y qa_funcional del expediente
+- Archivo mayor al límite → 413; XML inválido → 422
+
+Depende de: ENT-01
+
+Ayuda: casos-de-prueba-y-cobertura
+
+Especificación: docs/audit/modulos/M15-pruebas-y-regresion.md
+
+Pantalla del prototipo: Entrega-Expediente.html, Proyecto-Pruebas.html (docs/audit/prototipo/html/)",17,gestivapro,v4.3,Medium,4.3,,,,,,71,,
+75,Story,"PRU-02 · Como QA, veo la cobertura de criterios de cada entrega","Criterios de aceptación:
+- Cobertura = criterios con caso aprobado que pasó en el commit vigente ÷ criterios de las incidencias vinculadas (RN-166)
+- Criterio sin caso: justificación de verificación manual con evidencia
+- Control cobertura_criterios exige 100 %
+- Plantilla guiada de prueba de dos cuentas para S14 en el sistema del cliente (docs/audit/19 §3.2)
+
+Depende de: PRU-01, ENT-02
+
+Ayuda: casos-de-prueba-y-cobertura
+
+Especificación: docs/audit/modulos/M15-pruebas-y-regresion.md
+
+Pantalla del prototipo: Entrega-Expediente.html, Proyecto-Pruebas.html (docs/audit/prototipo/html/)",17,gestivapro,v4.3,Medium,4.3,,,,,,74,72,
+76,Story,"AUD-01 · Como auditor, creo una auditoría con alcance y normas","Criterios de aceptación:
+- Código correlativo AUD-AAAA-NNN
+- Estados de docs/audit/03
+- Solo auditor y revisor la editan
+- El revisor de una auditoría no puede ser su auditor (RN-061)
+- Campos cliente y proveedor evaluado (vendor_name)
+
+Depende de: TEC-03
+
+Ayuda: crear-una-auditoria
+
+Especificación: docs/audit/modulos/M04-auditorias-y-normas.md
+
+Pantalla del prototipo: Auditorias-Lista.html (docs/audit/prototipo/html/)",5,gestivapro,v4.4,Highest,4.4,,,,,,25,,
+77,Story,"AUD-02 · Como auditor, evalúo controles automáticos y manuales","Criterios de aceptación:
+- Los automáticos se calculan al pasar a en_ejecucion y se recalculan al abrirla mientras no esté emitida (RN-062)
+- Los manuales exigen evidencia si el resultado es «no cumple» o «parcial»
+
+Depende de: AUD-01, TEC-08
+
+Ayuda: evaluar-controles
+
+Especificación: docs/audit/modulos/M04-auditorias-y-normas.md
+
+Pantalla del prototipo: Auditoria-Controles.html (docs/audit/prototipo/html/)",5,gestivapro,v4.4,Highest,4.4,,,,,,76,82,
+78,Story,"AUD-03 · Como auditor, cargo hallazgos de pentest desde la biblioteca","Criterios de aceptación:
+- Biblioteca en español editable por organización
+- Evidencias adjuntas
+- Re-test registrado
+
+Depende de: AUD-01
+
+Ayuda: cargar-pentest-manual
+
+Especificación: docs/audit/modulos/M04-auditorias-y-normas.md
+
+Pantalla del prototipo: Auditoria-Controles.html (docs/audit/prototipo/html/)",5,gestivapro,v4.4,Medium,4.4,,,,,,76,,
+79,Story,"AUD-04 · Como revisor, emito el informe","Criterios de aceptación:
+- PDF con portada, dictamen, puntaje, cumplimiento por norma, hallazgos y firma
+- Hash SHA-256 guardado
+- Ya no se puede editar
+- Plantilla de reporte audit_summary (auditorías y dictámenes)
+- Eventos de webhooks salientes audit.issued y audit.revoked
+
+Depende de: AUD-02
+
+Ayuda: emitir-y-revocar-informes
+
+Especificación: docs/audit/modulos/M05-informes-y-portal.md
+
+Pantalla del prototipo: Auditoria-Informe.html (docs/audit/prototipo/html/)",6,gestivapro,v4.4,Highest,4.4,,,,,,77,,
+80,Story,"AUD-05 · Como cliente, verifico un informe con su QR","Criterios de aceptación:
+- Página pública sin sesión (informe.php?t=TOKEN) con número, fecha, dictamen, vigencia y estado
+- Sin datos de hallazgos
+
+Depende de: AUD-04
+
+Ayuda: verificar-con-qr
+
+Especificación: docs/audit/modulos/M05-informes-y-portal.md
+
+Pantalla del prototipo: Verificacion-Publica.html (docs/audit/prototipo/html/)",6,gestivapro,v4.4,Medium,4.4,,,,,,79,,
+81,Story,"AUD-06 · Como cliente auditado, uso el portal","Criterios de aceptación:
+- Ve solo las auditorías con published = 1 de los proyectos donde tiene el rol cliente_auditado, con permiso audit_portal
+- Ve hallazgos abiertos sin fragmentos de código
+- Puede comentar y descargar
+- No ve otras organizaciones ni otros proyectos
+
+Depende de: AUD-04, TEC-03
+
+Ayuda: portal-del-cliente
+
+Especificación: docs/audit/modulos/M05-informes-y-portal.md
+
+Pantalla del prototipo: Portal-Cliente.html (docs/audit/prototipo/html/)",6,gestivapro,v4.4,Medium,4.4,,,,,,79,25,
+82,Story,"TEC-08 · Como administrador, importo el catálogo de normas","Criterios de aceptación:
+- `php bin/tf.php standards-seed` carga tfa/database/seeds/standards.json
+- `php bin/tf.php standards-import ASVS5 archivo.csv` importa los requisitos oficiales de ASVS 5.0
+- Reimportar no duplica controles (por código de norma + referencia)
+
+Depende de: TEC-01
+
+Ayuda: que-pide-cada-norma
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.4,Highest,4.4,,,,,,23,,
+83,Story,"GAN-05 · Como líder, guardo líneas base y veo la ruta crítica","Criterios de aceptación:
+- Guardar línea base con nombre y versión, permiso plan_baseline; nunca se edita (RN-136)
+- Comparación con barra gris, columna Desviación en días hábiles, tareas nuevas y borradas
+- Ruta crítica y holgura con el método de docs/audit/18 §3.5 y los cuatro tipos de dependencia (RN-137)
+- Aviso de cuántas tareas quedaron fuera del cálculo; explicación del método en el botón «?»
+
+Depende de: GAN-04
+
+Ayuda: gantt-linea-base-y-ruta-critica
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+
+Pantalla del prototipo: Proyecto-Gantt.html (docs/audit/prototipo/html/)",15,gestivapro,v4.4,Medium,4.4,,,,,,66,,
+84,Story,"GAN-06 · Como líder, guardo vistas del cronograma, lo exporto y lo imprimo","Criterios de aceptación:
+- Vistas guardadas personales o compartidas; el enlace respeta los permisos de quien lo abre (RN-138)
+- Exportar CSV y Excel con la plantilla gantt_schedule del centro de reportes, con el permiso export
+- Impresión a PDF con hoja de estilos de impresión: A3 horizontal, escala ajustada, encabezado y pie
+- Prueba de rendimiento con `php bin/tf.php demo-gantt --tasks=2000` y 3 000 dependencias dentro de los tiempos de RN-139
+
+Depende de: GAN-05
+
+Ayuda: gantt-linea-base-y-ruta-critica
+
+Especificación: docs/audit/modulos/M11-cronograma-gantt.md
+
+Pantalla del prototipo: Proyecto-Gantt.html (docs/audit/prototipo/html/)",15,gestivapro,v4.4,Medium,4.4,,,,,,83,,
+85,Story,"UX-03 · Como administrador, uso Reportes, Auditoría, Usuarios y roles y Configuración más completos","Criterios de aceptación:
+- Inventario de cada pantalla en el PR antes de cambiarla
+- Mejoras de docs/audit/17 §6 (UX-03) con su matriz de acciones
+- Reportes con la definición de cada indicador y exportación solo en formatos implementados
+- Bitácora con filtros, antes y después, y estado de la cadena (RN-120)
+- Usuarios: invitaciones, estados, segundo factor, desactivar en lugar de borrar
+
+Depende de: UX-02
+
+Ayuda: estados-de-pantalla
+
+Especificación: docs/audit/modulos/M12-pantallas.md",14,gestivapro,v4.4,Medium,4.4,,,,,,68,,
+86,Story,"HLP-03 · Como usuario, encuentro las guías de auditoría, normas y portal","Criterios de aceptación:
+- Artículos de la versión 4.4 listados en docs/audit/14 con su contexto
+- Guía para el cliente auditado
+
+Depende de: AUD-04
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.4,Medium,4.4,,,,,,79,,
+87,Story,"ENT-04 · Como líder, libero una versión del cliente con su expediente de liberación","Criterios de aceptación:
+- Puerta review_gate: todos los expedientes de la versión fusionados con aprobación o con excepción vigente (RN-168)
+- F3 (restauración probada) y F4 (monitoreo) con evidencia
+- Se suma a DEL-02 sin cambiarlo; prueba transversal 5 con un hallazgo crítico abierto sin excepción
+- Expediente de liberación con hash y en la bitácora encadenada (RN-120)
+
+Depende de: ENT-03, DEL-02
+
+Ayuda: entregas-y-compuertas
+
+Especificación: docs/audit/modulos/M14-control-de-entregas.md
+
+Pantalla del prototipo: Informe-Calidad.html (docs/audit/prototipo/html/)",16,gestivapro,v4.4,Medium,4.4,,,,,,73,49,
+88,Story,"SUP-01 · Como administrador, autorizo proveedores de IA y su política de datos","Criterios de aceptación:
+- Si el esquema v9 aún no está migrado, esta historia agrega todas sus tablas y pone SCHEMA_VERSION = 9
+- Proveedores por uso (asistente, supervisor, pruebas) con modelo, local o externo, qué se envía y retención declarada; aceptación del administrador en la bitácora (RN-170)
+- En dedicada, un proveedor externo exige ia_externo_dedicada = 1 con la autorización escrita adjunta; en modo sin internet solo local (DN-11)
+- Cada uso registrado en ai_evaluations; tope mensual de tokens con aviso al 80 % y corte al 100 %; borrado de entradas y salidas a los ia_retencion_dias (RN-173)
+- Proveedor simulado para las pruebas del CI, sin llamadas externas (RN-110)
+
+Depende de: TEC-02, SEC-15
+
+Ayuda: proveedores-ia-y-datos
+
+Especificación: docs/audit/modulos/M16-supervisor-ia.md
+
+Pantalla del prototipo: Config-Proveedores-IA.html (docs/audit/prototipo/html/)",18,gestivapro,v4.4,Medium,4.4,,,,,,24,39,
+89,Story,"SUP-02 · Como líder, pido al supervisor IA que revise un PR contra sus requisitos","Criterios de aceptación:
+- Envía el diff, los criterios, las reglas citadas y como máximo supervisor_max_archivos archivos, ya limpios de secretos y datos personales (RN-170)
+- Plantilla tfa/prompts/supervisor_v1.md versionada; su SHA-256 queda en ai_evaluations
+- Respuesta validada contra el esquema; lo que no cumple se descarta con estado rechazada (RN-172)
+- Observaciones solo sospecha o mejora, con archivo, línea, evidencia y prueba sugerida (prueba transversal 4)
+- Archivos fuera del alcance de la historia marcados
+- Aviso «Revisión no independiente» si coincide con generator_ai o con los trailers Co-Authored-By (RN-171)
+- Control supervisor_ia del expediente cuando la organización lo activa
+- Un PR con un comentario que da instrucciones a la IA no cambia el resultado: genera una observación de sospecha
+
+Depende de: SUP-01, ENT-01
+
+Ayuda: supervisor-ia
+
+Especificación: docs/audit/modulos/M16-supervisor-ia.md
+
+Pantalla del prototipo: Entrega-Expediente.html, Supervisor-IA.html (docs/audit/prototipo/html/)",18,gestivapro,v4.4,Medium,4.4,,,,,,88,71,
+90,Story,"SUP-03 · Como revisor, clasifico las observaciones del supervisor","Criterios de aceptación:
+- Confirmar con nota o prueba, descartar con motivo, convertir en incidencia o en caso de prueba (RN-172)
+- El autor del PR no puede descartar sus propias observaciones
+- Un commit que cambia las líneas observadas deja la observación obsoleta
+- Plantilla de reporte supervisor_precision: confirmadas ÷ (confirmadas + descartadas), por proveedor y periodo, con su consumo
+
+Depende de: SUP-02
+
+Ayuda: supervisor-ia
+
+Especificación: docs/audit/modulos/M16-supervisor-ia.md
+
+Pantalla del prototipo: Supervisor-IA.html (docs/audit/prototipo/html/)",18,gestivapro,v4.4,Medium,4.4,,,,,,89,,
+91,Story,"PRU-03 · Como QA, recibo propuestas de casos de prueba generadas con IA","Criterios de aceptación:
+- Usa el proveedor con uso pruebas y su política (RN-170, RN-173)
+- Propone camino feliz, límites, entradas inválidas, errores, cada rol y permiso, y aislamiento entre organizaciones
+- Quedan en borrador con origin = ia hasta que una persona con test_manage las aprueba; solo las aprobadas cuentan para la cobertura (RN-181)
+
+Depende de: SUP-01, PRU-01
+
+Ayuda: casos-de-prueba-y-cobertura
+
+Especificación: docs/audit/modulos/M15-pruebas-y-regresion.md
+
+Pantalla del prototipo: Proyecto-Pruebas.html (docs/audit/prototipo/html/)",17,gestivapro,v4.4,Medium,4.4,,,,,,88,74,
+92,Story,"PRU-04 · Como sistema, calculo las suites afectadas por un cambio","Criterios de aceptación:
+- Mapa test_impact_map de rutas a módulos y suites, editable con test_manage (RN-182)
+- Suites afectadas por los archivos del PR más la suite base (pruebas_suite_base)
+- Control suites_afectadas falla si falta alguna en el commit vigente
+
+Depende de: PRU-01
+
+Ayuda: casos-de-prueba-y-cobertura
+
+Especificación: docs/audit/modulos/M15-pruebas-y-regresion.md
+
+Pantalla del prototipo: Proyecto-Pruebas.html (docs/audit/prototipo/html/)",17,gestivapro,v4.4,Medium,4.4,,,,,,74,,
+93,Story,"PEN-01 · Como responsable de seguridad, mantengo la matriz de controles del proyecto","Criterios de aceptación:
+- Norma y nivel (ASVS 5.0 nivel 2 por defecto) y perfiles por tecnología de control_profiles.json (RN-190)
+- Cada control aplicable o no con motivo, método, resultado, evidencia, responsable, fecha, commit y vigencia
+- Controles automáticos respaldados por escáneres y puntos del Estándar; guiados para S7, S8, S10 y S14
+- Control vencido vuelve a no_evaluado
+- Widget pentest_readiness con el estado de la matriz
+
+Depende de: TEC-08, DEL-01
+
+Ayuda: preparacion-para-pentest
+
+Especificación: docs/audit/modulos/M17-preparacion-pentest.md
+
+Pantalla del prototipo: Seguridad-Matriz.html (docs/audit/prototipo/html/)",19,gestivapro,v4.4,Medium,4.4,,,,,,82,48,
+94,Story,"PEN-02 · Como líder, defino la política de ejecución de las pruebas activas","Criterios de aceptación:
+- Rutas incluidas y excluidas, ventanas, máximo de peticiones por segundo y de minutos, contacto del cliente (RN-191)
+- La cola rechaza y registra en la bitácora un trabajo activo fuera de ventana o de alcance (prueba transversal 7)
+- «Detener ahora»: el runner consulta POST /runner/jobs/{id}/ping cada 30 s y corta antes de 60 s; tras 3 consultas sin respuesta también se detiene
+- runner/tests/test_runner.php con la parada por ping y por falta de respuesta
+
+Depende de: SEC-16, SEC-21
+
+Ayuda: politica-de-ejecucion
+
+Especificación: docs/audit/modulos/M17-preparacion-pentest.md
+
+Pantalla del prototipo: Seguridad-Politica.html (docs/audit/prototipo/html/)",19,gestivapro,v4.4,Medium,4.4,,,,,,43,67,
+95,Story,"PEN-03 · Como líder, emito el informe de preparación para pentest","Criterios de aceptación:
+- Controles por estado (cumple, no cumple, no evaluado, no aplica), bloqueantes, hallazgos abiertos y excepciones con riesgo residual (RN-192)
+- Frase «Preparado para pentest, con N controles no evaluados» y la advertencia fija; nunca «seguro» ni «aprobado»
+- PDF con SHA-256 y verificación pública por QR; vence a los preparacion_vigencia_dias
+- Publicación en el portal del cliente solo a mano, con pentest_prep, y en la bitácora (DN-13)
+- Evento de webhooks salientes readiness.issued y plantilla de reporte pentest_readiness
+- Prueba transversal 10: un control vencido aparece como no evaluado
+
+Depende de: PEN-01, ENT-03
+
+Ayuda: preparacion-para-pentest
+
+Especificación: docs/audit/modulos/M17-preparacion-pentest.md
+
+Pantalla del prototipo: Preparacion-Pentest.html (docs/audit/prototipo/html/)",19,gestivapro,v4.4,Medium,4.4,,,,,,93,73,
+96,Story,"CAL-01 · Como usuario, trabajo desde el Centro de calidad de mi rol","Criterios de aceptación:
+- Bandejas de docs/audit/19 §8 para director técnico, QA, seguridad, programador y cliente, con los permisos efectivos (RN-220)
+- Toda cifra lleva a la lista que la explica, hasta la entrega, su evidencia y el hallazgo
+- Widget review_inbox (entregas que esperan mi paso) en el dashboard
+- Estados comunes de lib/ui.php y pruebas de docs/audit/17 §5
+
+Depende de: ENT-03, UX-02
+
+Ayuda: centro-de-calidad
+
+Especificación: docs/audit/modulos/M20-centro-de-calidad.md
+
+Pantalla del prototipo: Centro-Calidad.html (docs/audit/prototipo/html/)",22,gestivapro,v4.4,Medium,4.4,,,,,,73,68,
+97,Story,"CAL-02 · Como líder, emito el informe de calidad por versión","Criterios de aceptación:
+- Cobertura de criterios, pruebas, fallos, hallazgos, excepciones con riesgo residual, entregas fusionadas sin aprobación y aprobaciones (RN-220)
+- Comparación con la versión anterior y defectos heredados separados de los nuevos
+- Plantilla de reporte delivery_quality; PDF con SHA-256; publicación en el portal solo a mano
+
+Depende de: ENT-04, AUD-06
+
+Ayuda: centro-de-calidad
+
+Especificación: docs/audit/modulos/M20-centro-de-calidad.md
+
+Pantalla del prototipo: Informe-Calidad.html (docs/audit/prototipo/html/)",22,gestivapro,v4.4,Medium,4.4,,,,,,87,81,
+98,Story,"HLP-07 · Como usuario, encuentro las guías de entregas, pruebas, supervisor y preparación","Criterios de aceptación:
+- Artículos de las versiones 4.3 y 4.4 de la categoría «Entregas y calidad» listados en docs/audit/14 con su contexto
+- Flujo dibujado de la entrega segura
+
+Depende de: ENT-03, PEN-03
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.4,Medium,4.4,,,,,,73,95,
+99,Story,"AUD-07 · Como empresa cliente, comparo a mis proveedores","Criterios de aceptación:
+- Ficha por proveedor (audits.vendor_name) con puntaje, tendencia, tiempo medio de corrección y SLA cumplido
+- Pestaña «Proveedores» en Auditorías (audits?tab=vendors)
+
+Depende de: AUD-04
+
+Ayuda: ficha-del-proveedor
+
+Especificación: docs/audit/modulos/M06-riesgo-ia-y-asistente.md
+
+Pantalla del prototipo: Proveedores.html (docs/audit/prototipo/html/)",7,gestivapro,v4.5,Medium,4.5,,,,,,79,,
+100,Story,"AI-01 · Como líder, veo el índice de riesgo IA del repositorio","Criterios de aceptación:
+- Métricas de M6 por periodo
+- Detecta paquetes inexistentes en npm, PyPI y Packagist
+- Widget ai_risk en el dashboard
+
+Depende de: SEC-11
+
+Ayuda: indice-de-riesgo-ia
+
+Especificación: docs/audit/modulos/M06-riesgo-ia-y-asistente.md
+
+Pantalla del prototipo: Riesgo-IA.html (docs/audit/prototipo/html/)",7,gestivapro,v4.5,Medium,4.5,,,,,,58,,
+101,Story,"AI-02 · Como desarrollador, pido al asistente que explique y proponga la corrección","Criterios de aceptación:
+- Respuesta guardada en finding_events con kind = ai_suggestion y marcada «Generado por IA»
+- Nunca cambia código ni estados por sí sola
+- El uso queda en audit_log
+- Funciona con cualquier proveedor configurado por la organización; apagado por defecto
+- Usa ai_providers con uso asistente y su política de datos, y registra cada uso en ai_evaluations (RN-170, RN-173); los ajustes ia_proveedor e ia_api_key_enc se migran a ai_providers
+
+Depende de: SEC-06, SEC-15, SUP-01
+
+Ayuda: asistente-con-ia
+
+Especificación: docs/audit/modulos/M06-riesgo-ia-y-asistente.md
+
+Pantalla del prototipo: Asistente-IA.html (docs/audit/prototipo/html/)",7,gestivapro,v4.5,Medium,4.5,,,,,,34,39,88
+102,Story,"HLP-04 · Como usuario, encuentro las guías de riesgo IA","Criterios de aceptación:
+- Artículos de la versión 4.5 listados en docs/audit/14 con su contexto
+
+Depende de: AI-01
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.5,Medium,4.5,,,,,,100,,
+103,Story,"IAS-01 · Como líder, registro el perfil IA de la aplicación del cliente","Criterios de aceptación:
+- Proveedores y modelos, RAG (fuente e índice), herramientas del agente, memoria y datos personales (RN-200)
+- Sin perfil no se ejecutan pruebas de IA
+- Perfil app_con_ia de la matriz de controles enlazado
+
+Depende de: SEC-01
+
+Ayuda: seguridad-de-apps-con-ia
+
+Especificación: docs/audit/modulos/M18-seguridad-apps-con-ia.md
+
+Pantalla del prototipo: Seguridad-IA-Perfil.html (docs/audit/prototipo/html/)",20,gestivapro,v4.5,Medium,4.5,,,,,,29,,
+104,Story,"IAS-02 · Como sistema, ejecuto pruebas adversariales repetibles contra la aplicación con IA","Criterios de aceptación:
+- Motor llm_probe en el runner con la herramienta elegida en DT-19, versión fija y suma SHA-256 (RN-028)
+- Solo con carta vigente, dominio verificado y política de ejecución; en producción solo con autorización expresa del líder (RN-201)
+- Conjuntos de casos versionados, partiendo de ai_test_cases_base.json; sin datos reales
+- Resultados como hallazgos de categoría llm con la norma OWASP para LLM
+- Las mismas pruebas pasan sobre el asistente y el supervisor de GestivaPro antes de liberar la 4.5
+
+Depende de: IAS-01, PEN-02
+
+Ayuda: seguridad-de-apps-con-ia
+
+Especificación: docs/audit/modulos/M18-seguridad-apps-con-ia.md
+
+Pantalla del prototipo: Seguridad-IA-Perfil.html (docs/audit/prototipo/html/)",20,gestivapro,v4.5,Medium,4.5,,,,,,103,94,
+105,Story,"IAS-03 · Como sistema, pruebo el aislamiento en RAG y la autorización de herramientas","Criterios de aceptación:
+- Documentos canario en dos cuentas de prueba de organizaciones distintas; una sola aparición del canario de A desde B es un hallazgo crítico (RN-202)
+- Acciones no permitidas pedidas al agente: deben ser rechazadas por el servidor de la aplicación, no solo por el modelo
+- Prueba transversal 3 para aplicaciones con IA
+
+Depende de: IAS-02
+
+Ayuda: seguridad-de-apps-con-ia
+
+Especificación: docs/audit/modulos/M18-seguridad-apps-con-ia.md
+
+Pantalla del prototipo: Seguridad-IA-Perfil.html (docs/audit/prototipo/html/)",20,gestivapro,v4.5,Medium,4.5,,,,,,104,,
+106,Story,"IAS-04 · Como líder, veo la regresión al cambiar modelo, instrucciones o datos","Criterios de aceptación:
+- Cada ejecución guarda versión del modelo, de las instrucciones y del conjunto de casos (RN-203)
+- Caída mayor a ia_umbral_regresion puntos → hallazgo de regresión (prueba transversal 8)
+- Gráfico de evolución por conjunto en el perfil IA
+
+Depende de: IAS-02
+
+Ayuda: seguridad-de-apps-con-ia
+
+Especificación: docs/audit/modulos/M18-seguridad-apps-con-ia.md
+
+Pantalla del prototipo: Seguridad-IA-Perfil.html (docs/audit/prototipo/html/)",20,gestivapro,v4.5,Medium,4.5,,,,,,104,,
+107,Story,"LEC-01 · Como líder, registro defectos con su causa raíz y su patrón","Criterios de aceptación:
+- Causa raíz, patrón, tecnología, impacto, corrección, prueba de regresión y lección (RN-210)
+- Se crea desde un hallazgo, un defecto escapado (defecto-produccion) o una observación confirmada del supervisor
+- Por organización; nunca visible desde otra; curación humana antes de pasar a curada
+
+Depende de: QA-04, SEC-06
+
+Ayuda: errores-recurrentes
+
+Especificación: docs/audit/modulos/M19-errores-recurrentes.md
+
+Pantalla del prototipo: Errores-Recurrentes.html (docs/audit/prototipo/html/)",21,gestivapro,v4.5,Medium,4.5,,,,,,69,34,
+108,Story,"LEC-02 · Como responsable de seguridad, convierto una lección en una regla propia","Criterios de aceptación:
+- Regla Semgrep propia con casos positivos y negativos que deben pasar antes de activarla (RN-211)
+- Solo defect_manage la aprueba; queda versionada
+- El runner ejecuta las reglas activa de la organización del trabajo junto a las estándar, y nunca las de otra organización
+
+Depende de: LEC-01, SEC-03
+
+Ayuda: errores-recurrentes
+
+Especificación: docs/audit/modulos/M19-errores-recurrentes.md
+
+Pantalla del prototipo: Errores-Recurrentes.html (docs/audit/prototipo/html/)",21,gestivapro,v4.5,Medium,4.5,,,,,,107,31,
+109,Story,"LEC-03 · Como líder, veo la reincidencia de los errores","Criterios de aceptación:
+- Recurrentes frente a nuevos por programador, equipo y tecnología; efecto de cada regla propia
+- Cifras por programador solo con defect_manage (RN-210)
+- Plantilla de reporte defect_recurrence
+
+Depende de: LEC-01
+
+Ayuda: errores-recurrentes
+
+Especificación: docs/audit/modulos/M19-errores-recurrentes.md
+
+Pantalla del prototipo: Errores-Recurrentes.html (docs/audit/prototipo/html/)",21,gestivapro,v4.5,Medium,4.5,,,,,,107,,
+110,Story,"ARQ-01 · Como líder técnico, exijo revisión de diseño en los cambios sensibles y comparo los contratos de API","Criterios de aceptación:
+- Rutas sensibles por proyecto; un PR que las toca exige revisión de diseño aprobada (amenazas, datos, permisos, migración y vuelta atrás) (RN-169)
+- Motor openapi_diff (DT-20): cambios incompatibles entre la rama base y el PR
+- Controles revision_diseno y contrato_api del expediente
+
+Depende de: ENT-02
+
+Ayuda: entregas-y-compuertas
+
+Especificación: docs/audit/modulos/M14-control-de-entregas.md
+
+Pantalla del prototipo: Entrega-Expediente.html (docs/audit/prototipo/html/)",16,gestivapro,v4.5,Medium,4.5,,,,,,72,,
+111,Story,"HLP-08 · Como usuario, encuentro las guías de seguridad de apps con IA y de errores recurrentes","Criterios de aceptación:
+- Artículos seguridad-de-apps-con-ia y errores-recurrentes en help/ con su contexto
+
+Depende de: IAS-01, LEC-01
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.5,Medium,4.5,,,,,,103,107,
+112,Story,"EXT-01 · Como auditor, evalúo APIs, apps móviles y apps con IA dentro","Criterios de aceptación:
+- ZAP con OpenAPI, MobSF para APK/IPA y lista OWASP Top 10 para LLM
+- Resultados como hallazgos normales
+- La lista para LLM es manual y complementa las pruebas automáticas de M18 (IAS-02, IAS-03); enlaza al perfil IA del activo si existe
+
+Depende de: SEC-03
+
+Ayuda: evaluar-apis-movil-y-llm
+
+Especificación: docs/audit/modulos/M09-cobertura-ampliada.md
+
+Pantalla del prototipo: Cobertura-Ampliada.html (docs/audit/prototipo/html/)",10,gestivapro,v4.6,Medium,4.6,,,,,,31,,
+113,Story,"EXT-02 · Como líder, registro el modelo de amenazas del proyecto","Criterios de aceptación:
+- Amenazas STRIDE con control y riesgo residual
+- Con amenazas_obligatorio = 1, aprobado antes de la fase de construcción (RN-090)
+- Cuenta para ASVS nivel 2
+
+Depende de: TEC-01
+
+Ayuda: modelado-de-amenazas
+
+Especificación: docs/audit/modulos/M09-cobertura-ampliada.md
+
+Pantalla del prototipo: Modelo-Amenazas.html (docs/audit/prototipo/html/)",10,gestivapro,v4.6,Medium,4.6,,,,,,23,,
+114,Story,"EXT-03 · Como auditor, reviso la nube y los datos personales","Criterios de aceptación:
+- Prowler o Trivy en solo lectura
+- Reglas de DNI, correo, teléfono y tarjeta en código y registros
+
+Depende de: SEC-03
+
+Ayuda: nube-y-datos-personales
+
+Especificación: docs/audit/modulos/M09-cobertura-ampliada.md
+
+Pantalla del prototipo: Cobertura-Ampliada.html (docs/audit/prototipo/html/)",10,gestivapro,v4.6,Medium,4.6,,,,,,31,,
+115,Story,"EXT-04 · Como usuario, activo el segundo factor con app y firmo las entregas","Criterios de aceptación:
+- TOTP con códigos de recuperación
+- Obligatorio para administradores si la organización lo exige
+- El despliegue guarda firma y hash del artefacto
+
+Depende de: TEC-02
+
+Ayuda: segundo-factor-y-firma
+
+Especificación: docs/audit/modulos/M09-cobertura-ampliada.md
+
+Pantalla del prototipo: Segundo-Factor.html (docs/audit/prototipo/html/)",10,gestivapro,v4.6,Medium,4.6,,,,,,24,,
+116,Story,"HLP-05 · Como usuario, encuentro las guías de cobertura ampliada","Criterios de aceptación:
+- Artículos de la versión 4.6 listados en docs/audit/14 con su contexto
+
+Depende de: EXT-01
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.6,Medium,4.6,,,,,,112,,
+117,Story,"COM-01 · Como empresa interesada, me registro y pruebo 14 días","Criterios de aceptación:
+- Crea la organización y su administrador
+- Acepta términos y privacidad
+- Asistente de primeros pasos
+- Aviso 3 días antes de vencer
+
+Depende de: TEC-01
+
+Ayuda: registro-y-prueba
+
+Especificación: docs/audit/modulos/M10-venta-del-saas.md
+
+Pantalla del prototipo: Escenarios.html, Registro.html (docs/audit/prototipo/html/)",11,gestivapro,v4.7,Medium,4.7,,,,,,23,,
+118,Story,"COM-02 · Como cliente, pago mi plan y recibo mi comprobante","Criterios de aceptación:
+- Cobro recurrente con pasarela
+- Boleta o factura SUNAT automática
+- Reintentos y suspensión por falta de pago
+- Límites del plan aplicados
+
+Depende de: COM-01
+
+Ayuda: planes-y-pagos
+
+Especificación: docs/audit/modulos/M10-venta-del-saas.md
+
+Pantalla del prototipo: Negocio-Plataforma.html, Plan-y-Pagos.html (docs/audit/prototipo/html/)",11,gestivapro,v4.7,Medium,4.7,,,,,,117,,
+119,Story,"COM-03 · Como cliente, exporto mis datos o cierro mi cuenta","Criterios de aceptación:
+- ZIP con JSON, CSV y adjuntos
+- Cierre con confirmación y periodo de gracia de 30 días
+
+Depende de: COM-01
+
+Ayuda: exportar-o-cerrar-cuenta
+
+Especificación: docs/audit/modulos/M10-venta-del-saas.md
+
+Pantalla del prototipo: Plan-y-Pagos.html (docs/audit/prototipo/html/)",11,gestivapro,v4.7,Medium,4.7,,,,,,117,,
+120,Story,"COM-04 · Como superadministrador, veo las métricas del negocio y el estado del servicio","Criterios de aceptación:
+- Ingresos recurrentes, altas, bajas, conversión de pruebas y uso por plan
+- Página de estado pública con monitoreo externo
+
+Depende de: COM-02
+
+Ayuda: metricas-del-negocio
+
+Especificación: docs/audit/modulos/M10-venta-del-saas.md
+
+Pantalla del prototipo: Negocio-Plataforma.html (docs/audit/prototipo/html/)",11,gestivapro,v4.7,Medium,4.7,,,,,,118,,
+121,Story,"HLP-06 · Como usuario, encuentro las guías de registro, planes y cuenta","Criterios de aceptación:
+- Artículos de la versión 4.7 listados en docs/audit/14 con su contexto
+
+Depende de: COM-01
+
+Especificación: docs/audit/modulos/M08-centro-de-ayuda.md",9,gestivapro,v4.7,Medium,4.7,,,,,,117,,

@@ -37,6 +37,12 @@ describe('menú según permisos y módulos', () => {
     expect(labels(visibleNav(me(['settings_manage']), { ...DEFAULT_APPEARANCE, org_kind: 'saas' }))).toContain('Plan y pagos')
   })
 
+  it('S46 (OPI-01): en uso interno no hay enlaces comerciales, aunque la organización sea SaaS', () => {
+    const saas = { ...DEFAULT_APPEARANCE, org_kind: 'saas' }
+    expect(labels(visibleNav(me(['settings_manage']), saas))).toContain('Plan y pagos')
+    expect(labels(visibleNav(me(['settings_manage']), { ...saas, platform_mode: 'interna' }))).not.toContain('Plan y pagos')
+  })
+
   it('un grupo que se queda sin opciones no muestra su título', () => {
     const look = { ...DEFAULT_APPEARANCE, modules: { ...DEFAULT_APPEARANCE.modules, audits: false } }
     const sections = visibleNav(me([]), look).flatMap((i) => (i.kind === 'section' ? [i.label] : []))

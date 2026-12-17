@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Network\PublicAddress;
+use App\Support\Ops\PlatformMode;
 use App\Support\Organizations\ProvisionOrganization;
 use App\Support\Security\DomainVerifier;
 use App\Support\Tenancy\OrgContext;
@@ -18,6 +19,7 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        PlatformMode::forget(); // S46: cada prueba lee el modo de su propia base
 
         // Sin DNS real: «.interno» es una red privada; lo demás, una dirección pública de ejemplo.
         PublicAddress::resolveUsing(fn (string $host) => str_ends_with($host, '.interno') ? ['10.0.0.5'] : ['93.184.216.34']);

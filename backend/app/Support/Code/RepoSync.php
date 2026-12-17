@@ -151,7 +151,7 @@ class RepoSync
                 'remote_updated_at' => $updated,
             ])->save();
 
-            $issueIds = $this->link($repo->project, $pr->title.' '.$pr->head_branch, fn (int $issueId) => ['issue_id' => $issueId, 'pull_request_id' => $pr->id]);
+            $issueIds = $this->link($repo->project, $pr->title.' '.$pr->head_branch.' '.Str::limit((string) ($full['body'] ?? ''), 5000, ''), fn (int $issueId) => ['issue_id' => $issueId, 'pull_request_id' => $pr->id]);
 
             // S28 (ENT-01): el PR abre o actualiza su expediente de entrega (con los autores de sus commits).
             try {
@@ -311,22 +311,17 @@ class RepoSync
     }
 
     /**
-     * Vincula con las incidencias del proyecto cuya clave aparece en el texto (PCL-87, pcl-87-rama…).
+     * Vincula con las incidencias del proyecto que menciona el texto: por su clave (PCL-87, pcl-87-rama…) y, desde
+     * S46 (KIT-03), por el código de una historia vigente del kit (ENT-01).
      *
      * @param  callable(int): array<string, int>  $row
      * @return list<int> ids de las incidencias mencionadas
      */
-    private function link(Project $project, string $text, callable $row): array
+    public function link(Project $project, string $text, callable $row): array
     {
-        preg_match_all('/(?<![A-Za-z0-9])'.preg_quote($project->key, '/').'-(\d{1,7})(?!\d)/i', $text, $m);
-        $numbers = array_values(array_unique(array_map('intval', $m[1] ?? [])));
-        if ($numbers === []) {
-            return [];
-        }
-
-        $ids = Issue::where('project_id', $project->id)->whereIn('number', $numbers)->pluck('id')->all();
+        $ids = IssueMentions::find($project, $text);
         foreach ($ids as $id) {
-            IssueCodeLink::firstOrCreate($row((int) $id));
+            IssueCodeLink::firstOrCreate($row($id));
         }
 
         return $ids;

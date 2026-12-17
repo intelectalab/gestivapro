@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\Signup;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use App\Support\Ops\PlatformMode;
 use App\Support\Organizations\ProvisionOrganization;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,9 @@ class Signups
 
     public static function enabled(): bool
     {
+        if (PlatformMode::isInternal()) {
+            return false; // S46 (OPI-01)
+        }
         $value = json_decode((string) DB::table('platform_settings')->where('key', self::SETTING)->value('value'), true) ?: [];
 
         return (bool) ($value['enabled'] ?? false);

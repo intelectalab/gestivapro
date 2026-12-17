@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Ops\PlatformMode;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -38,16 +39,24 @@ class Organization extends Model
         return $this->status === 'activa';
     }
 
-    /** Solo las organizaciones SaaS pagan un plan; la interna y las dedicadas no tienen límites ni cobros. */
+    /**
+     * Solo las organizaciones SaaS pagan un plan; la interna y las dedicadas no tienen límites ni cobros.
+     * S46 (OPI-01): en modo interna nadie paga, ninguna cuenta queda en solo lectura y todas usan «Uso interno».
+     */
     public function isBilled(): bool
     {
-        return $this->kind === 'saas';
+        return $this->kind === 'saas' && ! PlatformMode::isInternal();
     }
 
     /** S14-2, S14-4, S14-6: se puede ver y exportar, pero no crear ni cambiar nada. */
     public function isReadOnly(): bool
     {
-        return $this->isBilled() && in_array($this->billing_state, ['vencida', 'cerrada'], true);
+        // S46 (OPI-01): una cuenta que su cliente cerró sigue en solo lectura aunque la instalación pase a uso interno.
+        if ($this->kind === 'saas' && $this->billing_state === 'cerrada') {
+            return true;
+        }
+
+        return $this->isBilled() && $this->billing_state === 'vencida';
     }
 
     public function plan(): BelongsTo

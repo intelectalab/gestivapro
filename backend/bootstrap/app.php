@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\BlockedIp;
+use App\Http\Middleware\CommercialOnly;
 use App\Http\Middleware\EnsureAccountReady;
 use App\Http\Middleware\ReadOnlyOrganization;
 use App\Http\Middleware\RequireOrganization;
@@ -43,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'org' => RequireOrganization::class,
             'platform' => RequirePlatformAdmin::class,
             'plan' => RequirePlanFeature::class, // S14-3: plan:audits, plan:portal
+            'commercial' => CommercialOnly::class, // S46 (OPI-01): 404 en modo interna
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

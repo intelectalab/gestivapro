@@ -7,7 +7,7 @@ import { api, readError } from '../../lib/api'
 import { CATEGORY_TONE, dateTime, PRIORITIES, useProject, type IssueDetail, type SprintInfo } from '../../lib/projects'
 import { NewIssueModal } from './NewIssueModal'
 import { ProjectShell } from './ProjectRoute'
-import { CustomFieldInput } from './shared'
+import { CustomFieldInput, KitTag } from './shared'
 import { IssueFiles } from '../collab/CollabPages'
 import { IssueDependencies, IssueTime } from './IssuePlanning'
 import { FollowButton, MentionTextarea } from '../automation/Mentions'
@@ -85,6 +85,13 @@ export function IssuePage() {
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
         <Link to={`/proyectos/${project.key}/lista`}>Incidencias</Link> › Ficha de la incidencia{issue.parent && <> · subtarea de <Link to={`/proyectos/${project.key}/incidencias/${issue.parent.number}`}>{issue.parent.key}</Link></>}
       </p>
+      {issue.kit_code && (
+        <p style={{ margin: 0, fontSize: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          Historia del kit <KitTag issue={issue} />
+          {issue.kit_status === 'retirada' && <span className="muted">Ya no viene en el kit; se conserva con todo su trabajo y no cuenta en el avance.</span>}
+          {issue.kit_needs_review && <span className="muted">Sus criterios cambiaron en la última versión del kit: una persona debe volver a verificarla.</span>}
+        </p>
+      )}
       <div className="issue-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
           <Card title="Descripción">

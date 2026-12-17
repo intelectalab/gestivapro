@@ -376,7 +376,7 @@ class Verification
             if (! $issue) {
                 throw new RuntimeException('La incidencia ya no existe.');
             }
-            $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->orderBy('position')->get();
+            $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->whereNull('retired_at')->orderBy('position')->get();
             $template = (string) file_get_contents(resource_path('prompts/verificacion_avance_v1.md'));
             $input = $this->issueInput($issue, $criteria, $this->issueFiles($issue));
             $result = $this->client->complete($provider, $template, $input, 4000);

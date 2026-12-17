@@ -1,0 +1,50 @@
+﻿Issue Id,Issue Type,Summary,Description,Parent,Labels,Labels,Priority,Fix Version,Fix Version,Fix Version,Fix Version,Fix Version,Fix Version,Blocked By,Blocked By,Blocked By
+1,Epic,Base técnica,"Esquema v7, ajustes por organización, permisos, runner y normalizador
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+Versiones: 4.2, 4.3, 4.4",,gestivapro,TEC,Medium,4.2,4.3,4.4,,,,,,
+23,Story,"TEC-01 · Como sistema, migro el esquema a v7 sin tocar los datos existentes","Criterios de aceptación:
+- Tablas, índices y columnas de tfa/database/schema_v7.php agregados en lib/schema.php
+- SCHEMA_VERSION = 7; ensure_schema() migra una base 4.1.2 sin perder datos
+- Cada tabla nueva documentada en DEVDOC_TABLES y `php bin/tf.php docs` sin errores
+- Las tablas con project_id entran en la papelera y en las copias de seguridad
+- Prueba: restaurar una copia de 4.1.2 en 4.2 y ver la migración aplicada
+- Migración de datos: la organización 1 de una instalación existente queda con kind = 'interna' (las nuevas del registro, 'saas')
+- tests/run_unit.php: ejecutor mínimo de pruebas PHP sin dependencias (sale con 1 si alguna falla), llamado desde tests/lint.sh y desde la CI
+- tfa/, runner/, ci-templates/, .claude/, CLAUDE.md, PROMPTS.md, REVISION.md y .env.audit.example bloqueados en .htaccess (RedirectMatch 403), en deploy/nginx y excluidos en .dockerignore (S1)
+- `php tfa/tools/verificar_esquema.php .` en verde en modo integrado
+- org_id sin valor por defecto en todas las tablas nuevas; verificar_esquema comprueba que un INSERT sin org_id falla (RN-008)
+- Columnas prev_hash y row_hash agregadas a audit_log (audit_log#7) para TEC-10
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.2,Highest,4.2,,,,,,,,
+27,Story,"TEC-05 · Como sistema, normalizo los resultados de cualquier motor a un hallazgo común","Criterios de aceptación:
+- lib/findings.php con un lector por formato: SARIF 2.1.0, CycloneDX 1.4–1.6, ZAP JSON tradicional, Trivy JSON
+- Cada lector conserva título, regla, CWE, severidad, ubicación, fragmento y recomendación
+- Huella = sha256(regla normalizada | CWE | ruta | fragmento normalizado), sin número de línea (docs/audit/04 RN-020)
+- El ruleId de Semgrep se normaliza según RN-020 y la severidad usa defaultConfiguration.level si el resultado no trae level (RN-022)
+- Secretos: huella con properties.tfa_secret_hash; si falta (CI), por línea y marcados «huella por línea»
+- Pruebas con los archivos reales de tests/fixtures/audit (Semgrep, Gitleaks, Syft) pasan
+- Lector de secretos: vuelve a limpiar snippet y message.text, no guarda el correo del autor (RN-023) y guarda tfa_in_head y el commit cuando el resultado viene del historial (RN-026)
+
+Depende de: TEC-01
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+31,Story,"SEC-03 · Como sistema, el runner toma un trabajo y envía resultados","Criterios de aceptación:
+- Dos runners no toman el mismo trabajo
+- Un runner solo recibe trabajos cuyos motores acepta
+- Un trabajo que supera su tiempo queda «failed» con el motivo
+- Sin código que analizar o sin ningún motor con resultados → «failed»; la verificación RN-031 usa solo engines_ok
+- ZAP: sesión nueva por trabajo e informe solo del sitio del activo
+- El código clonado se borra al terminar
+- Eventos de webhooks salientes scan.finished y scan.failed (WEBHOOK_EVENTS)
+- El runner clona solo por https, con «--» antes de la dirección y GIT_ALLOW_PROTOCOL=https; una dirección como «--upload-pack=…» o «file://» se rechaza (RN-018)
+- Antes de ZAP, GestivaPro (al entregar el trabajo) y el runner comprueban que el destino resuelva solo a IP públicas (RN-019)
+- El ZIP se revisa antes de descomprimir: rutas, cantidad de archivos y tamaño (RN-027)
+- Con secrets_history: clonado completo y gitleaks git; cada resultado trae tfa_in_head (RN-026)
+- Si un motor falla, la bitácora muestra sus últimas 15 líneas de salida sin tokens; un resultado mayor a limits.results_max_mb no se envía y la bitácora dice por qué
+
+Depende de: TEC-04, TEC-05, TEC-06
+
+Especificación: docs/audit/modulos/M01-activos-y-escaneos.md
+
+Pantalla del prototipo: Seguridad-Escaneos.html (docs/audit/prototipo/html/)",2,gestivapro,v4.2,Highest,4.2,,,,,,26,27,28

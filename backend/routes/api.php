@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\PeopleController;
 use App\Http\Controllers\Api\PlatformBillingController;
 use App\Http\Controllers\Api\PlatformController;
 use App\Http\Controllers\Api\PlatformMailController;
+use App\Http\Controllers\Api\PlatformModeController;
 use App\Http\Controllers\Api\PlatformPaymentsController;
 use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\Projects\AiAppSecController;
@@ -41,6 +42,7 @@ use App\Http\Controllers\Api\Projects\GanttController;
 use App\Http\Controllers\Api\Projects\ImportController;
 use App\Http\Controllers\Api\Projects\IntegrationController;
 use App\Http\Controllers\Api\Projects\IssueController;
+use App\Http\Controllers\Api\Projects\KitImportController;
 use App\Http\Controllers\Api\Projects\LifecycleController;
 use App\Http\Controllers\Api\Projects\MyWorkController;
 use App\Http\Controllers\Api\Projects\PentestController;
@@ -100,15 +102,15 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/invitaciones/{token}', [InvitationController::class, 'show'])->name('api.invitations.show');
     Route::post('/invitaciones/{token}', [InvitationController::class, 'accept'])->name('api.invitations.accept');
     // S14 · Registro público (apagado de fábrica) y confirmación del correo.
-    Route::get('/registro', [SignupController::class, 'show'])->name('api.signup');
-    Route::post('/registro/confirmar', [SignupController::class, 'confirm'])->middleware('throttle:10,1')->name('api.signup.confirm');
+    Route::get('/registro', [SignupController::class, 'show'])->middleware('commercial')->name('api.signup');
+    Route::post('/registro/confirmar', [SignupController::class, 'confirm'])->middleware('throttle:10,1')->middleware('commercial')->name('api.signup.confirm');
     // Aviso entrante de GitHub: sin sesión, pero firmado con el secreto del repositorio (S3).
     Route::post('/github/webhook/{token}', GitHubWebhookController::class)->name('api.github.webhook');
 });
 
 // S14-1: pocos registros por IP (además del campo trampa y el tiempo mínimo). S14-4: avisos de Mercado Pago, firmados.
-Route::post('/registro', [SignupController::class, 'store'])->middleware('throttle:5,60')->name('api.signup.store');
-Route::post('/pagos/mercadopago/aviso', [SignupController::class, 'mercadoPago'])->middleware('throttle:240,1')->name('api.billing.webhook');
+Route::post('/registro', [SignupController::class, 'store'])->middleware('throttle:5,60')->middleware('commercial')->name('api.signup.store');
+Route::post('/pagos/mercadopago/aviso', [SignupController::class, 'mercadoPago'])->middleware('throttle:240,1')->middleware('commercial')->name('api.billing.webhook');
 
 /*
 | S4 · Sin sesión, con token propio: el CI envía resultados y los runners piden trabajos.
@@ -432,6 +434,10 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::get('/importar/plantilla', [ImportController::class, 'template'])->name('api.import.template');
                 Route::post('/importar/vista-previa', [ImportController::class, 'preview'])->middleware('throttle:20,1')->name('api.import.preview');
                 Route::post('/importar', [ImportController::class, 'confirm'])->middleware('throttle:10,1')->name('api.import.confirm');
+                // S46 (KIT-01, KIT-02) · Importar kit (CSV de Jira de un kit)
+                Route::post('/kit/vista-previa', [KitImportController::class, 'preview'])->middleware('throttle:20,1')->name('api.kit.preview');
+                Route::post('/kit', [KitImportController::class, 'confirm'])->middleware('throttle:10,1')->name('api.kit.confirm');
+                Route::get('/kit/importaciones', [KitImportController::class, 'index'])->name('api.kit.imports');
                 Route::get('/equipos', [ProjectTeamController::class, 'index'])->name('api.project_teams');
                 Route::put('/equipos', [ProjectTeamController::class, 'link'])->name('api.project_teams.link');
                 Route::post('/equipos/invitar', [ProjectTeamController::class, 'invite'])->name('api.project_teams.invite');
@@ -621,8 +627,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
             });
         });
 
-        // S14 · Plan, pagos y cuenta (sigue abierto en solo lectura: es por donde se paga)
-        Route::prefix('plan')->middleware('org:settings_manage')->group(function () {
+        // S14 · Plan, pagos y cuenta (sigue abierto en solo lectura: es por donde se paga). S46 (OPI-01): 404 en modo interna.
+        Route::prefix('plan')->middleware(['commercial', 'org:settings_manage'])->group(function () {
             Route::get('/', [BillingController::class, 'show'])->name('api.billing.show');
             Route::put('/datos', [BillingController::class, 'updateDetails'])->middleware('throttle:20,1')->name('api.billing.details');
             Route::post('/pagar', [BillingController::class, 'pay'])->middleware('throttle:10,1')->name('api.billing.pay');
@@ -659,28 +665,31 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
             Route::post('/copias', [OpsController::class, 'store'])->middleware('throttle:10,1')->name('api.platform.backups.store');
             Route::post('/copias/{backup}/descargar', [OpsController::class, 'download'])->whereNumber('backup')->middleware('throttle:10,1')->name('api.platform.backups.download');
             Route::get('/salud', [OpsController::class, 'health'])->name('api.platform.health');
+            // S46 (OPI-01) · General: modo de la instalación (uso interno o SaaS)
+            Route::get('/general', [PlatformModeController::class, 'show'])->name('api.platform.general');
+            Route::put('/general', [PlatformModeController::class, 'update'])->middleware('throttle:10,1')->name('api.platform.general.update');
             // S14 · Negocio y planes
-            Route::get('/negocio', [PlatformBillingController::class, 'show'])->name('api.platform.business');
-            Route::put('/planes/{plan}', [PlatformBillingController::class, 'updatePlan'])->where('plan', '[a-z]+')->name('api.platform.plans.update');
-            Route::put('/registro', [PlatformBillingController::class, 'updateSignup'])->name('api.platform.signup');
-            Route::post('/textos-legales', [PlatformBillingController::class, 'storeLegal'])->middleware('throttle:20,1')->name('api.platform.legal');
-            Route::post('/pagos/{payment}/confirmar', [PlatformBillingController::class, 'confirmTransfer'])->whereNumber('payment')->middleware('throttle:30,1')->name('api.platform.payments.confirm');
-            Route::post('/pagos/{payment}/rechazar', [PlatformBillingController::class, 'rejectTransfer'])->whereNumber('payment')->name('api.platform.payments.reject');
-            Route::post('/pagos/{payment}/devolver', [PlatformBillingController::class, 'refund'])->whereNumber('payment')->middleware('throttle:10,1')->name('api.platform.payments.refund');
-            Route::post('/comprobantes/{invoice}/reintentar', [PlatformBillingController::class, 'retryInvoice'])->whereNumber('invoice')->middleware('throttle:20,1')->name('api.platform.invoices.retry');
-            Route::post('/organizaciones/{organization}/prueba', [PlatformBillingController::class, 'extendTrial'])->middleware('throttle:20,1')->name('api.platform.orgs.trial');
+            Route::get('/negocio', [PlatformBillingController::class, 'show'])->middleware('commercial')->name('api.platform.business');
+            Route::put('/planes/{plan}', [PlatformBillingController::class, 'updatePlan'])->where('plan', '[a-z]+')->middleware('commercial')->name('api.platform.plans.update');
+            Route::put('/registro', [PlatformBillingController::class, 'updateSignup'])->middleware('commercial')->name('api.platform.signup');
+            Route::post('/textos-legales', [PlatformBillingController::class, 'storeLegal'])->middleware('throttle:20,1')->middleware('commercial')->name('api.platform.legal');
+            Route::post('/pagos/{payment}/confirmar', [PlatformBillingController::class, 'confirmTransfer'])->whereNumber('payment')->middleware('throttle:30,1')->middleware('commercial')->name('api.platform.payments.confirm');
+            Route::post('/pagos/{payment}/rechazar', [PlatformBillingController::class, 'rejectTransfer'])->whereNumber('payment')->middleware('commercial')->name('api.platform.payments.reject');
+            Route::post('/pagos/{payment}/devolver', [PlatformBillingController::class, 'refund'])->whereNumber('payment')->middleware('throttle:10,1')->middleware('commercial')->name('api.platform.payments.refund');
+            Route::post('/comprobantes/{invoice}/reintentar', [PlatformBillingController::class, 'retryInvoice'])->whereNumber('invoice')->middleware('throttle:20,1')->middleware('commercial')->name('api.platform.invoices.retry');
+            Route::post('/organizaciones/{organization}/prueba', [PlatformBillingController::class, 'extendTrial'])->middleware('throttle:20,1')->middleware('commercial')->name('api.platform.orgs.trial');
             // Cobros y facturación: cuenta de Mercado Pago y facturación electrónica (apagada de fábrica)
-            Route::get('/cobros', [PlatformPaymentsController::class, 'show'])->name('api.platform.payments');
+            Route::get('/cobros', [PlatformPaymentsController::class, 'show'])->middleware('commercial')->name('api.platform.payments');
             // C-1: correo general de la plataforma (el .env queda de respaldo).
             Route::get('/correo', [PlatformMailController::class, 'show'])->name('api.platform.mail');
             Route::put('/correo', [PlatformMailController::class, 'update'])->middleware('throttle:10,1')->name('api.platform.mail.update');
             Route::post('/correo/probar', [PlatformMailController::class, 'test'])->middleware('throttle:10,1')->name('api.platform.mail.test');
             Route::delete('/correo', [PlatformMailController::class, 'destroy'])->middleware('throttle:10,1')->name('api.platform.mail.destroy');
-            Route::put('/cobros/mercadopago', [PlatformPaymentsController::class, 'updateMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp');
-            Route::post('/cobros/mercadopago/probar', [PlatformPaymentsController::class, 'testMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp.test');
-            Route::delete('/cobros/mercadopago', [PlatformPaymentsController::class, 'destroyMercadoPago'])->middleware('throttle:10,1')->name('api.platform.payments.mp.destroy');
-            Route::put('/cobros/mifact', [PlatformPaymentsController::class, 'updateMifact'])->middleware('throttle:10,1')->name('api.platform.payments.mifact');
-            Route::post('/cobros/mifact/probar', [PlatformPaymentsController::class, 'testMifact'])->middleware('throttle:10,1')->name('api.platform.payments.mifact.test');
+            Route::put('/cobros/mercadopago', [PlatformPaymentsController::class, 'updateMercadoPago'])->middleware('throttle:10,1')->middleware('commercial')->name('api.platform.payments.mp');
+            Route::post('/cobros/mercadopago/probar', [PlatformPaymentsController::class, 'testMercadoPago'])->middleware('throttle:10,1')->middleware('commercial')->name('api.platform.payments.mp.test');
+            Route::delete('/cobros/mercadopago', [PlatformPaymentsController::class, 'destroyMercadoPago'])->middleware('throttle:10,1')->middleware('commercial')->name('api.platform.payments.mp.destroy');
+            Route::put('/cobros/mifact', [PlatformPaymentsController::class, 'updateMifact'])->middleware('throttle:10,1')->middleware('commercial')->name('api.platform.payments.mifact');
+            Route::post('/cobros/mifact/probar', [PlatformPaymentsController::class, 'testMifact'])->middleware('throttle:10,1')->middleware('commercial')->name('api.platform.payments.mifact.test');
         });
     });
 });

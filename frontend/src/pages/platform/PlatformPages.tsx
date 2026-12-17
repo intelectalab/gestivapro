@@ -6,9 +6,11 @@ import { Button, Card, Chip, EmptyState, Table, type ChipTone, type Column } fro
 import { shortDate } from '../../lib/projects'
 import { AppShell } from '../../layout/AppShell'
 import { api, readError } from '../../lib/api'
+import { useAppearance } from '../../lib/useAppearance'
 import { useSubmit } from '../../lib/useSubmit'
 
-const TABS: { slug: string; label: string; sprint?: string }[] = [
+const TABS: { slug: string; label: string; sprint?: string; commercial?: boolean }[] = [
+  { slug: 'general', label: 'General', sprint: 'S46' },
   { slug: 'organizaciones', label: 'Organizaciones' },
   { slug: 'usuarios', label: 'Usuarios' },
   { slug: 'actividad', label: 'Actividad' },
@@ -16,14 +18,16 @@ const TABS: { slug: string; label: string; sprint?: string }[] = [
   { slug: 'auditoria', label: 'Auditoría global' },
   { slug: 'runners', label: 'Runners' },
   { slug: 'copias', label: 'Copias de seguridad' },
-  { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14' },
-  { slug: 'cobros', label: 'Cobros y facturación', sprint: 'S14' },
+  { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', commercial: true },
+  { slug: 'cobros', label: 'Cobros y facturación', sprint: 'S14', commercial: true },
   { slug: 'correo', label: 'Correo' },
 ]
 
 const KIND: Record<string, string> = { interna: 'Interna', saas: 'SaaS', dedicada: 'Dedicada' }
 
 export function PlatformLayout({ title, intro, actions, children }: { title: string; intro: string; actions?: ReactNode; children: ReactNode }) {
+  // S46 (OPI-01): en uso interno no hay pestañas comerciales.
+  const internal = useAppearance().platform_mode === 'interna'
   return (
     <AppShell
       crumb="Proyectos › Plataforma"
@@ -32,7 +36,7 @@ export function PlatformLayout({ title, intro, actions, children }: { title: str
       actions={actions ?? <></>}
       tabs={
       <nav className="tabs" aria-label="Secciones de la plataforma">
-          {TABS.map((t) => (
+          {TABS.filter((t) => !(internal && t.commercial)).map((t) => (
             <NavLink key={t.slug} to={`/plataforma/${t.slug}`} className={({ isActive }) => `tb${isActive ? ' on' : ''}`}>
               {t.label}
             </NavLink>

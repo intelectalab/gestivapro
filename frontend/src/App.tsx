@@ -4,6 +4,7 @@ import { AppearanceProvider } from './components/AppearanceProvider'
 import { SessionGuard } from './components/SessionGuard'
 import { SessionProvider } from './components/SessionProvider'
 import { useSession } from './lib/session'
+import { useAppearance } from './lib/useAppearance'
 import { MfaPage, MyAccountPage } from './pages/account/AccountPages'
 import { ChooseOrgPage, ForcedPasswordPage } from './pages/auth/AccountSetupPages'
 import { InvitationPage } from './pages/auth/InvitationPage'
@@ -76,6 +77,7 @@ const PlatformUsersPage = lazyPage(() => import('./pages/platform/PlatformPages'
 const BackupsPage = lazyPage(() => import('./pages/platform/OpsPages'), (m) => m.BackupsPage)
 const BusinessPage = lazyPage(() => import('./pages/platform/BusinessPage'), (m) => m.BusinessPage)
 const PlatformMailPage = lazyPage(() => import('./pages/platform/MailPage'), (m) => m.PlatformMailPage)
+const PlatformGeneralPage = lazyPage(() => import('./pages/platform/GeneralPage'), (m) => m.PlatformGeneralPage)
 const PaymentsPage = lazyPage(() => import('./pages/platform/PaymentsPage'), (m) => m.PaymentsPage)
 const IntegrationsConfigPage = lazyPage(() => import('./pages/platform/RunnersPages'), (m) => m.IntegrationsConfigPage)
 const RunnersPage = lazyPage(() => import('./pages/platform/RunnersPages'), (m) => m.RunnersPage)
@@ -87,6 +89,7 @@ const DocsPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.D
 const FilesPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.FilesPage)
 const FormsPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.FormsPage)
 const ImportPage = lazyPage(() => import('./pages/collab/CollabPages'), (m) => m.ImportPage)
+const KitImportPage = lazyPage(() => import('./pages/projects/KitImportPage'), (m) => m.KitImportPage)
 const PublicFormPage = lazyPage(() => import('./pages/collab/PublicFormPage'), (m) => m.PublicFormPage)
 const DependenciesPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.DependenciesPage)
 const GanttPage = lazyPage(() => import('./pages/projects/PlanningPages'), (m) => m.GanttPage)
@@ -161,7 +164,11 @@ function ConfigRoute() {
 function PlatformRoute() {
   const { tab = 'organizaciones' } = useParams()
   const { me } = useSession()
+  const internal = useAppearance().platform_mode === 'interna'
   if (!me?.user.is_platform_admin) return <NoAccessPage />
+  if (tab === 'general') return <PlatformGeneralPage />
+  // S46 (OPI-01): en uso interno lo comercial no existe.
+  if (internal && (tab === 'negocio' || tab === 'cobros')) return <Navigate to="/plataforma/general" replace />
   if (tab === 'organizaciones') return <OrganizationsPage />
   if (tab === 'usuarios') return <PlatformUsersPage />
   if (tab === 'runners') return <RunnersPage />
@@ -276,6 +283,7 @@ export default function App() {
               <Route path="documentacion/:id" element={<DocsPage />} />
               <Route path="formularios" element={<FormsPage />} />
               <Route path="importar" element={<ImportPage />} />
+              <Route path="importar-kit" element={<KitImportPage />} />
               <Route path="seguridad" element={<SecurityRoute />} />
               <Route path="seguridad/:tab" element={<SecurityRoute />} />
               <Route path="entrega" element={<DeliveryPage />} />

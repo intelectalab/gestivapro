@@ -5,6 +5,7 @@ namespace App\Support\Organizations;
 use App\Models\Organization;
 use App\Models\OrgSetting;
 use App\Support\Billing\PlanLimits;
+use App\Support\Ops\PlatformMode;
 use App\Support\Tenancy\OrgContext;
 
 /**
@@ -38,7 +39,7 @@ class Appearance
     public function current(): array
     {
         if (! $this->context->hasOrg()) {
-            return self::DEFAULTS + ['modules' => OrgSettings::DEFAULTS['modules']];
+            return self::DEFAULTS + ['modules' => OrgSettings::DEFAULTS['modules'], 'platform_mode' => PlatformMode::mode()];
         }
 
         $rows = OrgSetting::whereIn('key', ['appearance', 'labels', 'modules'])->pluck('value', 'key');
@@ -54,6 +55,11 @@ class Appearance
         $data['modules'] = array_merge(OrgSettings::DEFAULTS['modules'], $rows['modules'] ?? []);
         $org = Organization::find($orgId);
         $data['org_kind'] = $org?->kind;
+        // S46 (OPI-01): «Plan y pagos» solo existe para quien paga (nunca en modo interna ni en la organización interna).
+        $data['platform_mode'] = PlatformMode::mode();
+        if (! $org?->isBilled()) {
+            $data['modules']['billing'] = false;
+        }
         // S14: el menú esconde lo que el plan no incluye y la barra avisa de la prueba o del solo lectura.
         if ($org) {
             $plan = app(PlanLimits::class)->planFor($org);

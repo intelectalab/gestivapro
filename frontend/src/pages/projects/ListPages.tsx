@@ -4,10 +4,10 @@ import { ConflictNotice, Modal, Notice, Toast } from '../../components/feedback'
 import { Button, Card, Chip } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { toCsv } from '../../lib/csv'
-import { CATEGORY_TONE, PRIORITIES, useProject, type IssueRow, type Priority } from '../../lib/projects'
+import { CATEGORY_TONE, kitTitleStyle, PRIORITIES, useProject, type IssueRow, type Priority } from '../../lib/projects'
 import { ExportButtons } from '../reports/ReportsPages'
 import { ProjectShell } from './ProjectRoute'
-import { PriorityChip, TypeDot } from './shared'
+import { KitTag, PriorityChip, TypeDot } from './shared'
 import { notifyIssuesChanged, useMembers } from './projectHooks'
 import { useIssues } from './useIssues'
 
@@ -40,7 +40,7 @@ export function ListPage() {
     }
   }
 
-  const rows = (issues ?? []).filter((i) => !q || `${i.key} ${i.title}`.toLowerCase().includes(q.toLowerCase()))
+  const rows = (issues ?? []).filter((i) => !q || `${i.key} ${i.kit_code ?? ''} ${i.title}`.toLowerCase().includes(q.toLowerCase()))
 
   return (
     <ProjectShell title="Lista">
@@ -61,7 +61,7 @@ export function ListPage() {
                   <tr key={i.id} className={isDone ? 'done' : undefined}>
                     <td><input type="checkbox" checked={isDone} disabled={!can('edit_all') && !can('approve')} aria-label={`Marcar ${i.key} como terminada`} onChange={(e) => void toggle(i, e.target.checked)} /></td>
                     <td><Link to={`/proyectos/${project.key}/incidencias/${i.number}`}><b>{i.key}</b></Link></td>
-                    <td><span className="tt" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><TypeDot type={i.type} />{i.title}</span></td>
+                    <td><span className="tt" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><TypeDot type={i.type} /><KitTag issue={i} /><span style={kitTitleStyle(i)}>{i.title}</span></span></td>
                     <td><PriorityChip value={i.priority} /></td>
                     <td>{i.assignee?.name ?? '—'}</td>
                     <td>{s && <Chip tone={CATEGORY_TONE[s.category]}>{s.name}</Chip>}</td>

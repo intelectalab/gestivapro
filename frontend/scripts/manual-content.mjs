@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S35 · Control de entregas, cronograma profesional, apps con IA y ZAP con sesión'
+export const VERSION = 'S46 · Uso interno: modo de la instalación e importar kits'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -88,6 +88,7 @@ export const SCREENS = {
   documentacion: { path: '/proyectos/PCL/documentacion', title: 'Documentación', as: 'lider', wait: 'Manual de despliegue' },
   formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
+  importarKit: { path: '/proyectos/PCL/importar-kit', title: 'Importar kit', as: 'lider', wait: 'Subir el CSV del kit', prepare: 'kitPreview' },
   equipos: { path: '/equipos', title: 'Equipos', as: 'lider', wait: 'Desarrollo SaaS' },
   archivosDev: { path: '/proyectos/PCL/archivos', title: 'Archivos del proyecto', as: 'dev', wait: 'pagos-flujo.pdf' },
   automatizacion: { path: '/proyectos/PCL/configuracion/automatizacion', title: 'Automatización', as: 'lider', wait: 'Asignar bugs críticos' },
@@ -124,6 +125,7 @@ export const SCREENS = {
   negocio: { path: '/plataforma/negocio', title: 'Plataforma · Negocio y planes', as: 'superadmin', wait: 'Moda Lima SAC' },
   cobros: { path: '/plataforma/cobros', title: 'Plataforma · Cobros y facturación', as: 'superadmin', wait: 'Activar facturación electrónica' },
   correoPlataforma: { path: '/plataforma/correo', title: 'Plataforma · Correo', as: 'superadmin', wait: 'Llenar con Elastic Email' },
+  plataformaGeneral: { path: '/plataforma/general', title: 'Plataforma · General (modo de la instalación)', as: 'superadmin', wait: 'Modo actual' },
   // S26 a S35 · Control de entregas, cronograma, apps con IA y errores recurrentes.
   entregasOrg: { path: '/entregas', title: 'Entregas (expedientes de todos los proyectos)', as: 'lider', wait: 'Expedientes' },
   entregasProyecto: { path: '/proyectos/PCL/entregas', title: 'Expedientes de entrega del proyecto', as: 'lider', wait: 'Política de entregas' },
@@ -350,6 +352,11 @@ const COLLAB_LEAD = [
   P('Documentación', ['Páginas del proyecto con formato sencillo (títulos, listas, tablas, código). Crea una en blanco o desde las plantillas Arquitectura, Manual de despliegue o Plan de pruebas. Cada guardado queda en el historial y puedes recuperar una versión anterior. Si alguien guardó mientras editabas, el sistema te avisa y no pierdes tu texto. El Manual de despliegue puede usarse como evidencia del punto F7 de la Entrega.'], 'documentacion'),
   P('Formularios', ['Arma un formulario con sus campos y elige si es público (cualquiera con el enlace, sin ingresar) o interno (gente de la organización). Cada envío crea una incidencia del tipo que elijas y te avisa. Puedes desactivarlo o cambiar el enlace; el anterior deja de funcionar. Contra el spam hay un límite de envíos por minuto y una trampa invisible para robots, sin CAPTCHA.'], 'formularios'),
   P('Importar incidencias', ['Descarga la plantilla CSV (se abre en Excel), complétala y súbela, o sube un Excel. La vista previa muestra qué se crea, qué se actualiza (si la columna «Código» trae una clave existente) y los errores de cada fila. Solo se importa si no hay errores, y entra todo o nada.'], 'importar'),
+  P('Importar un kit', [
+    'Cada kit de desarrollo trae su backlog en un CSV de Jira. En Importar kit escribes la versión del kit (por ejemplo 1.9), eliges el CSV y ves la vista previa: épicas, historias con su código (ENT-01), criterios, dependencias, versiones que se crearán y los errores de cada fila. Solo se importa si no hay errores, y entra todo o nada.',
+    'Cuando llega una versión nueva del mismo kit, se vuelve a importar: cada historia se actualiza por su código (título, descripción, criterios, versión, prioridad, épica y dependencias) sin tocar su estado, responsable, sprint, horas ni comentarios. Las historias que ya no vienen quedan «Retirada del kit» (tachadas, nunca se borran) y las terminadas cuyos criterios cambiaron quedan «Por volver a verificar».',
+    'Pide al programador que ponga el código de la historia en la rama, el commit y el título del pull request: así cada commit queda vinculado con su historia.',
+  ], 'importarKit'),
   P('Equipos', ['Agrupa a las personas en equipos para invitar a todo un equipo a un proyecto de una vez. Si un proyecto tiene visibilidad «Equipo», los equipos que elijas pueden verlo (solo ver). Desde cada nombre se abre la ficha de la persona: sus tareas, proyectos y actividad, solo de lo que tú puedes ver.'], 'equipos'),
 ]
 const S7B_S10 = [
@@ -478,6 +485,10 @@ export const ROLES = [
         '«Probar y guardar» pide tu código del segundo factor y primero envía un correo de prueba a tu dirección con esos mismos datos: si no sale, no se guarda nada. La clave se guarda cifrada y no se vuelve a mostrar. Arriba ves si se usa este correo o el del archivo del servidor, el último envío correcto y el último error. «Quitar» vuelve al correo del archivo del servidor.',
         'Cada organización elige en Configuración › Correo: usar este correo (sus correos salen desde la dirección de la plataforma con el nombre de la organización), poner su propio servidor o solo registrar los correos sin enviarlos.',
       ], 'correoPlataforma'),
+      P('Modo de la instalación', [
+        'En Plataforma › General eliges cómo se usa la instalación. En «Uso interno» la empresa supervisa sus propios proyectos: se ocultan el registro público, la prueba gratuita, Plan y pagos, Negocio y planes, Cobros y facturación y los textos legales del registro, y sus direcciones responden «no existe». Los cobros programados dejan de correr y ninguna cuenta queda en solo lectura, salvo las que su cliente cerró.',
+        'El cambio pide tu código del segundo factor y queda en la bitácora. No se borra nada: al pasar de nuevo a SaaS los planes, pagos y comprobantes aparecen igual que antes.',
+      ], 'plataformaGeneral'),
       P('Cada organización con su marca', ['Cada organización ve su propio nombre, logo y colores. Esta es Comercial Andina con los suyos.'], 'marcaAndina'),
       P('El primer superadministrador', ['Lo crea el equipo técnico con un comando del servidor. Le llega un correo para crear su contraseña; nadie más la conoce.']),
       P('Tus datos no se muestran', ['Aunque seas Administrador de una organización, no apareces en sus listas de usuarios, equipos, menciones ni como posible auditor o revisor. En las bitácoras tus acciones salen como «Superadministrador». Los demás superadministradores tampoco te ven en Plataforma › Usuarios; solo tú ves tu nombre.']),

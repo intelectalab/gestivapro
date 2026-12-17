@@ -295,6 +295,10 @@ class IssueController extends ProjectBaseController
             'criteria_total' => count($i->acceptance_criteria ?? []),
             'criteria_done' => collect($i->acceptance_criteria ?? [])->where('done', true)->count(),
             'version_id' => $i->version_id,
+            // S46 (KIT-01, KIT-02): código de la historia del kit, si está retirada y si hay que volver a verificarla.
+            'kit_code' => $i->kit_code,
+            'kit_status' => $i->kit_status,
+            'kit_needs_review' => (bool) $i->kit_needs_review,
         ];
     }
 

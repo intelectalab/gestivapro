@@ -7,10 +7,10 @@ import { Modal, Toast } from '../../components/feedback'
 import { SelectField } from '../../components/forms'
 import { Button, Card, Chip } from '../../components/ui'
 import { api, readError } from '../../lib/api'
-import { rankBetween, shortDate, useProject, type IssueRow, type SprintInfo } from '../../lib/projects'
+import { kitTitleStyle, rankBetween, shortDate, useProject, type IssueRow, type SprintInfo } from '../../lib/projects'
 import { NewIssueModal } from './NewIssueModal'
 import { ProjectShell } from './ProjectRoute'
-import { Avatar, PriorityChip, TypeDot } from './shared'
+import { Avatar, KitTag, PriorityChip, TypeDot } from './shared'
 import { notifyIssuesChanged } from './projectHooks'
 import { useIssues } from './useIssues'
 
@@ -30,7 +30,7 @@ function Row({ issue, sprints, canEdit, onMove }: RowProps) {
         )}
       </td>
       <td><Link to={`/proyectos/${project.key}/incidencias/${issue.number}`}><b>{issue.key}</b></Link></td>
-      <td><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><TypeDot type={issue.type} />{issue.title}</span></td>
+      <td><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><TypeDot type={issue.type} /><KitTag issue={issue} /><span style={kitTitleStyle(issue)}>{issue.title}</span></span></td>
       <td><PriorityChip value={issue.priority} /></td>
       <td>{issue.points ?? '—'}</td>
       <td>{issue.labels.map((l) => <span key={l.id} className="chip c-gris" style={{ color: l.color, marginRight: 4 }}>{l.name}</span>)}{issue.labels.length === 0 && '—'}</td>

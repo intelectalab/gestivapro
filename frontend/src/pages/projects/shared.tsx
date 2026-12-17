@@ -20,6 +20,20 @@ export function TypeDot({ type }: { type: IssueType | null }) {
   return <span title={type.name} aria-label={type.name} style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: type.color, flex: 'none' }} />
 }
 
+type KitFields = { kit_code?: string | null; kit_status?: string | null; kit_needs_review?: boolean }
+
+/** S46 (KIT-01, KIT-02): código de la historia del kit; tachada si el kit la retiró; aviso si hay que volver a verificarla. */
+export function KitTag({ issue }: { issue: KitFields }) {
+  if (!issue.kit_code) return null
+  return (
+    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flex: 'none' }}>
+      <Chip tone="gris">{issue.kit_code}</Chip>
+      {issue.kit_status === 'retirada' && <Chip tone="gris">Retirada del kit</Chip>}
+      {issue.kit_needs_review && <Chip tone="alta">Por volver a verificar</Chip>}
+    </span>
+  )
+}
+
 /** Un campo personalizado como control de formulario. */
 export function CustomFieldInput({ field, value, onChange, error, disabled }: { field: Field; value: unknown; onChange: (v: string | number | boolean | null) => void; error?: string; disabled?: boolean }) {
   const label = `${field.name}${field.required ? ' *' : ''}`

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Organization;
 use App\Support\Billing\Billing;
 use App\Support\Billing\OrgPurge;
+use App\Support\Ops\PlatformMode;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Console\Command;
 use Throwable;
@@ -21,6 +22,11 @@ class BillingDaily extends Command
 
     public function handle(Billing $billing, OrgPurge $purge, OrgContext $context): int
     {
+        if (PlatformMode::isInternal()) {
+            $this->line('Modo interno: no se cobra nada (S46, OPI-01). Cambia el modo en Plataforma › General para volver a cobrar.');
+
+            return self::SUCCESS;
+        }
         $out = $billing->daily();
         $this->line("Avisos de prueba: {$out['trial_warned']} · pruebas vencidas: {$out['expired']} · pagos atrasados: {$out['past_due']} · a solo lectura: {$out['read_only']} · avisos de borrado: {$out['delete_warned']}.");
 

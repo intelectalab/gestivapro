@@ -13,11 +13,11 @@ class AcceptanceCriterion extends Model
 
     protected $table = 'acceptance_criteria';
 
-    protected $fillable = ['issue_id', 'position', 'text', 'done', 'manual_note', 'manual_by', 'manual_at'];
+    protected $fillable = ['issue_id', 'position', 'text', 'done', 'manual_note', 'manual_by', 'manual_at', 'retired_at'];
 
     protected function casts(): array
     {
-        return ['done' => 'boolean', 'manual_at' => 'datetime'];
+        return ['done' => 'boolean', 'manual_at' => 'datetime', 'retired_at' => 'datetime'];
     }
 
     public function issue(): BelongsTo

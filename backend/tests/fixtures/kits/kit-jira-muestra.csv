@@ -1,0 +1,79 @@
+﻿Issue Id,Issue Type,Summary,Description,Parent,Labels,Labels,Priority,Fix Version,Fix Version,Fix Version,Fix Version,Fix Version,Fix Version,Blocked By,Blocked By,Blocked By
+1,Epic,Base técnica,"Esquema v7, ajustes por organización, permisos, runner y normalizador
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+Versiones: 4.2, 4.3, 4.4",,gestivapro,TEC,Medium,4.2,4.3,4.4,,,,,,
+23,Story,"TEC-01 · Como sistema, migro el esquema a v7 sin tocar los datos existentes","Criterios de aceptación:
+- Tablas, índices y columnas de tfa/database/schema_v7.php agregados en lib/schema.php
+- SCHEMA_VERSION = 7; ensure_schema() migra una base 4.1.2 sin perder datos
+- Cada tabla nueva documentada en DEVDOC_TABLES y `php bin/tf.php docs` sin errores
+- Las tablas con project_id entran en la papelera y en las copias de seguridad
+- Prueba: restaurar una copia de 4.1.2 en 4.2 y ver la migración aplicada
+- Migración de datos: la organización 1 de una instalación existente queda con kind = 'interna' (las nuevas del registro, 'saas')
+- tests/run_unit.php: ejecutor mínimo de pruebas PHP sin dependencias (sale con 1 si alguna falla), llamado desde tests/lint.sh y desde la CI
+- tfa/, runner/, ci-templates/, .claude/, CLAUDE.md, PROMPTS.md, REVISION.md y .env.audit.example bloqueados en .htaccess (RedirectMatch 403), en deploy/nginx y excluidos en .dockerignore (S1)
+- `php tfa/tools/verificar_esquema.php .` en verde en modo integrado
+- org_id sin valor por defecto en todas las tablas nuevas; verificar_esquema comprueba que un INSERT sin org_id falla (RN-008)
+- Columnas prev_hash y row_hash agregadas a audit_log (audit_log#7) para TEC-10
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md",1,gestivapro,v4.2,Highest,4.2,,,,,,,,
+24,Story,"TEC-02 · Como administrador, configuro ajustes por organización","Criterios de aceptación:
+- Funciones org_setting($k) y org_settings_save([...]) sobre la tabla org_settings, con valores por defecto de tfa/database/seeds/settings.json
+- Pestaña «Seguridad y entrega» en Configuración con SLA, umbrales de prioridad, bloqueo de entrega y retención
+- Cada cambio queda en auditoría con valor anterior y nuevo
+- Una organización no ve ni cambia los ajustes de otra
+- Nueva función e2e de dos organizaciones en tests/e2e/run_e2e.py (crea la segunda organización y un usuario en ella); cada historia posterior agrega ahí sus comprobaciones de aislamiento (RN-001)
+- Al terminar la E2E, ninguna tabla nueva tiene filas con org_id = 0 (RN-008)
+
+Depende de: TEC-01
+
+Ayuda: config-seguridad-y-entrega
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Config-Seguridad.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+25,Story,"TEC-03 · Como administrador, asigno los roles y permisos nuevos","Criterios de aceptación:
+- Permisos y roles de tfa/database/seeds/roles_permissions.json agregados a ROLE_PERMISSIONS y a los roles del sistema
+- La matriz de Roles y permisos los muestra y permite editarlos
+- sec_accept y delivery_force no se otorgan por defecto a Desarrollador ni Analista
+- Migración de datos en run_data_migrations(): en una base 4.1.2 agrega las claves nuevas a roles.perms de los roles del sistema y crea los 4 roles nuevos (seed_defaults() solo siembra si la tabla roles está vacía)
+
+Depende de: TEC-01
+
+Ayuda: roles-y-permisos
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Dashboard-Roles.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+26,Story,"TEC-04 · Como superadministrador, registro runners con su token","Criterios de aceptación:
+- Pantalla Plataforma → Runners: crear, revocar, ver último contacto e IP
+- El token (prefijo tfr_) se muestra una sola vez; se guarda solo su hash SHA-256
+- Un runner de organización solo recibe trabajos de su organización; uno de plataforma, de todas
+- Endpoints del protocolo del runner (docs/audit/06-api.md) rechazan tokens revocados con 401
+- rest.php valida tfr_ antes de api_token_check() y fija la organización con runner_org_id(), nunca current_org_id() (docs/audit/06 §1)
+
+Depende de: TEC-01
+
+Ayuda: instalar-y-escalar-el-runner
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Plataforma-Runners.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,23,,
+28,Story,"TEC-06 · Como administrador del servidor, levanto el runner con Docker","Criterios de aceptación:
+- runner/Dockerfile construye la imagen con Semgrep, Gitleaks (8.19 o superior), Trivy, Syft y PHP CLI, cada binario verificado con su suma SHA-256 escrita en el Dockerfile (RN-028)
+- docker-compose.audit.yml agrega runner, runner-dast y zap a la instalación existente
+- Los runners corren sin privilegios, con /work temporal y sin red compartida con app ni db; entran por la URL pública
+- `docker compose -f docker-compose.yml -f docker-compose.audit.yml up -d --scale runner=2` funciona
+- Prueba: un motor no puede leer TFA_RUNNER_TOKEN ni el token de clonado (entorno mínimo)
+- Reemplazar tests/fixtures/audit/trivy.sarif y zap.json por salidas reales sobre Juice Shop
+- Cortafuegos de salida de docs/audit/15 aplicado en el servidor de pruebas: desde un runner no se llega a 172.17.0.1:3306 ni a IP privadas y sí a TFA_PUBLIC_URL (RN-019, DT-10)
+- `TFA_RUNNER_TEST=1 php runner/tests/test_runner.php` en verde (también dentro de `make -C tfa verify`)
+- Plantillas de ci-templates/ con actions fijadas por SHA y motores con versión y suma fijas, probadas en un repositorio de prueba de GitHub y de GitLab (RN-028)
+
+Depende de: TEC-04
+
+Ayuda: instalar-y-escalar-el-runner
+
+Especificación: docs/audit/modulos/M00-base-tecnica.md
+
+Pantalla del prototipo: Plataforma-Runners.html (docs/audit/prototipo/html/)",1,gestivapro,v4.2,Highest,4.2,,,,,,26,,

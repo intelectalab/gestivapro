@@ -18,7 +18,7 @@ class Issue extends Model
 
     public const PRIORITIES = ['critica', 'alta', 'media', 'baja'];
 
-    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id', 'start_on', 'estimate_hours', 'is_milestone', 'date_locked', 'progress'];
+    protected $fillable = ['project_id', 'number', 'type_id', 'title', 'description', 'acceptance_criteria', 'status_id', 'priority', 'assignee_id', 'reporter_id', 'sprint_id', 'parent_id', 'component_id', 'points', 'due_on', 'custom_values', 'rank', 'version_id', 'start_on', 'estimate_hours', 'is_milestone', 'date_locked', 'progress', 'kit_code', 'kit_status', 'kit_needs_review'];
 
     protected function casts(): array
     {
@@ -33,6 +33,7 @@ class Issue extends Model
             'rank' => 'float',
             'is_milestone' => 'boolean',
             'date_locked' => 'boolean',
+            'kit_needs_review' => 'boolean',
             'progress' => 'integer',
             'row_version' => 'integer',
         ];
@@ -93,10 +94,10 @@ class Issue extends Model
         return $this->hasMany(IssueComment::class)->orderBy('id');
     }
 
-    /** S37: criterios de aceptación en orden (los usa la verificación con IA). */
+    /** S37: criterios de aceptación en orden (los usa la verificación con IA). S46: sin los retirados del kit. */
     public function criteria(): HasMany
     {
-        return $this->hasMany(AcceptanceCriterion::class)->orderBy('position');
+        return $this->hasMany(AcceptanceCriterion::class)->whereNull('retired_at')->orderBy('position');
     }
 
     public function version(): BelongsTo

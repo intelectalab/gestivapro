@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Issue;
+use App\Models\IssueCodeLink;
 use App\Models\IssueType;
 use App\Models\Organization;
 use App\Models\OrgSetting;
@@ -240,6 +241,45 @@ class CodeAndLifecycleTest extends TestCase
         $this->assertSame($review, $this->issueModel(1)->status_id);
         $this->assertTrue($this->asSystem(fn () => Activity::where('action', 'issue.auto_skip')->where('summary', 'like', '%requiere aprobación%')->exists()));
         $this->getJson('/api/proyectos/PCL/codigo/pr')->assertOk()->assertJsonPath('data.pull_requests.0.state', 'fusionado')->assertJsonPath('data.pull_requests.0.review_state', 'sin_revision');
+    }
+
+    /** S46 (KIT-03, RN-231): el código de la historia del kit también vincula commits, PR (título, descripción y rama). */
+    public function test_kit_codes_link_commits_pull_requests_and_branches_like_the_project_key(): void
+    {
+        $t0 = Carbon::parse('2026-11-01 10:00:00');
+        Carbon::setTestNow($t0);
+        $this->issue('Expediente de entrega'); // PCL-1
+        $this->issue('Pruebas del contrato'); // PCL-2
+        $this->issue('Historia retirada'); // PCL-3
+        $this->asSystem(function (): void {
+            $this->issueModel(1)->forceFill(['kit_code' => 'ENT-01', 'kit_status' => 'vigente'])->save();
+            $this->issueModel(2)->forceFill(['kit_code' => 'PRU-01', 'kit_status' => 'vigente'])->save();
+            $this->issueModel(3)->forceFill(['kit_code' => 'OLD-01', 'kit_status' => 'retirada'])->save();
+        });
+        $this->connect();
+
+        Carbon::setTestNow($t0->copy()->addMinutes(10));
+        $this->gh['commits'] = [
+            $this->ghCommit('S29 (PRU-01): contrato de la API', $t0->copy()->addMinutes(1)),
+            $this->ghCommit('XENT-012 no es ninguna historia y OLD-01 está retirada', $t0->copy()->addMinutes(2)),
+        ];
+        $this->gh['pulls'] = [['number' => 7, 'updated_at' => $t0->copy()->addMinutes(5)->toIso8601String()]];
+        $this->gh['pull'] = ['head' => ['ref' => 'feature/ent-01-expediente', 'sha' => sha1('pr7')], 'body' => 'Cierra los criterios de pru-01.'] + $this->ghPull(7, 'Expediente nuevo', 'open', $t0->copy()->addMinutes(5), null, 10, 2);
+        $this->postJson('/api/proyectos/PCL/codigo/sincronizar')->assertOk();
+
+        $links = fn () => $this->asSystem(fn () => IssueCodeLink::with('issue')->get()->map(fn ($l) => [$l->issue->kit_code, $l->commit_id ? 'commit' : 'pr'])->sort()->values()->all());
+        $this->assertSame([['ENT-01', 'pr'], ['PRU-01', 'commit'], ['PRU-01', 'pr']], $links());
+        $show = $this->getJson('/api/proyectos/PCL/incidencias/1')->assertOk();
+        $this->assertSame(7, $show->json('data.code.pull_requests.0.number'));
+        $show->assertJsonPath('data.kit_code', 'ENT-01');
+
+        // El comando vuelve a vincular lo ya sincronizado (mensaje, título y rama; la descripción del PR no se guarda)
+        // y se puede repetir sin duplicar.
+        $this->asSystem(fn () => IssueCodeLink::query()->delete());
+        $this->artisan('tfa:kit-links pcl')->expectsOutputToContain('2 vínculos nuevos')->assertSuccessful();
+        $this->artisan('tfa:kit-links PCL')->expectsOutputToContain('0 vínculos nuevos')->assertSuccessful();
+        $this->artisan('tfa:kit-links NOEXISTE')->assertFailed();
+        $this->assertSame([['ENT-01', 'pr'], ['PRU-01', 'commit']], $links());
     }
 
     public function test_releases_link_to_the_project_version_by_name(): void

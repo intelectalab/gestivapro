@@ -63,6 +63,10 @@ export type IssueRow = {
   subtasks_count: number | null
   criteria_total: number
   criteria_done: number
+  /** S46: código de la historia del kit (ENT-01), vigente o retirada, y si hay que volver a verificarla. */
+  kit_code?: string | null
+  kit_status?: 'vigente' | 'retirada' | null
+  kit_needs_review?: boolean
 }
 
 export type IssueDep = { dependency_id: number; number: number; key: string; title: string; status: string | null; done: boolean }
@@ -121,6 +125,9 @@ export function when(iso: string | null): string {
   if (days === 1) return `Ayer ${time}`
   return shortDate(iso)
 }
+
+/** S46: título tachado si el kit retiró la historia (nunca se borra). */
+export const kitTitleStyle = (issue: { kit_status?: string | null }) => (issue.kit_status === 'retirada' ? { textDecoration: 'line-through' } : undefined)
 
 export const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 

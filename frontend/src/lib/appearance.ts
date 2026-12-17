@@ -15,6 +15,8 @@ export type Appearance = {
   login_background_url: string | null
   modules: Record<string, boolean>
   org_kind?: string | null
+  /** S46 (OPI-01): «interna» oculta lo comercial (registro, planes, cobros). */
+  platform_mode?: 'interna' | 'saas'
   /** S14: plan de la organización (módulos incluidos y situación del cobro). */
   plan?: PlanLook | null
 }
@@ -35,6 +37,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   login_background_url: null,
   modules: { security: true, delivery: true, audits: true, ai: false, billing: true },
   org_kind: null,
+  platform_mode: 'saas',
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/

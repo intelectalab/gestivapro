@@ -232,7 +232,7 @@ class Supervisor
         $issueIds = DeliveryTask::where('delivery_id', $delivery->id)->pluck('issue_id');
         foreach (Issue::whereIn('id', $issueIds->all() ?: [0])->get() as $issue) {
             $parts[] = "\nIncidencia {$delivery->project->key}-{$issue->number}: {$issue->title}";
-            foreach (AcceptanceCriterion::where('issue_id', $issue->id)->orderBy('position')->get() as $c) {
+            foreach (AcceptanceCriterion::where('issue_id', $issue->id)->whereNull('retired_at')->orderBy('position')->get() as $c) {
                 $parts[] = "  - Criterio #{$c->id}: {$c->text}";
             }
         }
@@ -304,7 +304,7 @@ class Supervisor
     {
         $provider = self::provider('pruebas');
         $this->budget->assertAvailable();
-        $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->orderBy('position')->get();
+        $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->whereNull('retired_at')->orderBy('position')->get();
         $template = (string) file_get_contents(resource_path('prompts/casos_v1.md'));
         $input = "Historia {$issue->project->key}-{$issue->number}: {$issue->title}\n\n".ResultParser::maskPersonalData(ResultParser::redactText(Str::limit((string) $issue->description, 4000)))
             ."\n\nCriterios:\n".$criteria->map(fn ($c) => "- #{$c->id}: {$c->text}")->implode("\n");
