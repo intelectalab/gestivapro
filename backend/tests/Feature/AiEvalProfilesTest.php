@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
 use App\Support\Kits\KitImporter;
+use App\Support\Ops\Operation;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -170,6 +171,32 @@ class AiEvalProfilesTest extends TestCase
         $this->travelTo(Carbon::parse('2027-01-04 07:01:00', 'UTC'));
         $this->artisan('tfa:ai-schedules')->assertSuccessful();
         $this->assertSame(1, $this->runs());
+    }
+
+    public function test_scheduled_runs_wait_their_turn_and_stop_when_the_night_window_ends(): void
+    {
+        // S51 (OPI-02): con 1 tarea de IA a la vez, de dos perfiles a las 02:00 corre uno y el otro espera turno.
+        Operation::setWorkers(1, null);
+        $ids = collect($this->getJson('/api/ia/perfiles')->json('data.profiles'))->pluck('id');
+        foreach ($ids as $id) {
+            $this->putJson("/api/proyectos/GPR/perfiles-ia/{$id}", ['frequency' => 'semanal', 'weekday' => 1])->assertOk();
+        }
+        $this->travelTo(Carbon::parse('2026-12-21 07:02:00', 'UTC'));
+        $this->artisan('tfa:ai-schedules')->assertSuccessful();
+        $this->assertSame(1, $this->runs());
+        $waiting = $this->asSystem(fn () => DB::table('ai_eval_schedules')->whereNotNull('pending_since')->first());
+        $this->assertNotNull($waiting, 'el otro espera turno');
+        $this->assertSame('2026-12-21 07:17:00', Carbon::parse($waiting->next_run_at)->utc()->format('Y-m-d H:i:s'));
+
+        // A las 05:55 de Lima la primera sigue corriendo: la otra ya no alcanza antes de las 06:00 y se avisa al líder.
+        $this->asSystem(fn () => DB::table('ai_verifications')->whereNotNull('schedule_id')->update(['status' => 'corriendo']));
+        $this->travelTo(Carbon::parse('2026-12-21 10:55:00', 'UTC'));
+        $this->artisan('tfa:ai-schedules')->assertSuccessful();
+        $this->assertSame(1, $this->runs());
+        $row = $this->asSystem(fn () => DB::table('ai_eval_schedules')->where('id', $waiting->id)->first());
+        $this->assertSame('ventana', $row->last_status);
+        $this->assertNull($row->pending_since);
+        $this->assertSame(1, $this->asSystem(fn () => DB::table('notices')->where('kind', 'ai_schedule')->where('title', 'like', '%ventana nocturna%')->count()));
     }
 
     public function test_only_who_may_sees_and_changes_profiles_and_schedules(): void

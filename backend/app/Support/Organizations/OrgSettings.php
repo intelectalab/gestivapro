@@ -87,6 +87,8 @@ class OrgSettings
         'portfolio' => ['inactive_days' => 7],
         // S34 (RN-203): puntos de caída del porcentaje de casos superados que crean un hallazgo de regresión de IA.
         'ai_appsec' => ['regression_threshold' => 5],
+        // S50 (COR-01, RN-234): límites de una corrección con IA (correccion_max_archivos y correccion_max_lineas).
+        'ai_fix' => ['max_files' => 5, 'max_lines' => 200],
         // S11-3, S11-4: dictamen y vigencia de los informes de auditoría.
         'audits' => [
             'pass' => 80,

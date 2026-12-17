@@ -19,8 +19,30 @@ use Throwable;
  */
 class AiClient
 {
-    /** @return array{text: string, input_tokens: int, output_tokens: int, ms: int} */
+    /**
+     * S51 (OPI-02): si el proveedor responde 429, en la cola (trabajos de consola) se espera y se reintenta sin perder el
+     * trabajo: 1 minuto y luego 2 (services.ai.retry_waits, en segundos). Un trabajo de IA dura como máximo 6 minutos.
+     * En una pantalla (pedido web) no se espera: se avisa al momento.
+     *
+     * @return array{text: string, input_tokens: int, output_tokens: int, ms: int}
+     */
     public function complete(AiProvider $provider, string $system, string $user, int $maxTokens = 4000): array
+    {
+        $waits = app()->runningInConsole() ? array_values((array) config('services.ai.retry_waits', [60, 120])) : [];
+        for ($attempt = 0; ; $attempt++) {
+            try {
+                return $this->completeOnce($provider, $system, $user, $maxTokens);
+            } catch (AiRateLimited $e) {
+                if (! isset($waits[$attempt])) {
+                    throw $e;
+                }
+                sleep((int) $waits[$attempt]);
+            }
+        }
+    }
+
+    /** @return array{text: string, input_tokens: int, output_tokens: int, ms: int} */
+    private function completeOnce(AiProvider $provider, string $system, string $user, int $maxTokens): array
     {
         $key = $provider->api_key_encrypted ? Crypt::decryptString($provider->api_key_encrypted) : '';
         $started = hrtime(true);
@@ -148,7 +170,7 @@ class AiClient
         $status = $r->status();
         match (true) {
             $status === 401, $status === 403 => throw new RuntimeException('El proveedor rechazó la clave de API. Revísala en Configuración › IA.'),
-            $status === 429 => throw new RuntimeException('El proveedor de IA está saturado o llegaste a tu límite con él. Intenta más tarde.'),
+            $status === 429 => throw new AiRateLimited('El proveedor de IA está saturado o llegaste a tu límite con él. Intenta más tarde.'),
             $status >= 400 => throw new RuntimeException("El proveedor de IA respondió {$status}."),
             default => null,
         };

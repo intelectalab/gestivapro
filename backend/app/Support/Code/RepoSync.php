@@ -14,6 +14,7 @@ use App\Models\RepoPullRequest;
 use App\Models\RepoRelease;
 use App\Models\Repository;
 use App\Models\WorkflowState;
+use App\Support\Ai\AiFixes;
 use App\Support\Ai\Independence;
 use App\Support\Ai\Providers;
 use App\Support\Delivery\Deliveries;
@@ -159,6 +160,9 @@ class RepoSync
                 'closed_at' => isset($full['closed_at']) ? Carbon::parse($full['closed_at']) : null,
                 'remote_updated_at' => $updated,
             ])->save();
+
+            // S50 (COR-02): el estado del PR actualiza su corrección con IA (fusionada o cerrada).
+            app(AiFixes::class)->syncPull($repo, $pr);
 
             $issueIds = $this->link($repo->project, $pr->title.' '.$pr->head_branch.' '.Str::limit((string) ($full['body'] ?? ''), 5000, ''), fn (int $issueId) => ['issue_id' => $issueId, 'pull_request_id' => $pr->id]);
 

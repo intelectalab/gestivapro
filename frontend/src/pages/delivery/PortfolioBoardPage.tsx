@@ -20,6 +20,8 @@ export type BoardRow = {
   kit: { stories: number; needs_review?: number; pct?: number | null; at?: string | null; independent?: boolean | null; link?: string; review_link?: string } | null
   findings: { critica: number; alta: number; link: string } | null
   deliveries: { waiting: number; link: string } | null
+  /** S50 (COR-02): correcciones con IA fusionadas sobre propuestas, por IA. */
+  fixes?: { proposed: number; merged: number; by_ai: { label: string; proposed: number; merged: number }[]; link: string } | null
   ai: { tokens: number; cap: number | null } | null
   activity: { repo: boolean; last_commit?: string | null; days?: number | null; link?: string } | null
 }
@@ -81,7 +83,7 @@ export function PortfolioBoardPage() {
         ) : (
           <div className="pb-table" role="table" aria-label="Cartera de proyectos">
             <div className="pb-row pb-head" role="row">
-              {['Proyecto', 'Estándar', 'Avance del kit', 'Hallazgos', 'Entregas por aprobar', 'IA del mes', 'Último commit'].map((h) => <span key={h} role="columnheader">{h}</span>)}
+              {['Proyecto', 'Estándar', 'Avance del kit', 'Hallazgos', 'Entregas por aprobar', 'Correcciones IA', 'IA del mes', 'Último commit'].map((h) => <span key={h} role="columnheader">{h}</span>)}
             </div>
             {rows.map((r) => (
               <div key={r.key} className="pb-row" role="row">
@@ -90,6 +92,7 @@ export function PortfolioBoardPage() {
                 <span role="cell" data-label="Avance del kit"><KitCell r={r} /></span>
                 <span role="cell" data-label="Hallazgos">{r.findings ? <Link to={r.findings.link} className="pb-link"><span className={r.findings.critica ? 'pb-crit' : ''}>{plural(r.findings.critica, 'crítico', 'críticos')}</span> · {plural(r.findings.alta, 'alto', 'altos')}</Link> : none('—')}</span>
                 <span role="cell" data-label="Entregas por aprobar">{r.deliveries ? <Link to={r.deliveries.link} className="pb-link">{r.deliveries.waiting}</Link> : none('—')}</span>
+                <span role="cell" data-label="Correcciones IA">{r.fixes ? (r.fixes.proposed === 0 ? none('Ninguna') : <Link to={r.fixes.link} className="pb-link" title={r.fixes.by_ai.map((a) => `${a.label}: ${a.merged} de ${a.proposed}`).join(' · ')}>{r.fixes.merged} de {r.fixes.proposed} <span className="muted">fusionadas</span></Link>) : none('—')}</span>
                 <span role="cell" data-label="IA del mes">{r.ai ? <>{nf(r.ai.tokens)} <span className="muted">tokens{r.ai.cap ? ` de ${nf(r.ai.cap)}` : ''}</span></> : none('—')}</span>
                 <span role="cell" data-label="Último commit"><ActivityCell r={r} staleDays={page.data!.alerts?.inactive_days} /></span>
               </div>

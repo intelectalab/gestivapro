@@ -26,3 +26,28 @@ Producción en **https://epsoftware.intelectalab.com**, en el servidor `licoria`
 ## Publicar una versión
 
 El usuario hace commit y push; luego, en el servidor: `/var/www/taskflow-audit/deploy/scripts/deploy.sh`. Las pantallas se arman antes de tocar la base: si fallan, no cambia nada. Mientras corren las migraciones el sitio responde «en mantenimiento».
+
+## Operación con varios proyectos (S51, OPI-02)
+
+**Tareas de IA a la vez.** La cola «ia» (análisis con IA, avance del kit, correcciones) corre de fábrica **2 tareas a la vez**; se cambia de 1 a 4 en Plataforma › Operación y vale desde el minuto siguiente (el programador de Laravel lanza un `queue:work ia --name=ia-N` por cada una). Si el proveedor de IA responde 429, la tarea espera 1 minuto y luego 2 antes de rendirse. Las corridas programadas de los perfiles de evaluación respetan ese mismo tope: las que no tienen turno esperan 15 minutos y reintentan hasta las 06:00 de Lima.
+
+**Atrasos.** Plataforma › Operación muestra, por cola, lo que está en cola, en curso, atrasado (más de 1 hora) y fallido hoy. El comando `tfa:operacion-revisar` (cada hora) avisa al superadministrador una vez por día si hay atrasos.
+
+### Poner un runner en otro servidor
+
+Los runners no tocan la base: solo hablan con la API por HTTPS con su token. Para llevar uno a otra máquina (por ejemplo, para no cargar `licoria`):
+
+1. En la máquina nueva: Docker y una copia de la carpeta `runner/` (no hace falta el resto del repositorio).
+2. En Plataforma › Runners crea un runner nuevo del tipo que quieras (código, DAST, nube o IA) y copia su token; se muestra una sola vez.
+3. En `runner/.env` de esa máquina: `TFA_URL=https://epsoftware.intelectalab.com` y el token en la variable del tipo (`TFA_RUNNER_TOKEN`, `TFA_DAST_TOKEN`, `TFA_NUBE_TOKEN` o `TFA_IA_TOKEN`). El archivo `.env` nunca va al repositorio.
+4. `docker compose up -d --build runner-codigo` (o el servicio que toque). En Plataforma › Runners debe aparecer «en línea» en menos de un minuto.
+5. Si la máquina nueva reemplaza a la vieja, en `licoria` baja el servicio (`docker compose stop runner-codigo`) y revoca su token en Plataforma › Runners.
+
+La máquina solo necesita salida a internet por HTTPS hacia GestivaPro, GitHub y los registros de paquetes; no hay que abrirle puertos de entrada.
+
+### Medir la memoria del antivirus y de los runners
+
+- Un vistazo: `docker stats --no-stream` (columna MEM USAGE / LIMIT de `tfa_clamav` y de cada `runner-*`).
+- Durante un escaneo real o la recarga nocturna de firmas de ClamAV, repetir cada 5 segundos y guardar el máximo: `docker stats --format '{{.Name}} {{.MemUsage}}' | tee /root/memoria-$(date +%F).log` (cortar con Ctrl+C).
+- Si un contenedor se reinició por falta de memoria: `docker inspect -f '{{.Name}} {{.State.OOMKilled}} {{.RestartCount}}' $(docker ps -aq)`.
+- Memoria libre del servidor: `free -h` (no tiene swap: lo que pasa del tope lo mata el sistema). ClamAV no debe bajar de 2,5 GB (ver arriba); si un runner de código llega a su tope con repositorios grandes, súbelo en `runner/docker-compose.yml` o llévalo a otra máquina.

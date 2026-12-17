@@ -3,6 +3,7 @@
 namespace App\Support\Portfolio;
 
 use App\Models\AiEvaluation;
+use App\Models\AiFixRequest;
 use App\Models\AiVerification;
 use App\Models\AiVerificationItem;
 use App\Models\Delivery;
@@ -13,6 +14,7 @@ use App\Models\Project;
 use App\Models\RepoCommit;
 use App\Models\Repository;
 use App\Models\User;
+use App\Support\Ai\Providers;
 use App\Support\Delivery\Standard;
 use App\Support\Projects\ProjectAccess;
 use Illuminate\Support\Carbon;
@@ -49,7 +51,11 @@ class PortfolioBoard
         $kitDone = AiVerificationItem::whereIn('verification_id', $kitRuns->pluck('id')->all() ?: [0])
             ->selectRaw("verification_id, count(*) as n, sum(case when verdict = 'cumple' then 1 else 0 end) as done")->groupBy('verification_id')->get()->keyBy('verification_id');
 
-        $rows = $projects->map(function (Project $p) use ($user, $links, $portfolios, $findings, $waiting, $ai, $repos, $lastCommit, $stories, $kitRuns, $kitDone) {
+        // S50 (COR-02): correcciones con IA propuestas (llegaron a PR) y fusionadas, por proyecto y por IA.
+        $fixes = AiFixRequest::whereIn('project_id', $ids)->whereIn('status', ['pr_abierto', 'fusionada', 'cerrada'])
+            ->selectRaw("project_id, ai_provider, count(*) as n, sum(case when status = 'fusionada' then 1 else 0 end) as merged")->groupBy('project_id', 'ai_provider')->get()->groupBy('project_id');
+
+        $rows = $projects->map(function (Project $p) use ($user, $links, $portfolios, $findings, $waiting, $ai, $repos, $lastCommit, $stories, $kitRuns, $kitDone, $fixes) {
             $sec = $this->projects->can($user, $p, 'sec_view');
             $code = $this->projects->can($user, $p, 'code_view');
             $light = $sec && $p->apply_delivery_standard ? $this->standard->evaluate($p) : null;
@@ -72,6 +78,11 @@ class PortfolioBoard
                 ] : ['stories' => 0]),
                 'findings' => $sec ? ['critica' => (int) ($own->firstWhere('severity', 'critica')->n ?? 0), 'alta' => (int) ($own->firstWhere('severity', 'alta')->n ?? 0), 'link' => "/proyectos/{$p->key}/seguridad/hallazgos"] : null,
                 'deliveries' => $code ? ['waiting' => (int) ($waiting[$p->id] ?? 0), 'link' => "/proyectos/{$p->key}/entregas"] : null,
+                'fixes' => $sec ? [
+                    'proposed' => (int) collect($fixes[$p->id] ?? [])->sum('n'), 'merged' => (int) collect($fixes[$p->id] ?? [])->sum('merged'),
+                    'by_ai' => collect($fixes[$p->id] ?? [])->map(fn ($f) => ['label' => Providers::LIST[$f->ai_provider]['label'] ?? (string) $f->ai_provider, 'proposed' => (int) $f->n, 'merged' => (int) $f->merged])->values(),
+                    'link' => "/proyectos/{$p->key}/seguridad/correcciones",
+                ] : null,
                 'ai' => $code ? ['tokens' => (int) ($ai[$p->id] ?? 0), 'cap' => $p->ai_monthly_tokens !== null ? (int) $p->ai_monthly_tokens : null] : null,
                 'activity' => $code ? ($repoIds->isEmpty() ? ['repo' => false] : [
                     'repo' => true, 'last_commit' => $last ? Carbon::parse($last)->toIso8601String() : null,

@@ -1,0 +1,11 @@
+/* S50 (COR-01, COR-02): correcciones con IA. */
+.fx-repo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
+.fx-note { font-size: 13px; overflow-wrap: anywhere; }
+.fx-list { display: grid; gap: 10px; }
+.fx-row { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.fx-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
+.fx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.fx-error { color: #b42318; font-size: 13px; overflow-wrap: anywhere; }
+html[data-theme='dark'] .fx-error { color: #f97066; }
+.fx-detail { margin: 0; }
+.fx-detail code { overflow-wrap: anywhere; }

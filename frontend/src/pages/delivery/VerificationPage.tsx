@@ -8,6 +8,7 @@ import { useProject } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { MODE_LABEL, type CrossMode } from '../ai/modelCost'
 import { ProjectShell } from '../projects/ProjectRoute'
+import { ProposeFixButton } from '../projects/AiFixesPage'
 import { AiSchedulePanel } from './AiSchedulePanel'
 import { KitCard, KitResult, type KitSummary } from './KitProgressPanel'
 import './verification.css'
@@ -550,7 +551,7 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
   const consensus = Object.entries(d.summary.consensus ?? {}).filter(([, c]) => c) as [Consensus, number][]
   const reviewers = (d.summary.reviewers ?? []).map(who).filter(Boolean).join(', ')
   const observation = (f: Finding) => (
-    <Observation key={f.id} f={f} kind={d.kind} canManage={canManage} onDecide={(action) => setDeciding({ finding: f, action, kind: d.kind })} onAct={(url) => void act(url)} />
+    <Observation key={f.id} f={f} kind={d.kind} canManage={canManage} onDecide={(action) => setDeciding({ finding: f, action, kind: d.kind })} onAct={(url) => void act(url)} onFixed={(m) => onChanged(m)} />
   )
   return (
     <Card title={`Resultado · ${analysisName(d)} del ${when(d.created_at)}`}>
@@ -641,8 +642,8 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
 }
 
 /** Una observación de la revisión completa o un hallazgo revisado (S38), con lo que dijo cada una de las otras IA (S39) y quién la encontró (S42). */
-function Observation({ f, kind, canManage, onDecide, onAct }: { f: Finding; kind: Kind; canManage: boolean; onDecide: (action: 'confirmar' | 'descartar') => void; onAct: (url: string) => void }) {
-  const { project } = useProject()
+function Observation({ f, kind, canManage, onDecide, onAct, onFixed }: { f: Finding; kind: Kind; canManage: boolean; onDecide: (action: 'confirmar' | 'descartar') => void; onAct: (url: string) => void; onFixed: (message: string) => void }) {
+  const { project, can } = useProject()
   const findingId = f.finding?.id ?? f.finding_id ?? null
   const base = `/proyectos/${project.key}/verificacion-ia/observaciones/${f.id}`
   const severity = f.finding?.severity ?? f.severity
@@ -689,6 +690,8 @@ function Observation({ f, kind, canManage, onDecide, onAct }: { f: Finding; kind
         {canManage && !f.issue_id && <Button small onClick={() => onAct(`${base}/incidencia`)}>Crear incidencia</Button>}
         {f.issue_id && <Chip tone="lila">Con incidencia</Chip>}
         {canManage && !f.case_id && <Button small onClick={() => onAct(`${base}/caso`)}>Crear caso de prueba</Button>}
+        {/* S50 (COR-01): una observación confirmada con archivo se puede corregir con un pull request. */}
+        {f.status === 'confirmada' && f.file && can('ai_fix_request') && <ProposeFixButton small projectKey={project.key} sourceKind="verificacion" sourceId={f.id} onDone={onFixed} />}
       </footer>
     </article>
   )

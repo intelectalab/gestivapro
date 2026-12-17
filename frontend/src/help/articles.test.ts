@@ -48,6 +48,44 @@ describe('Centro de ayuda', () => {
     expect(gotoFor(articleBySlug('nube-y-datos-personales')!, '/proyectos/PCL/seguridad')).toBe('/proyectos/PCL/seguridad/cobertura?area=nube')
   })
 
+  it('cada pantalla nueva del uso interno abre su artículo con el botón «?» (HLP-09)', () => {
+    // El avance del kit es la pestaña ?tab=kit de Análisis con IA: el «?» usa solo la dirección, así que abre
+    // «verificacion-ia», que enlaza a «avance-del-kit».
+    const screens: Record<string, string> = {
+      '/cartera': 'cartera',
+      '/consultas': 'consultas-y-ayuda',
+      '/perfiles-ia': 'junta-de-ia',
+      '/plataforma/general': 'modo-interno',
+      '/plataforma/operacion': 'operacion',
+      '/proyectos/ABC/importar-kit': 'importar-un-kit',
+      '/proyectos/ABC/seguridad/correcciones': 'correccion-con-ia',
+      '/proyectos/ABC/verificacion-ia': 'verificacion-ia',
+    }
+    const got = Object.fromEntries(Object.keys(screens).map((path) => [path, helpFor(path)?.slug]))
+    expect(got).toEqual(screens)
+  })
+
+  it('tiene las guías pendientes del kit 1.8 y abre la más específica de cada pantalla (HLP-09)', () => {
+    const kit = ['rotar-la-clave', 'escaneos-de-rama', 'leer-el-sbom', 'politica-de-licencias', 'alertas-de-vigilancia', 'crear-una-auditoria', 'evaluar-controles', 'cargar-pentest-manual', 'emitir-y-revocar-informes', 'verificar-con-qr', 'portal-del-cliente', 'que-pide-cada-norma', 'indice-de-riesgo-ia', 'ficha-del-proveedor', 'correccion-con-ia', 'operacion']
+    expect(kit.filter((s) => !articleBySlug(s))).toEqual([])
+    expect(helpFor('/proyectos/ABC/seguridad/componentes')?.slug).toBe('leer-el-sbom')
+    expect(helpFor('/proyectos/ABC/seguridad/riesgo-ia')?.slug).toBe('indice-de-riesgo-ia')
+    expect(helpFor('/auditorias')?.slug).toBe('crear-una-auditoria')
+    expect(helpFor('/auditorias/7')?.slug).toBe('crear-una-auditoria')
+    expect(helpFor('/auditorias/7/controles')?.slug).toBe('evaluar-controles')
+    expect(helpFor('/auditorias/7/pentest')?.slug).toBe('cargar-pentest-manual')
+    expect(helpFor('/auditorias/7/informe')?.slug).toBe('emitir-y-revocar-informes')
+    expect(helpFor('/portal/7')?.slug).toBe('portal-del-cliente')
+    expect(helpFor('/proveedores')?.slug).toBe('ficha-del-proveedor')
+    expect(helpFor('/verificar/abc123')?.slug).toBe('verificar-con-qr')
+    // Las pantallas de antes siguen abriendo su artículo.
+    expect(helpFor('/proyectos/ABC/seguridad/escaneos')?.slug).toBe('activos-y-escaneos')
+    expect(helpFor('/proyectos/ABC/seguridad/ci')?.slug).toBe('conectar-ci')
+    expect(helpFor('/plataforma/runners')?.slug).toBe('plataforma-runners')
+    expect(helpFor('/plataforma/organizaciones')?.slug).toBe('plataforma')
+    expect(gotoFor(articleBySlug('correccion-con-ia')!, '/proyectos/ABC/seguridad')).toBe('/proyectos/ABC/seguridad/correcciones')
+  })
+
   it('busca sin tildes ni mayúsculas', () => {
     expect(searchArticles(ARTICLES, 'INYECCION sql').map((a) => a.slug)).toContain('entrega-s4-inyeccion-sql')
   })

@@ -58,6 +58,8 @@ return [
             'plan_baseline' => ['Líneas base', 'Guardar líneas base del cronograma para comparar el avance'],
             'ai_appsec' => ['Probar apps con IA', 'Perfil IA de los sitios y API, conjuntos de casos y pruebas adversariales'],
             'defect_manage' => ['Errores recurrentes', 'Biblioteca de defectos, reglas propias y cifras de reincidencia por programador'],
+            // S50 (COR-01, RN-234) · Corrección asistida.
+            'ai_fix_request' => ['Proponer corrección con IA', 'Pedir a la IA un pull request que corrige un hallazgo o una observación confirmada (lo aprueba otra persona)'],
         ],
     ],
 
@@ -71,7 +73,7 @@ return [
             'director_tecnico' => ['Director técnico', 'Ve todos los proyectos y dirige sus entregas: política, aprobación y excepciones (también críticas)', ['projects_all', 'audit_log_view', 'risk_accept_all', 'delivery_force_all', 'delivery_lead_all']],
         ],
         'project' => [
-            'lider' => ['Líder de proyecto', 'Dirige el proyecto de punta a punta', ['view', 'create', 'edit_all', 'approve', 'time_log', 'manage', 'comment', 'export', 'code_view', 'deploy', 'deploy_prod', 'sec_view', 'sec_scan', 'sec_triage', 'sec_accept', 'sec_manage', 'delivery_check', 'delivery_policy', 'delivery_approve', 'delivery_exception', 'test_manage', 'pentest_prep', 'calendar_manage', 'plan_baseline', 'ai_appsec', 'defect_manage']],
+            'lider' => ['Líder de proyecto', 'Dirige el proyecto de punta a punta', ['view', 'create', 'edit_all', 'approve', 'time_log', 'manage', 'comment', 'export', 'code_view', 'deploy', 'deploy_prod', 'sec_view', 'sec_scan', 'sec_triage', 'sec_accept', 'sec_manage', 'delivery_check', 'delivery_policy', 'delivery_approve', 'delivery_exception', 'test_manage', 'pentest_prep', 'calendar_manage', 'plan_baseline', 'ai_appsec', 'defect_manage', 'ai_fix_request']],
             'dev' => ['Desarrollador', 'Trabaja sus incidencias y corrige hallazgos', ['view', 'create', 'edit_all', 'time_log', 'comment', 'code_view', 'deploy', 'sec_view', 'sec_scan', 'sec_triage']],
             'analista' => ['Analista / Diseñador', 'Redacta requisitos y diseña', ['view', 'create', 'edit_all', 'time_log', 'comment', 'export', 'code_view', 'sec_view']],
             'qa' => ['QA / Tester', 'Prueba las versiones y verifica la entrega', ['view', 'create', 'approve', 'time_log', 'comment', 'export', 'code_view', 'sec_view', 'sec_scan', 'sec_triage', 'delivery_check', 'test_manage', 'ai_supervisor']],

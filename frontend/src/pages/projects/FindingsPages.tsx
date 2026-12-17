@@ -9,6 +9,7 @@ import { dateTime, useProject, when } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { ExportButtons } from '../reports/ReportsPages'
+import { ProposeFixButton } from './AiFixesPage'
 import { SecurityShell } from './SecurityPages'
 
 /** Proyecto · Seguridad · Hallazgos (S5): lista con filtros y acciones en lote, y ficha del hallazgo. */
@@ -471,6 +472,11 @@ export function FindingDetailPage() {
                   <span className="muted" style={{ fontSize: 13.5 }}>Responsable: {data.assignee?.name ?? 'sin asignar'}. Tu rol solo consulta.</span>
                 )}
                 {data.can.accept && open && <Button onClick={() => setDeciding(true)}>Falso positivo o riesgo aceptado</Button>}
+                {/* S50 (COR-01): corrección con IA como pull request; una clave expuesta no se corrige, se rota. */}
+                {open && data.status !== 'corregido' && data.file && projectCan('ai_fix_request') && ['sast', 'dast', 'datos'].includes(data.category) && (
+                  <ProposeFixButton projectKey={project.key} sourceKind="hallazgo" sourceId={data.id} onDone={(m) => { setToast(m); void reload() }} />
+                )}
+                {open && data.category === 'secreto' && projectCan('ai_fix_request') && <span className="muted" style={{ fontSize: 13 }}>Una clave expuesta no se corrige con IA: hay que cambiarla (rotarla) y luego quitarla del código.</span>}
                 {data.decision && (data.status === 'falso_positivo' || data.status === 'riesgo_aceptado') && (
                   <div className="notice notice-info" style={{ display: 'grid', gap: 4 }}>
                     <b>{FINDING_STATUS[data.status][0]}</b>

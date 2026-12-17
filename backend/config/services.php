@@ -61,6 +61,8 @@ return [
     // S38 · Proveedores de IA «locales» (direcciones internas): solo en instalaciones dedicadas.
     'ai' => [
         'allow_local' => (bool) env('AI_ALLOW_LOCAL', false),
+        // S51 (OPI-02): esperas (segundos) antes de reintentar una respuesta 429 en la cola de IA.
+        'retry_waits' => array_map('intval', explode(',', (string) env('AI_RETRY_WAITS', '60,120'))),
     ],
 
 ];

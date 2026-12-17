@@ -17,6 +17,7 @@ import { CoverageTab } from './CoveragePage'
 import { MatrixTab, PolicyModal, ReportsTab } from './PentestPages'
 import { ProjectShell } from './ProjectRoute'
 import { ZapSessionModal } from './ZapSessionModal'
+import { AiFixesTab } from './AiFixesPage'
 import { AiRunsCard, AiScanPanel } from './AiScanPanel'
 import type { Data as AiData } from '../delivery/VerificationPage'
 
@@ -34,6 +35,7 @@ const TABS = [
   { slug: 'ia', label: 'Apps con IA', title: 'Seguridad de apps con IA' },
   { slug: 'matriz', label: 'Matriz de controles', title: 'Matriz de controles' },
   { slug: 'informes', label: 'Informes', title: 'Preparación para pentest y calidad' },
+  { slug: 'correcciones', label: 'Correcciones IA', title: 'Correcciones con IA' },
 ] as { slug: string; label: string; title: string; sprint?: string }[]
 
 export type Kind = 'repo' | 'url' | 'image' | 'zip' | 'api' | 'movil' | 'nube'
@@ -123,6 +125,7 @@ export function SecurityRoute() {
     case 'ia': return <AiAppsTab />
     case 'matriz': return <MatrixTab />
     case 'informes': return <ReportsTab />
+    case 'correcciones': return <AiFixesTab />
     default: return <SummaryTab />
   }
 }

@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S49 · Uso interno: preguntas sobre los proyectos, perfiles de evaluación y avisos de la cartera'
+export const VERSION = 'S51 · Uso interno: corrección con IA, operación de la cola y guías'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -89,6 +89,8 @@ export const SCREENS = {
   formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
   cartera: { path: '/cartera', title: 'Cartera', as: 'lider', wait: 'Avance del kit' },
+  correccionesIa: { path: '/proyectos/CRM/seguridad/correcciones', title: 'Correcciones con IA', as: 'lider', wait: 'Permitir correcciones con IA' },
+  operacion: { path: '/plataforma/operacion', title: 'Operación', as: 'superadmin', wait: 'Tareas de IA a la vez' },
   perfilesIa: { path: '/perfiles-ia', title: 'Perfiles de evaluación', as: 'lider', wait: 'Auditoría' },
   programacionIa: { path: '/proyectos/CRM/verificacion-ia?tab=perfiles', title: 'Perfiles y programación', as: 'lider', wait: 'Perfiles y programación' },
   consultas: { path: '/', title: 'Consultas', as: 'dev', wait: 'Mis incidencias abiertas', prepare: 'helpDrawer' },
@@ -380,6 +382,10 @@ const COLLAB_LEAD = [
     'Filtra por portafolio o busca por nombre. El Dashboard muestra los 5 proyectos de más riesgo.',
     'Avisos de la cartera: llegan a la campana del Administrador y del líder cuando un proyecto activo lleva 7 días sin commits (el Administrador cambia los días), cuando baja el % del kit, cuando aparece un hallazgo crítico o cuando una entrega se fusionó sin aprobación. Cada hecho se avisa una vez. Un proyecto «Pausado» sale «En pausa» y no avisa. Los lunes a las 08:00 los administradores reciben el resumen de la semana por correo.',
   ], 'cartera'),
+  P('Correcciones con IA', [
+    'En un hallazgo abierto con archivo (código, sitio web o datos personales) o en una observación confirmada, «Proponer corrección» pide a la IA el cambio mínimo. Eliges la IA (de fábrica, el supervisor), ves cuánto costará y confirmas. GestivaPro revisa la respuesta antes de tocar GitHub: máximo 5 archivos y 200 líneas, nunca migraciones, .github/, dependencias ni .env. Si cumple, crea la rama gestiva/correccion-… y abre el pull request «[Corrección IA] …».',
+    'Nada se fusiona solo: el PR pasa por su expediente, lo revisa el supervisor con otra IA y lo aprueba una persona distinta de quien lo pidió. En Seguridad › Correcciones IA el líder enciende «Permitir correcciones con IA» y sigue cada corrección: pedida, PR abierto, fusionada, cerrada sin fusionar o fallida (con el motivo). Al cerrar sin fusionar, «Aprender» deja un borrador en Errores recurrentes. Una clave expuesta no se corrige: se rota.',
+  ], 'correccionesIa'),
   P('Perfiles de evaluación', [
     'Un perfil dice qué analizar (avance del kit, código, hallazgos o pantallas) y con qué IA: la principal, hasta 6 otras IA y si trabajan en revisión o en paralelo con votación. Vienen dos de fábrica que se pueden editar: «Rápida» (1 IA con el modelo económico más barato) y «Auditoría» (3 IA en paralelo). Los crean el Administrador y los líderes de proyectos.',
     'Cada perfil muestra su historial de corridas con el proyecto, el estado, los tokens y el costo aproximado.',
@@ -492,6 +498,10 @@ export const ROLES = [
         'Los runners ejecutan los escáneres en contenedores aparte: no tocan la base de datos y solo hablan con GestivaPro por la API. Registra uno, copia su token (se muestra una sola vez) en el servidor del runner y levántalo con Docker.',
         'El de código corre Opengrep, Gitleaks, Trivy y Syft; el DAST corre ZAP. Con «Revocar» su token deja de servir y lo que tenía tomado vuelve a la cola.',
       ], 'runners'),
+      P('Operación', [
+        'Muestra cómo van las colas de trabajo: IA (análisis, avance del kit y correcciones), General (correos y avisos) y Escaneos. De cada una ves lo que está en cola, en curso, atrasado más de 1 hora y fallido hoy; si hay atrasos te llega un aviso una vez por día.',
+        '«Tareas de IA a la vez» va de 1 a 4 (de fábrica 2). Las corridas programadas de los perfiles respetan ese número: las que no tienen turno esperan 15 minutos hasta las 06:00. Si el proveedor de IA está saturado, la tarea espera 1 y luego 2 minutos antes de rendirse.',
+      ], 'operacion'),
       P('Actividad, incidentes y auditoría global', [
         'Actividad muestra el uso de cada organización en los últimos 30 días (solo números: no ves el contenido de sus proyectos). Incidentes junta los ingresos bloqueados, correos que no salieron, runners caídos y fallas de salud; desde ahí bloqueas una IP o un rango por 24 horas, 7 días o hasta desbloquearla.',
         'La Auditoría global es la bitácora de todas las organizaciones. Cada vez que la consultas queda registrado. Estas pantallas leen con un usuario de base de solo lectura: no pueden cambiar nada.',

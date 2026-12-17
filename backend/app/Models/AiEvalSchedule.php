@@ -18,11 +18,11 @@ class AiEvalSchedule extends Model
 
     public const TIMEZONE = 'America/Lima';
 
-    protected $fillable = ['project_id', 'profile_id', 'frequency', 'weekday', 'time', 'next_run_at', 'last_run_at', 'last_status', 'last_message', 'last_verification_id', 'updated_by'];
+    protected $fillable = ['project_id', 'profile_id', 'frequency', 'weekday', 'time', 'next_run_at', 'last_run_at', 'last_status', 'last_message', 'last_verification_id', 'updated_by', 'pending_since'];
 
     protected function casts(): array
     {
-        return ['next_run_at' => 'datetime', 'last_run_at' => 'datetime', 'weekday' => 'integer'];
+        return ['next_run_at' => 'datetime', 'last_run_at' => 'datetime', 'pending_since' => 'datetime', 'weekday' => 'integer'];
     }
 
     public function project(): BelongsTo

@@ -180,6 +180,7 @@ class CodeController extends ProjectBaseController
                     'branch_state_id' => $repo->option('branch_state_id'),
                     'pr_open_state_id' => $repo->option('pr_open_state_id'),
                     'pr_merged_state_id' => $repo->option('pr_merged_state_id'),
+                    'ai_fix' => (bool) (($repo->options ?? [])['ai_fix'] ?? false),
                 ],
                 'large_pr_lines' => $repo->large_pr_lines,
                 'sync_enabled' => $repo->sync_enabled,
@@ -246,7 +247,9 @@ class CodeController extends ProjectBaseController
             'token_encrypted' => $token,
             'token_hint' => substr($token, -4),
             'token_can_write' => (bool) ($info['permissions']['push'] ?? false),
-            'options' => array_map(fn ($v) => $v ? (int) $v : null, array_intersect_key($data, array_flip(['branch_state_id', 'pr_open_state_id', 'pr_merged_state_id'])) + ['branch_state_id' => null, 'pr_open_state_id' => null, 'pr_merged_state_id' => null]),
+            'options' => array_map(fn ($v) => $v ? (int) $v : null, array_intersect_key($data, array_flip(['branch_state_id', 'pr_open_state_id', 'pr_merged_state_id'])) + ['branch_state_id' => null, 'pr_open_state_id' => null, 'pr_merged_state_id' => null])
+                // S50 (COR-01): la casilla «Permitir correcciones con IA» se conserva al reconectar el mismo repositorio.
+                + ['ai_fix' => (bool) (($repo->options ?? [])['ai_fix'] ?? false)],
             'large_pr_lines' => $data['large_pr_lines'] ?? $repo->large_pr_lines ?? 400,
             'sync_enabled' => $data['sync_enabled'] ?? true,
             'connected_by' => $request->user()->id,

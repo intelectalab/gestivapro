@@ -4,6 +4,7 @@ namespace App\Support\Ai;
 
 use App\Models\AiProvider;
 use App\Models\AiReviewer;
+use App\Models\Delivery;
 use App\Models\ProjectDeliverySetting;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -52,6 +53,21 @@ class Independence
         $row = ProjectDeliverySetting::where('project_id', $projectId)->first();
 
         return self::normalize((array) ($row?->generator_providers ?? []));
+    }
+
+    /**
+     * S50 (COR-01): en el PR de una corrección con IA, la IA que la escribió cuenta como «IA del programador»: no lo revisa.
+     *
+     * @return list<string>
+     */
+    public static function forDelivery(Delivery $delivery): array
+    {
+        $generators = self::generators($delivery->project_id);
+        if ($fix = AiFixes::forDelivery($delivery)) {
+            $generators[] = self::family((string) $fix->ai_provider, $fix->ai_model);
+        }
+
+        return array_values(array_unique($generators));
     }
 
     /** @param  list<mixed>  $keys @return list<string> */

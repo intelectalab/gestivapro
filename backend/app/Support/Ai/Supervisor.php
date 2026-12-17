@@ -131,7 +131,7 @@ class Supervisor
             return; // ya hay un commit más nuevo, o la entrada se borró por antigüedad
         }
         // S47 (IAJ-01, RN-233): las otras IA del mismo proveedor que la del programador no revisan.
-        $generators = Independence::generators($delivery->project_id);
+        $generators = Independence::forDelivery($delivery);
         $reviewers = AiReviewer::whereIn('id', $cfg['reviewers'])->orderBy('id')->get()
             ->filter(fn (AiReviewer $r) => $r->ready() && ! Independence::excludes($generators, (string) $r->provider, $r->model))->take(AiReviewer::MAX_PER_PR)->values();
         if ($reviewers->isEmpty()) {
@@ -296,7 +296,7 @@ class Supervisor
     public function independent(Delivery $delivery, AiProvider $provider, array $commits): bool
     {
         $family = Independence::family((string) $provider->provider, $provider->model);
-        if (in_array($family, Independence::generators($delivery->project_id), true)) {
+        if (in_array($family, Independence::forDelivery($delivery), true)) {
             return false;
         }
         $coauthors = collect($commits)->flatMap(fn ($c) => CoAuthors::detect((string) ($c['commit']['message'] ?? '')))->unique()->all();

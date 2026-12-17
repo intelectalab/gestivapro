@@ -175,12 +175,16 @@ class EvalProfiles
         return $asset->id;
     }
 
-    private function finish(AiEvalSchedule $schedule, string $status, ?string $message, ?int $runId, bool $scheduled): void
+    public function finish(AiEvalSchedule $schedule, string $status, ?string $message, ?int $runId, bool $scheduled): void
     {
         $schedule->forceFill(['last_run_at' => now(), 'last_status' => $status, 'last_message' => $message ? Str::limit($message, 490) : null, 'last_verification_id' => $runId ?? $schedule->last_verification_id])->save();
         if ($scheduled && $status !== 'iniciada') {
             $project = $schedule->project;
-            $title = ($status === 'tope' ? 'No iniciada por tope: ' : 'No se pudo correr: ')."«{$schedule->profile->name}» en {$project->key}";
+            $title = match ($status) {
+                'tope' => 'No iniciada por tope: ',
+                'ventana' => 'No iniciada, se acabó la ventana nocturna: ',
+                default => 'No se pudo correr: ',
+            }."«{$schedule->profile->name}» en {$project->key}";
             $this->notifier->send($this->notifier->projectLeads($project), 'ai_schedule', $title, "/proyectos/{$project->key}/verificacion-ia", $project, false, "perfil:{$schedule->id}:".now()->format('Y-m-d-H'));
         }
     }

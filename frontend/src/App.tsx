@@ -60,6 +60,7 @@ const TestingPage = lazyPage(() => import('./pages/delivery/TestingPages'), (m) 
 const DeliveryRecordPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.DeliveryRecordPage)
 const OrgDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.OrgDeliveriesPage)
 const PortfolioBoardPage = lazyPage(() => import('./pages/delivery/PortfolioBoardPage'), (m) => m.PortfolioBoardPage)
+const OperationPage = lazyPage(() => import('./pages/platform/OperationPage'), (m) => m.OperationPage)
 const EvalProfilesPage = lazyPage(() => import('./pages/ai/EvalProfilesPage'), (m) => m.EvalProfilesPage)
 const ProjectDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.ProjectDeliveriesPage)
 const ObjectivesPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.ObjectivesPage)
@@ -175,6 +176,7 @@ function PlatformRoute() {
   if (tab === 'organizaciones') return <OrganizationsPage />
   if (tab === 'usuarios') return <PlatformUsersPage />
   if (tab === 'runners') return <RunnersPage />
+  if (tab === 'operacion') return <OperationPage />
   if (tab === 'copias') return <BackupsPage />
   if (tab === 'actividad') return <PlatformActivityPage />
   if (tab === 'incidentes') return <IncidentsPage />

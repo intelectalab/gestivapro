@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Ops\Operation;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -34,7 +35,13 @@ Schedule::command('tfa:files-scan')->everyFiveMinutes()->withoutOverlapping();
 // S7b: la cola de trabajos (correos de avisos con reintentos) se atiende cada minuto sin un proceso aparte.
 Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')->everyMinute()->withoutOverlapping();
 // S37: la cola «ia» (verificación con IA) va aparte: cada consulta puede tardar minutos y no debe atrasar correos ni avisos.
-Schedule::command('queue:work ia --queue=ia --stop-when-empty --tries=1 --timeout=360 --max-time=50')->everyMinute()->withoutOverlapping(10)->runInBackground();
+// S51 (OPI-02): varias tareas de IA a la vez (ia_cola_trabajadores en Plataforma › Operación, de fábrica 2). Cada una tiene su
+// nombre, así no se bloquean entre sí; cada minuto se lanza la que no esté trabajando.
+for ($worker = 1; $worker <= Operation::workers(); $worker++) {
+    Schedule::command("queue:work ia --queue=ia --name=ia-{$worker} --stop-when-empty --tries=1 --timeout=360 --max-time=50")->everyMinute()->withoutOverlapping(10)->runInBackground();
+}
+// S51 (OPI-02): aviso diario al superadministrador si hay trabajos atrasados más de 1 hora.
+Schedule::command('tfa:operacion-revisar')->hourlyAt(20)->withoutOverlapping();
 // S37: verificaciones sin avance (2 h) o sin runner (24 h) se cierran; los trabajos fallidos de las colas se borran a los 7 días.
 Schedule::command('tfa:verificaciones-barrido')->everyThirtyMinutes()->withoutOverlapping();
 // S49 (IAJ-02): perfiles de evaluación con IA programados (hora de Lima de cada programación).

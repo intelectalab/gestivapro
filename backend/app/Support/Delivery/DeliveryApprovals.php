@@ -8,6 +8,7 @@ use App\Models\DeliveryControl;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\Ai\AiFixes;
 use App\Support\Audit\AuditChain;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\MfaService;
@@ -42,6 +43,10 @@ class DeliveryApprovals
         }
         if (in_array(strtolower($login->github_login), array_map('strtolower', (array) $delivery->author_logins), true)) {
             $error('decision', 'No puedes aprobar un cambio del que eres autor: lo aprueba otra persona.');
+        }
+        // S50 (COR-01, RN-234): el PR de una corrección con IA lo aprueba una persona distinta de quien la pidió.
+        if ($decision === 'aprobado' && AiFixes::forDelivery($delivery)?->requested_by === $user->id) {
+            $error('decision', 'Tú pediste esta corrección con IA: la aprueba otra persona.');
         }
         if ($user->mfa?->enabled_at === null) {
             $error('code', 'Para aprobar activa el segundo factor en Mi cuenta.');

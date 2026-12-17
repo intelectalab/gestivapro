@@ -17,6 +17,7 @@ const TABS: { slug: string; label: string; sprint?: string; commercial?: boolean
   { slug: 'incidentes', label: 'Incidentes' },
   { slug: 'auditoria', label: 'Auditoría global' },
   { slug: 'runners', label: 'Runners' },
+  { slug: 'operacion', label: 'Operación', sprint: 'S51' },
   { slug: 'copias', label: 'Copias de seguridad' },
   { slug: 'negocio', label: 'Negocio y planes', sprint: 'S14', commercial: true },
   { slug: 'cobros', label: 'Cobros y facturación', sprint: 'S14', commercial: true },

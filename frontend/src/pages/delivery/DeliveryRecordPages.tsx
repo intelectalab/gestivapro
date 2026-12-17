@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProposeFixButton } from '../projects/AiFixesPage'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
@@ -412,7 +413,7 @@ const aiName = (a: AiRef) => [a.name || a.provider, a.model].filter(Boolean).joi
 
 /** S30 (SUP-02, SUP-03): revisión del supervisor IA y sus observaciones, que solo una persona confirma o descarta. */
 function SupervisorCard({ deliveryId, canRequest, onToast }: { deliveryId: number; canRequest: boolean; onToast: (m: string) => void }) {
-  const { project } = useProject()
+  const { project, can } = useProject()
   const data = useApi<{ evaluations: Evaluation[]; observations: Observation[] }>(`/proyectos/${project.key}/entregas/${deliveryId}/observaciones`)
   const [busy, setBusy] = useState(false)
   const act = async (fn: () => Promise<{ data: { message: string } }>) => {
@@ -477,6 +478,8 @@ function SupervisorCard({ deliveryId, canRequest, onToast }: { deliveryId: numbe
                   {o.status === 'por_verificar' && <><Button small onClick={() => decide(o, 'confirmar')}>Confirmar</Button><Button small onClick={() => decide(o, 'descartar')}>Descartar</Button></>}
                   {!o.issue_id && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/observaciones/${o.id}/incidencia`))}>Crear incidencia</Button>}
                   {!o.case_id && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/observaciones/${o.id}/caso`))}>Crear caso de prueba</Button>}
+                  {/* S50 (COR-01): una observación confirmada con archivo se puede corregir con un pull request. */}
+                  {o.status === 'confirmada' && o.file && can('ai_fix_request') && <ProposeFixButton small projectKey={project.key} sourceKind="observacion" sourceId={o.id} onDone={onToast} />}
                 </div>
               )}
             </li>

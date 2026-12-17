@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Http;
  * Lectura del repositorio en la API de GitHub con el token del proyecto. Solo se piden datos
  * (commits, PR, ejecuciones, releases, despliegues), nunca el contenido de los archivos.
  * La única escritura es crear una rama, y solo si el proyecto lo activó.
+ * S50 (COR-01, RN-234): para una corrección con IA también sube archivos a una rama gestiva/correccion-… y abre su pull
+ * request. Nunca escribe en la rama principal: putFile rechaza cualquier rama que no empiece con ese prefijo.
  */
 class GitHubClient
 {
@@ -161,6 +163,77 @@ class GitHubClient
         $this->ensureOk($response);
 
         return true;
+    }
+
+    /** S50 (COR-01) · Prefijo de las únicas ramas en las que GestivaPro escribe archivos. */
+    public const FIX_BRANCH_PREFIX = 'gestiva/correccion-';
+
+    /**
+     * S50 · Archivo con su huella (sha), para poder reemplazarlo. null si no existe o no es texto.
+     *
+     * @return array{content: string, sha: string, size: int}|null
+     */
+    public function fileWithSha(string $path, string $ref, int $maxBytes): ?array
+    {
+        try {
+            $data = $this->get('/contents/'.implode('/', array_map('rawurlencode', explode('/', $path))), ['ref' => $ref]);
+        } catch (GitHubException $e) {
+            if ($e->getCode() === 404) {
+                return null;
+            }
+            throw $e;
+        }
+        $size = (int) ($data['size'] ?? 0);
+        if (($data['type'] ?? '') !== 'file' || ($data['encoding'] ?? '') !== 'base64' || $size > $maxBytes) {
+            return null;
+        }
+        $content = base64_decode((string) ($data['content'] ?? ''), true);
+
+        return $content === false ? null : ['content' => $content, 'sha' => (string) ($data['sha'] ?? ''), 'size' => $size];
+    }
+
+    /** S50 · Sube (crea o reemplaza) un archivo en una rama de corrección. */
+    public function putFile(string $path, string $content, string $branch, string $message, ?string $sha): void
+    {
+        if (! str_starts_with($branch, self::FIX_BRANCH_PREFIX)) {
+            throw new GitHubException('GestivaPro solo escribe archivos en ramas '.self::FIX_BRANCH_PREFIX.'…', 422);
+        }
+        $body = ['message' => $message, 'content' => base64_encode($content), 'branch' => $branch] + ($sha ? ['sha' => $sha] : []);
+        $response = $this->send(fn (PendingRequest $http) => $http->put($this->url('/contents/'.implode('/', array_map('rawurlencode', explode('/', $path)))), $body));
+        $this->ensureOk($response);
+    }
+
+    /**
+     * S50 · Abre el pull request de una rama de corrección hacia la principal.
+     *
+     * @return array{number: int, url: string}
+     */
+    public function createPullRequest(string $head, string $base, string $title, string $body): array
+    {
+        if (! str_starts_with($head, self::FIX_BRANCH_PREFIX)) {
+            throw new GitHubException('GestivaPro solo abre pull requests de ramas '.self::FIX_BRANCH_PREFIX.'…', 422);
+        }
+        $response = $this->send(fn (PendingRequest $http) => $http->post($this->url('/pulls'), ['title' => $title, 'head' => $head, 'base' => $base, 'body' => $body, 'maintainer_can_modify' => true]));
+        $this->ensureOk($response);
+
+        return ['number' => (int) $response->json('number'), 'url' => (string) $response->json('html_url')];
+    }
+
+    /** S50 · Borra una rama de corrección que quedó a medias (nunca otra). */
+    public function deleteBranch(string $branch): void
+    {
+        if (! str_starts_with($branch, self::FIX_BRANCH_PREFIX)) {
+            throw new GitHubException('GestivaPro solo borra ramas '.self::FIX_BRANCH_PREFIX.'…', 422);
+        }
+        $response = $this->send(fn (PendingRequest $http) => $http->delete($this->url('/git/refs/heads/'.implode('/', array_map('rawurlencode', explode('/', $branch))))));
+        $this->ensureOk($response);
+    }
+
+    /** S50 · Pone etiquetas a un pull request (si falla, la corrección sigue: la etiqueta no es indispensable). */
+    public function addLabels(int $number, array $labels): void
+    {
+        $response = $this->send(fn (PendingRequest $http) => $http->post($this->url("/issues/{$number}/labels"), ['labels' => array_values($labels)]));
+        $this->ensureOk($response);
     }
 
     /**

@@ -54,6 +54,7 @@ class Notifier
         'ai_schedule' => ['Evaluaciones con IA programadas que no arrancaron', true],
         'portfolio_alert' => ['Cartera: un proyecto se detuvo o empeoró', true],
         'portfolio_weekly' => ['Cartera: resumen semanal de los lunes', true],
+        'platform_ops' => ['Plataforma: trabajos atrasados en las colas', false],
         'domain_check' => ['Verificación del dominio de un sitio a escanear', true],
         'billing' => ['Plan y pagos: prueba, cobros, límites y solo lectura', false],
         'account_locked' => ['Tu cuenta se bloqueó por intentos fallidos', false],

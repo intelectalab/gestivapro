@@ -16,7 +16,7 @@ test('cartera: el de más riesgo arriba, el avance del kit y el recuadro del Das
   const rows = table.getByRole('row')
   await expect(rows.nth(1)).toContainText('PCL')
   await expect(rows.filter({ hasText: 'CRM' })).toContainText('40 %')
-  await expect(rows.filter({ hasText: 'NE ' }).first()).toContainText('Sin kit')
+  await expect(rows.filter({ hasText: 'NATIONAL EDUCA' }).first()).toContainText('Sin kit')
   await page.getByLabel('Buscar proyecto').fill('crm')
   await expect(table.getByRole('row')).toHaveCount(2)
   await page.goto('/')

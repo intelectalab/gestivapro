@@ -27,11 +27,13 @@ use App\Http\Controllers\Api\PlatformBillingController;
 use App\Http\Controllers\Api\PlatformController;
 use App\Http\Controllers\Api\PlatformMailController;
 use App\Http\Controllers\Api\PlatformModeController;
+use App\Http\Controllers\Api\PlatformOperationController;
 use App\Http\Controllers\Api\PlatformPaymentsController;
 use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\PortfolioBoardController;
 use App\Http\Controllers\Api\Projects\AiAppSecController;
 use App\Http\Controllers\Api\Projects\AiController;
+use App\Http\Controllers\Api\Projects\AiFixController;
 use App\Http\Controllers\Api\Projects\AiScheduleController;
 use App\Http\Controllers\Api\Projects\AiSupervisorController;
 use App\Http\Controllers\Api\Projects\AiVerificationController;
@@ -539,6 +541,12 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::post('/observaciones/{observation}/decision', [AiSupervisorController::class, 'decide'])->whereNumber('observation')->name('api.supervisor.decide');
                 Route::post('/observaciones/{observation}/{to}', [AiSupervisorController::class, 'convert'])->whereNumber('observation')->whereIn('to', ['incidencia', 'caso'])->name('api.supervisor.convert');
                 // S37 · Verificación con IA: avance (B) y revisión completa (A)
+                // S50 (COR-01, COR-02) · Correcciones con IA como pull request.
+                Route::get('/correcciones', [AiFixController::class, 'index'])->name('api.ai_fixes');
+                Route::post('/correcciones/estimar', [AiFixController::class, 'estimate'])->middleware('throttle:20,1')->name('api.ai_fixes.estimate');
+                Route::post('/correcciones', [AiFixController::class, 'store'])->middleware('throttle:6,1')->name('api.ai_fixes.store');
+                Route::post('/correcciones/{fix}/cerrar', [AiFixController::class, 'close'])->whereNumber('fix')->name('api.ai_fixes.close');
+                Route::put('/correcciones/repositorio', [AiFixController::class, 'toggle'])->name('api.ai_fixes.toggle');
                 // S49 (IAJ-02) · Programación de los perfiles de evaluación en el proyecto.
                 Route::get('/perfiles-ia', [AiScheduleController::class, 'index'])->name('api.ai_schedules');
                 Route::put('/perfiles-ia/{profile}', [AiScheduleController::class, 'update'])->whereNumber('profile')->name('api.ai_schedules.update');
@@ -708,6 +716,9 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
             Route::get('/salud', [OpsController::class, 'health'])->name('api.platform.health');
             // S46 (OPI-01) · General: modo de la instalación (uso interno o SaaS)
             Route::get('/general', [PlatformModeController::class, 'show'])->name('api.platform.general');
+            // S51 (OPI-02) · Operación: colas y tareas de IA a la vez.
+            Route::get('/operacion', [PlatformOperationController::class, 'show'])->name('api.platform.operation');
+            Route::put('/operacion', [PlatformOperationController::class, 'update'])->middleware('throttle:10,1')->name('api.platform.operation.update');
             Route::put('/general', [PlatformModeController::class, 'update'])->middleware('throttle:10,1')->name('api.platform.general.update');
             // S14 · Negocio y planes
             Route::get('/negocio', [PlatformBillingController::class, 'show'])->middleware('commercial')->name('api.platform.business');

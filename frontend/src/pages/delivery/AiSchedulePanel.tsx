@@ -13,13 +13,13 @@ import { useApi } from '../../lib/useApi'
 type Row = {
   profile: { id: number; name: string; kind: string; kind_label: string; mode: string; preset: string | null }
   frequency: 'manual' | 'diaria' | 'semanal'; weekday: number | null; time: string; next_run_at: string | null; last_run_at: string | null
-  last_status: 'iniciada' | 'tope' | 'error' | null; last_message: string | null; last_verification_id: number | null
+  last_status: 'iniciada' | 'tope' | 'ventana' | 'error' | null; last_message: string | null; last_verification_id: number | null
   skipped: { name: string; reason: string }[]; short: boolean; problem: string | null
 }
 type Data = { rows: Row[]; can_edit: boolean; paused: boolean; timezone: string }
 
 const DAYS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
-const LAST: Record<string, [string, 'ok' | 'alta' | 'crit']> = { iniciada: ['Iniciada', 'ok'], tope: ['No iniciada por tope', 'alta'], error: ['No se pudo correr', 'crit'] }
+const LAST: Record<string, [string, 'ok' | 'alta' | 'crit']> = { iniciada: ['Iniciada', 'ok'], tope: ['No iniciada por tope', 'alta'], ventana: ['No iniciada: se acabó la ventana nocturna', 'alta'], error: ['No se pudo correr', 'crit'] }
 const when = (iso: string) => new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export function AiSchedulePanel({ projectKey, onStarted }: { projectKey: string; onStarted: (message: string, id: number) => Promise<void> | void }) {
