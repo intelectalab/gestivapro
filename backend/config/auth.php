@@ -122,4 +122,13 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | Cuentas de prueba (tfa:usuarios-prueba): contraseñas fijas que viven solo en el .env de cada instalación, nunca en
+    | el repositorio. Si faltan, el comando las genera una vez y las guarda en el .env; desde ahí no cambian.
+    */
+    'test_accounts' => [
+        'admin' => env('TFA_TEST_PASSWORD_ADMIN'),
+        'cliente' => env('TFA_TEST_PASSWORD_CLIENTE'),
+    ],
+
 ];

@@ -19,22 +19,27 @@ class TestAccountsTest extends TestCase
 
     private string $file;
 
+    private string $env;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->file = storage_path('framework/testing/accesos-pruebas-'.uniqid().'.txt');
+        $this->env = storage_path('framework/testing/env-'.uniqid());
+        File::put($this->env, "APP_NAME=GestivaPro\n");
+        config(['auth.test_accounts' => ['admin' => null, 'cliente' => null]]);
     }
 
     protected function tearDown(): void
     {
-        File::delete($this->file);
+        File::delete([$this->file, $this->env]);
         parent::tearDown();
     }
 
     /** @return array<string, string> correo => contraseña, leídas del archivo que deja el comando */
     private function runCommand(): array
     {
-        $this->artisan('tfa:usuarios-prueba', ['--archivo' => $this->file])->assertSuccessful();
+        $this->artisan('tfa:usuarios-prueba', ['--archivo' => $this->file, '--env' => $this->env])->assertSuccessful();
         preg_match_all('/: (\S+@pruebas-qa\.test) \/ (\S+)/', File::get($this->file), $m);
 
         return array_combine($m[1], $m[2]);
@@ -94,18 +99,30 @@ class TestAccountsTest extends TestCase
         $this->getJson('/api/auth/yo')->assertOk()->assertJsonPath('data.requires.mfa_setup', true);
     }
 
-    public function test_running_it_again_changes_the_passwords_without_duplicating_anything(): void
+    public function test_the_passwords_are_fixed_in_the_env_and_running_it_again_changes_nothing(): void
     {
+        // Sin contraseñas en el .env: se generan una vez y se guardan ahí, sin tocar las demás líneas.
         $first = $this->runCommand();
-        $second = $this->runCommand();
+        $env = File::get($this->env);
+        $this->assertStringContainsString('APP_NAME=GestivaPro', $env);
+        $this->assertStringContainsString('TFA_TEST_PASSWORD_ADMIN='.$first['admin@pruebas-qa.test'], $env);
+        $this->assertStringContainsString('TFA_TEST_PASSWORD_CLIENTE='.$first['cliente@pruebas-qa.test'], $env);
 
-        $this->assertNotSame($first['admin@pruebas-qa.test'], $second['admin@pruebas-qa.test']);
+        // Con las del .env (como al publicar o al volver a correrlo): las mismas, sin duplicar nada.
+        config(['auth.test_accounts' => ['admin' => $first['admin@pruebas-qa.test'], 'cliente' => $first['cliente@pruebas-qa.test']]]);
+        $second = $this->runCommand();
+        $this->assertSame($first, $second);
+        $this->assertSame($env, File::get($this->env), 'el .env no cambia');
         $this->asSystem(function (): void {
             $this->assertSame(1, Organization::where('slug', 'pruebas-qa')->count());
             $this->assertSame(2, Project::whereIn('key', ['QAO', 'QAA'])->count());
         });
-        $this->postJson('/api/auth/ingresar', ['email' => 'admin@pruebas-qa.test', 'password' => $first['admin@pruebas-qa.test']])->assertStatus(422);
-        $this->logIn('admin@pruebas-qa.test', $second['admin@pruebas-qa.test']);
+        $this->logIn('admin@pruebas-qa.test', $first['admin@pruebas-qa.test']);
+        $this->logIn('cliente@pruebas-qa.test', $first['cliente@pruebas-qa.test']);
+
+        // Una contraseña puesta a mano en el .env manda.
+        config(['auth.test_accounts.admin' => 'PruebasFija2026xyz']);
+        $this->assertSame('PruebasFija2026xyz', $this->runCommand()['admin@pruebas-qa.test']);
     }
 
     public function test_the_reviewer_helper_account_cannot_log_in(): void
