@@ -84,7 +84,7 @@ class ScanIngest
                     try {
                         $detected = ResultParser::detect((string) Storage::disk('local')->get($artifact->path));
                         // Revisión de seguridad: las respuestas de IA y el estado de la sesión de ZAP solo los envía el runner.
-                        if (in_array($detected['format'], ['promptfoo', 'zap_session'], true) && ($job->runner_id === null || $job->source === 'ci')) {
+                        if (in_array($detected['format'], ['promptfoo', 'zap_session', 'ssh_prueba'], true) && ($job->runner_id === null || in_array($job->source, ['ci', 'servidor'], true))) {
                             throw new ParseException('Este formato solo lo envía el runner de GestivaPro.');
                         }
                         $parsed = ResultParser::parse($detected['format'], $detected['data']);
@@ -97,6 +97,14 @@ class ScanIngest
                     // S34: las respuestas de las pruebas de IA se califican con las reglas guardadas en la ejecución.
                     if ($parsed['engine'] === 'llm_probe') {
                         $parsed['findings'] = app(AiAppTests::class)->grade($job, $parsed['llm'] ?? []);
+                    }
+                    // D-SSH-3: la prueba de conexión deja la huella por confirmar (y no crea hallazgos).
+                    if (isset($parsed['ssh_test']) && $asset->kind === 'servidor' && in_array('ssh_prueba', $job->engines ?? [], true)) {
+                        ServerSsh::recordTest($asset, (array) $parsed['ssh_test']);
+                        $test = (array) $asset->meta['ssh_pending'];
+                        $job->appendLog(($test['connected'] ? 'Conexión SSH correcta' : 'No se pudo entrar por SSH: '.($test['error'] ?? 'sin detalle'))
+                            .($test['fingerprint'] ? ' · huella '.$test['fingerprint'].($test['changed'] ? ' (CAMBIÓ: la revisión por SSH queda detenida hasta confirmarla)' : ' (por confirmar en Activos)') : ''));
+                        $counts['ssh'] = $test['connected'] ? 'conectado' : 'sin_conexion';
                     }
                     // S35 (SEC-21): si la sesión de ZAP se perdió, el resumen lo dice (y la matriz deja ZAP sin evaluar).
                     if (isset($parsed['session'])) {

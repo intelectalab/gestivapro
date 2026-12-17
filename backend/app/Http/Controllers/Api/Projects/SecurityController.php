@@ -11,6 +11,7 @@ use App\Models\ScanProfile;
 use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Support\Audit\AuditLogger;
+use App\Support\Auth\MfaService;
 use App\Support\Billing\PlanLimits;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Network\PublicAddress;
@@ -21,6 +22,7 @@ use App\Support\Security\DomainVerifier;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
 use App\Support\Security\ServerScript;
+use App\Support\Security\ServerSsh;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -249,12 +251,15 @@ class SecurityController extends ProjectBaseController
      * S13 · Credenciales que el runner usa solo durante el escaneo: de solo lectura para la nube, o la
      * cabecera de sesión de un usuario de prueba para la API. Se guardan cifradas y no se vuelven a mostrar.
      */
-    public function credentials(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
+    public function credentials(Request $request, Project $project, int $asset, AuditLogger $audit, MfaService $mfa): JsonResponse
     {
         $this->authorizeChange($project, 'sec_manage');
         $model = $this->findAsset($project, $asset);
+        if ($model->kind === 'servidor') {
+            return $this->sshCredentials($request, $model, $audit, $mfa);
+        }
         if (! in_array($model->kind, ['nube', 'api'], true)) {
-            return response()->json(['message' => 'Solo los activos de nube y de API guardan credenciales.'], 422);
+            return response()->json(['message' => 'Solo los activos de nube, de API y los servidores guardan credenciales.'], 422);
         }
         if ($request->boolean('remove')) {
             $model->forceFill(['secret_encrypted' => null])->save();
@@ -328,11 +333,14 @@ class SecurityController extends ProjectBaseController
     public function job(Project $project, int $job): JsonResponse
     {
         $this->authorizeProject($project, 'sec_view');
-        $model = ScanJob::with('asset:id,name,kind,branch')->where('project_id', $project->id)->findOrFail($job);
+        $model = ScanJob::with(['asset:id,name,kind,branch', 'runner:id,name'])->where('project_id', $project->id)->findOrFail($job);
 
         return response()->json(['data' => $this->jobSummary($model) + [
             'asset' => $model->asset?->only(['id', 'name', 'kind', 'branch']),
             'diff' => $model->branch_diff,
+            // D-SSH-5: la consola en vivo lee la bitácora (comandos y respuestas, sin claves) mientras corre.
+            'log' => $model->log,
+            'runner' => $model->runner?->name,
         ]]);
     }
 
@@ -348,6 +356,77 @@ class SecurityController extends ProjectBaseController
         $audit->record('security.scan_report', "Descargó el PDF del escaneo #{$model->id} de {$project->key} (SHA-256 {$sha})", $model, null, ['sha256' => $sha]);
 
         return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"escaneo-{$project->key}-{$model->id}.pdf\"", 'X-Report-Sha256' => $sha]);
+    }
+
+    /**
+     * D-SSH-1, D-SSH-2 y D-SSH-7 · Acceso SSH a un servidor: usuario propio (nunca root), llave o contraseña, cifrado.
+     * Guardarlo o quitarlo pide el código del segundo factor y queda en la bitácora.
+     */
+    private function sshCredentials(Request $request, SecAsset $model, AuditLogger $audit, MfaService $mfa): JsonResponse
+    {
+        $remove = $request->boolean('remove');
+        $data = $remove ? $request->validate(['code' => ['required', 'string', 'max:20']], ['code.required' => 'Escribe el código de tu app autenticadora.'])
+            : $request->validate(ServerSsh::rules(), [
+                'user.regex' => 'El usuario lleva letras minúsculas, números, guion o guion bajo (por ejemplo gestivapro).',
+                'private_key.required_if' => 'Pega la llave privada.', 'password.required_if' => 'Escribe la contraseña.', 'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+                'code.required' => 'Escribe el código de tu app autenticadora.',
+            ]);
+        // Lo que está mal escrito se dice antes de pedir el código (así no se gasta).
+        if (! $remove && in_array($data['user'], ServerSsh::FORBIDDEN_USERS, true)) {
+            return $this->fieldError('user', 'No uses root ni un administrador: crea el usuario gestivapro (la revisión no necesita privilegios).');
+        }
+        if (! $remove && $data['method'] === 'llave' && ($problem = ServerSsh::keyProblem((string) $data['private_key']))) {
+            return $this->fieldError('private_key', $problem);
+        }
+        $user = $request->user();
+        if ($user->mfa?->enabled_at === null) {
+            return response()->json(['message' => 'Para guardar el acceso a un servidor activa el segundo factor en Mi cuenta.', 'errors' => ['code' => ['Activa el segundo factor en Mi cuenta.']]], 422);
+        }
+        if (! $mfa->verifyLogin($user, $data['code'])) {
+            $audit->record('security.ssh_mfa_failed', "Código de segundo factor incorrecto al cambiar el acceso SSH de {$model->name}", $model);
+
+            return response()->json(['message' => 'El código del segundo factor no es correcto.', 'errors' => ['code' => ['El código no es correcto o ya se usó.']]], 422);
+        }
+        if ($remove) {
+            ServerSsh::remove($model);
+            $audit->record('security.ssh', "Quitó el acceso SSH de {$model->name}", $model);
+
+            return response()->json(['message' => 'Acceso SSH quitado.']);
+        }
+        ServerSsh::save($model, $data);
+        $audit->record('security.ssh', "Guardó el acceso SSH de {$model->name} (usuario {$data['user']}, ".($data['method'] === 'llave' ? 'llave' : 'contraseña').', cifrado)', $model);
+
+        return response()->json(['message' => 'Acceso guardado y cifrado. Ahora pulsa «Probar conexión» y confirma la huella del servidor.']);
+    }
+
+    /** D-SSH-3 · «Probar conexión»: el runner de servidores entra, anota la huella y quién es, sin correr nada más. */
+    public function sshTest(Request $request, Project $project, int $asset, Scanning $scanning): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if ($model->kind !== 'servidor' || ! ServerSsh::hasAccess($model)) {
+            return response()->json(['message' => 'Primero guarda el acceso SSH del servidor.'], 422);
+        }
+        $job = $scanning->queue($model, 'manual', $request->user(), ['ssh_prueba']);
+
+        return response()->json(['data' => ['id' => $job->id], 'message' => 'Prueba de conexión en cola: mírala en la consola.'], 201);
+    }
+
+    /** D-SSH-3 · Confirmar la huella que vio la última prueba. */
+    public function sshConfirm(Request $request, Project $project, int $asset, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        $data = $request->validate(['fingerprint' => ['required', 'string', 'max:100']]);
+        if ($model->kind !== 'servidor') {
+            return response()->json(['message' => 'Solo los servidores tienen huella SSH.'], 422);
+        }
+        if ($problem = ServerSsh::confirm($model, $data['fingerprint'], $request->user()->name)) {
+            return response()->json(['message' => $problem], 422);
+        }
+        $audit->record('security.ssh_host', "Confirmó la huella SSH de {$model->name} ({$data['fingerprint']})", $model);
+
+        return response()->json(['message' => 'Huella confirmada. Si cambia, la revisión por SSH se detiene hasta que la vuelvas a confirmar.']);
     }
 
     /** D-SRV-2 · Script para revisar el servidor desde dentro. Lo baja quien administra la seguridad del proyecto. */
@@ -501,6 +580,8 @@ class SecurityController extends ProjectBaseController
             'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
             'file' => in_array($a->kind, SecAsset::WITH_FILE, true) ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256, 'name' => $a->meta['file_name'] ?? null] : null,
             'credentials' => in_array($a->kind, ['nube', 'api'], true) ? ['has' => $a->secret_encrypted !== null, 'provider' => $a->meta['provider'] ?? null] : null,
+            // D-SSH: acceso al servidor (sin secretos) y su huella.
+            'ssh' => ServerSsh::row($a),
         ];
     }
 

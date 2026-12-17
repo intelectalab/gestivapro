@@ -72,7 +72,7 @@ services:
   # Construir: docker compose --profile servidores build runner-servidores (las huellas van fijas en Dockerfile.servers)
   runner-servidores:
     build: { context: ., dockerfile: Dockerfile.servers }
-    image: taskflow-runner-servidores:1.4.0
+    image: taskflow-runner-servidores:1.5.0
     mem_limit: 1g
     memswap_limit: 1g
     restart: unless-stopped
@@ -80,7 +80,9 @@ services:
     environment:
       TFA_URL: ${TFA_URL}
       TFA_RUNNER_TOKEN: ${TFA_SERV_TOKEN}
-      HOME: /tmp  # naabu y Nuclei guardan su configuración en ~/.config: el disco es de solo lectura
+      HOME: /tmp  # naabu, Nuclei y ssh guardan su configuración en el inicio: el disco es de solo lectura
+    volumes:
+      - trivy-cache-servidores:/home/runner/.cache/trivy  # base de vulnerabilidades de Trivy (revisión por SSH)
     read_only: true
     tmpfs: [/tmp:size=512m]
     security_opt: ["no-new-privileges:true"]
@@ -104,3 +106,4 @@ services:
 
 volumes:
   trivy-cache:
+  trivy-cache-servidores:

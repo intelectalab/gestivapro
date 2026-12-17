@@ -4,6 +4,9 @@
 # cada archivo de la versión, comparadas con la descarga el 17/12/2026. Al subir de versión, cambiar versión y huella juntas.
 #   docker compose --profile servidores build runner-servidores
 # Las plantillas se fijan por su commit: si la etiqueta cambia de commit, la construcción falla.
+# D-SSH (1.5.0): para revisar desde dentro por SSH lleva el cliente SSH, sshpass (contraseña por variable, nunca en la
+# línea de comandos), Trivy (la misma versión y huella que el runner de código) y Lynis 3.1.7 (GPL-3.0, CISOfy, con su
+# código y su licencia), fijado por su commit, que se copia al servidor revisado y se borra al terminar.
 FROM python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337
 
 ARG NAABU_VERSION=2.8.0
@@ -12,10 +15,14 @@ ARG NUCLEI_VERSION=3.11.1
 ARG NUCLEI_SHA256=ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
 ARG TEMPLATES_VERSION=v10.5.4
 ARG TEMPLATES_COMMIT=e7a2f7f0267cc447568b0463bf398a85685e6793
+ARG TRIVY_VERSION=0.76.0
+ARG TRIVY_SHA256=e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7
+ARG LYNIS_VERSION=3.1.7
+ARG LYNIS_COMMIT=2e99f92265760b73fd6b139868eb8d4116624030
 
 # naabu necesita libpcap aunque haga el escaneo de conexión normal (sin privilegios).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl unzip git libpcap0.8 \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip git libpcap0.8 openssh-client sshpass \
  && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; cd /tmp; \
@@ -26,13 +33,19 @@ RUN set -eux; cd /tmp; \
     echo "${NUCLEI_SHA256}  nuclei.zip" | sha256sum -c -; unzip -o nuclei.zip nuclei; install -m 0755 nuclei /usr/local/bin/nuclei; \
     git clone --depth 1 --branch "${TEMPLATES_VERSION}" https://github.com/projectdiscovery/nuclei-templates.git /opt/nuclei-templates; \
     test "$(git -C /opt/nuclei-templates rev-parse HEAD)" = "${TEMPLATES_COMMIT}"; \
-    rm -rf /opt/nuclei-templates/.git /tmp/*; \
+    rm -rf /opt/nuclei-templates/.git; \
+    curl -fsSLo trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"; \
+    echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -; tar -xzf trivy.tgz trivy; install -m 0755 trivy /usr/local/bin/trivy; \
+    git clone --depth 1 --branch "${LYNIS_VERSION}" https://github.com/CISOfy/lynis.git /tmp/lynis; \
+    test "$(git -C /tmp/lynis rev-parse HEAD)" = "${LYNIS_COMMIT}"; \
+    rm -rf /tmp/lynis/.git; tar -czf /opt/lynis.tgz -C /tmp lynis; chmod 0644 /opt/lynis.tgz; \
+    rm -rf /tmp/*; \
     apt-get purge -y git unzip && apt-get autoremove -y
 
 COPY agent.py /opt/taskflow/agent.py
 
 # Sin privilegios: el escaneo de conexión no necesita ser root.
-RUN useradd --create-home --uid 10001 runner && chmod -R a+rX /opt/nuclei-templates
+RUN useradd --create-home --uid 10001 runner && chmod -R a+rX /opt/nuclei-templates && mkdir -p /home/runner/.cache/trivy && chown -R runner /home/runner
 USER runner
-ENV TFA_RUNNER_KIND=serv NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONUTF8=1
+ENV TFA_RUNNER_KIND=serv NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates LYNIS_TGZ=/opt/lynis.tgz TRIVY_CACHE_DIR=/home/runner/.cache/trivy LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONUTF8=1
 ENTRYPOINT ["python", "-u", "/opt/taskflow/agent.py"]

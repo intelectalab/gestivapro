@@ -20,6 +20,7 @@ import { ZapSessionModal } from './ZapSessionModal'
 import { AiFixesTab } from './AiFixesPage'
 import { AiRunsCard, AiScanPanel } from './AiScanPanel'
 import type { Data as AiData } from '../delivery/VerificationPage'
+import { ScanConsole, SshModal, type SshInfo } from './ServerAccess'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
 
@@ -73,8 +74,9 @@ const ENGINES: Record<string, string> = {
   prowler: 'Prowler · configuración de la nube con credenciales de solo lectura',
   naabu: 'naabu · puertos abiertos desde internet (base de datos, Redis, escritorio remoto…)',
   nuclei: 'Nuclei · servicios con vulnerabilidades conocidas y mala configuración',
+  ssh: 'Desde dentro por SSH · configuración (Lynis) y paquetes del sistema (Trivy), sin instalar nada; pide el acceso SSH y la huella confirmada',
 }
-const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'], api: ['zap_api'], movil: ['mobsf'], nube: ['prowler'], servidor: ['naabu', 'nuclei'] }
+const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'], api: ['zap_api'], movil: ['mobsf'], nube: ['prowler'], servidor: ['naabu', 'nuclei', 'ssh'] }
 const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Corriendo', 'baja'], procesando: ['Procesando', 'baja'], terminado: ['Terminado', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Cancelado', 'gris'] }
 const SOURCE: Record<string, string> = { ci: 'CI', subido: 'Subido', manual: 'Manual', diario: 'Diario', semanal: 'Semanal', servidor: 'Desde el servidor' }
 
@@ -92,6 +94,8 @@ export type Asset = {
   authorization: null | { has: boolean; expires_on: string | null; valid: boolean }
   file: null | { has: boolean; bytes: number | null; sha256: string | null; name?: string | null }
   credentials?: null | { has: boolean; provider: string | null }
+  /** D-SSH: acceso SSH del servidor (sin secretos) y su huella. */
+  ssh?: null | SshInfo
   open: number
 }
 type DomainInfo = { host: string; token: string | null; file: string; verified: boolean; method: string | null; verified_at: string | null; checked_at: string | null; error: string | null; grace_until: string | null; allows_scan: boolean }
@@ -252,7 +256,8 @@ type AssetsData = { assets: (Asset & { last_scan_at: string | null; profile: Pro
 function AssetsTab() {
   const { project } = useProject()
   const { data, reload, error, loading } = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
-  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds' | 'domain' | 'policy' | 'session' | 'script'; asset: Asset }>(null)
+  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds' | 'domain' | 'policy' | 'session' | 'script' | 'ssh'; asset: Asset }>(null)
+  const [consoleJob, setConsoleJob] = useState<number | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const done = (m: string) => { setModal(null); setToast(m); void reload() }
 
@@ -285,6 +290,7 @@ function AssetsTab() {
             <Link className="btn s" to={`/proyectos/${project.key}/seguridad/escaneos?activo=${a.id}`}>Perfil</Link>
             {data?.can.manage && NEEDS_LETTER.includes(a.kind) && <Button small onClick={() => setModal({ type: 'letter', asset: a })}>{a.authorization?.has ? 'Renovar carta' : 'Subir carta'}</Button>}
             {data?.can.manage && a.domain && !a.internal && <Button small onClick={() => setModal({ type: 'domain', asset: a })}>{a.kind === 'servidor' ? (a.domain.verified ? 'Verificación' : 'Verificar servidor') : a.domain.verified ? 'Dominio' : 'Verificar dominio'}</Button>}
+            {data?.can.manage && a.kind === 'servidor' && <Button small onClick={() => setModal({ type: 'ssh', asset: a })}>{a.ssh?.has ? (a.ssh.fingerprint ? 'Acceso SSH' : 'Acceso SSH · confirmar huella') : 'Acceso SSH'}</Button>}
             {data?.can.manage && a.kind === 'servidor' && <Button small onClick={() => setModal({ type: 'script', asset: a })}>Script del servidor</Button>}
             {NEEDS_LETTER.includes(a.kind) && !a.internal && <Button small onClick={() => setModal({ type: 'policy', asset: a })}>Política</Button>}
             {a.kind === 'url' && !a.internal && <Button small onClick={() => setModal({ type: 'session', asset: a })}>Sesión de ZAP</Button>}
@@ -310,6 +316,8 @@ function AssetsTab() {
       {modal?.type === 'creds' && <CredentialsModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'domain' && <DomainModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'script' && <ServerScriptModal asset={modal.asset} onClose={() => setModal(null)} />}
+      {modal?.type === 'ssh' && <SshModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} onConsole={(id) => { setModal(null); setConsoleJob(id) }} />}
+      {consoleJob && <ScanConsole jobId={consoleJob} onClose={() => { setConsoleJob(null); void reload() }} />}
       {modal?.type === 'session' && <ZapSessionModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'policy' && <PolicyModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
       <Toast message={toast} onDone={() => setToast(null)} />
@@ -441,7 +449,7 @@ function ScansTab() {
   }, [aiRunning, aiReload])
   const [params, setParams] = useSearchParams()
   const [upload, setUpload] = useState(false)
-  const [openLog, setOpenLog] = useState<number | null>(null)
+  const [consoleJob, setConsoleJob] = useState<number | null>(null)
   const [compare, setCompare] = useState<Job | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const active = (assets.data?.assets ?? []).filter((a) => a.active)
@@ -467,7 +475,7 @@ function ScansTab() {
       render: (j) => (
         <>
           {j.status === 'terminado' ? result(j.summary, j.scope) : j.status === 'en_cola' ? 'Esperando un runner libre' : j.error ?? '—'}
-          <div className="muted" style={{ fontSize: 12 }}>{[j.engines.join(', '), j.zap_mode ? `ZAP ${j.zap_mode}` : '', dur(j.duration_seconds), j.runner].filter(Boolean).join(' · ')}</div>
+          <div className="muted" style={{ fontSize: 12 }}>{[j.engines.map((e) => (e === 'ssh_prueba' ? 'prueba de conexión SSH' : e === 'ssh' ? 'SSH (Lynis y Trivy)' : e)).join(', '), j.zap_mode && j.engines.some((e) => e === 'zap' || e === 'naabu' || e === 'nuclei') ? (j.asset?.kind === 'servidor' ? `intensidad ${j.zap_mode === 'activo' ? 'completa' : 'suave'}` : `ZAP ${j.zap_mode}`) : '', dur(j.duration_seconds), j.runner].filter(Boolean).join(' · ')}</div>
         </>
       ),
     },
@@ -481,12 +489,11 @@ function ScansTab() {
           {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
           {j.scope === 'rama' && j.status === 'terminado' && <Button small onClick={() => setCompare(j)}>Comparación</Button>}
           {j.status === 'terminado' && <a className="btn s" href={`/api/proyectos/${project.key}/seguridad/escaneos/${j.id}/informe.pdf`} download aria-label={`Descargar el PDF del escaneo ${j.id}`}>PDF</a>}
-          {j.log &&<Button small aria-expanded={openLog === j.id} onClick={() => setOpenLog(openLog === j.id ? null : j.id)}>Bitácora</Button>}
+          {(j.log || ['en_cola', 'corriendo', 'procesando'].includes(j.status)) && <Button small onClick={() => setConsoleJob(j.id)} aria-label={`Consola del escaneo ${j.id}`}>Consola</Button>}
         </div>
       ),
     },
   ]
-  const logJob = jobs.data?.jobs.find((j) => j.id === openLog)
 
   return (
     <SecurityShell slug="escaneos">
@@ -499,7 +506,7 @@ function ScansTab() {
           can={can ?? { scan: false, manage: false }}
           onPick={(id) => setParams({ activo: String(id) })}
           onSaved={(m) => { setToast(m); void assets.reload() }}
-          onQueued={(m) => { setToast(m); void jobs.reload() }}
+          onQueued={(m, id) => { setToast(m); void jobs.reload(); if (id) setConsoleJob(id) }}
           ai={canProject('code_view') ? ai.data : undefined}
           onAiStarted={async (m) => { setToast(m); await ai.reload() }}
         />
@@ -509,14 +516,12 @@ function ScansTab() {
       <Card title="Historial de escaneos">
         {can?.scan && active.length > 0 && <div><Button small onClick={() => setUpload(true)}>Subir archivo de resultados</Button></div>}
         <Table columns={cols} rows={jobs.data?.jobs ?? []} rowKey={(j) => j.id} empty={jobs.data ? 'Todavía no hay escaneos.' : 'Cargando…'} />
-        {logJob?.log && (
-          <pre aria-label={`Bitácora del escaneo ${logJob.id}`} style={{ margin: 0, padding: 14, background: '#0F1B2D', color: '#E6EDF7', borderRadius: 10, fontSize: 12.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 280, overflowY: 'auto' }}>{logJob.log}</pre>
-        )}
       </Card>
       {ai.data && <AiRunsCard data={ai.data} />}
       </div>
       {upload && <UploadModal assets={active} onClose={() => setUpload(false)} onDone={(m) => { setUpload(false); setToast(m); setTimeout(() => void jobs.reload(), 1500) }} />}
       {compare && <CompareModal job={compare} onClose={() => setCompare(null)} />}
+      {consoleJob && <ScanConsole jobId={consoleJob} onClose={() => { setConsoleJob(null); void jobs.reload() }} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </SecurityShell>
   )
@@ -605,7 +610,7 @@ function CompareModal({ job, onClose }: { job: Job; onClose: () => void }) {
   )
 }
 
-function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued, ai, onAiStarted }: { asset: Asset & { profile: Profile | null }; assets: Asset[]; can: Can; onPick: (id: number) => void; onSaved: (m: string) => void; onQueued: (m: string) => void; ai?: AiData | null; onAiStarted: (m: string) => Promise<void> }) {
+function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued, ai, onAiStarted }: { asset: Asset & { profile: Profile | null }; assets: Asset[]; can: Can; onPick: (id: number) => void; onSaved: (m: string) => void; onQueued: (m: string, jobId?: number) => void; ai?: AiData | null; onAiStarted: (m: string) => Promise<void> }) {
   const { project } = useProject()
   const [mode, setMode] = useState<'motores' | 'ia'>('motores')
   const p = asset.profile
@@ -671,7 +676,7 @@ function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued, ai, onAiSt
       <Notice>{form.error?.message ?? queue.error?.message ?? null}</Notice>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {can.manage && <Button variant="primary" disabled={form.busy || v.engines.length === 0} onClick={() => void form.run(async () => { const { data } = await api.put<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/perfil`, v); onSaved(data.message) })}>Guardar perfil</Button>}
-        {can.scan && <Button disabled={queue.busy} onClick={() => void queue.run(async () => { const { data } = await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/escaneos`, { asset_id: asset.id }); onQueued(data.message) })}>Escanear ahora</Button>}
+        {can.scan && <Button disabled={queue.busy} onClick={() => void queue.run(async () => { const { data } = await api.post<{ data: { id: number }; message: string }>(`/proyectos/${project.key}/seguridad/escaneos`, { asset_id: asset.id }); onQueued(data.message, data.data?.id) })}>Escanear ahora</Button>}
       </div>
       </>}
     </Card>

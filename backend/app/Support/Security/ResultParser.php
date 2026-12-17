@@ -66,6 +66,8 @@ class ResultParser
             isset($data['gestivapro_zap_session']) && is_array($data['gestivapro_zap_session']) => 'zap_session',
             // D-SRV-2: el runner «servidores» junta los puertos abiertos (naabu) y lo que encontró Nuclei.
             isset($data['gestivapro_server']) && is_array($data['gestivapro_server']) => 'servidor',
+            // D-SSH-3: resultado de «Probar conexión» (llave de host, usuario y sistema), solo del runner.
+            isset($data['gestivapro_ssh_test']) && is_array($data['gestivapro_ssh_test']) => 'ssh_prueba',
             default => null,
         };
         if ($format === null) {
@@ -172,6 +174,7 @@ class ResultParser
             'promptfoo' => ['engine' => 'llm_probe', 'findings' => [], 'components' => 0, 'llm' => self::promptfoo($data)],
             'servidor' => self::server($data['gestivapro_server']),
             'lynis' => self::lynis((string) ($data['raw'] ?? '')),
+            'ssh_prueba' => ['engine' => 'ssh_prueba', 'findings' => [], 'components' => 0, 'ssh_test' => $data['gestivapro_ssh_test']],
             'zap_session' => ['engine' => 'zap', 'findings' => [], 'components' => 0, 'session' => ['lost' => (bool) ($data['gestivapro_zap_session']['lost'] ?? true), 'detail' => mb_substr((string) ($data['gestivapro_zap_session']['detail'] ?? ''), 0, 300)]],
         };
     }

@@ -57,8 +57,9 @@ class Scanning
             'api' => ['zap_api'],
             'movil' => ['mobsf'],
             'nube' => ['prowler'],
-            // D-SRV-2: desde fuera, puertos abiertos (naabu) y servicios con vulnerabilidades conocidas (Nuclei).
-            'servidor' => ['naabu', 'nuclei'],
+            // D-SRV-2: desde fuera, puertos abiertos (naabu) y servicios con vulnerabilidades conocidas (Nuclei);
+            // D-SSH: desde dentro por SSH (Lynis y los paquetes del sistema con Trivy).
+            'servidor' => ['naabu', 'nuclei', 'ssh'],
             'image' => ['trivy', 'syft'],
             default => ['opengrep', 'gitleaks', 'trivy', 'syft'],
         };
@@ -67,13 +68,17 @@ class Scanning
     /** @return list<string> */
     public static function defaultEngines(string $kind): array
     {
-        return self::enginesFor($kind);
+        // Por SSH se revisa solo cuando hay acceso guardado: de fábrica, desde fuera.
+        return $kind === 'servidor' ? ['naabu', 'nuclei'] : self::enginesFor($kind);
     }
 
-    public function queue(SecAsset $asset, string $source, ?User $by): ScanJob
+    /** @param  list<string>|null  $only  motores de este trabajo en vez de los del perfil (D-SSH-3: «ssh_prueba») */
+    public function queue(SecAsset $asset, string $source, ?User $by, ?array $only = null): ScanJob
     {
         $profile = ScanProfile::where('asset_id', $asset->id)->first();
-        $engines = array_values(array_intersect($profile?->engines ?? self::defaultEngines($asset->kind), self::enginesFor($asset->kind)));
+        $engines = $only !== null
+            ? array_values(array_intersect($only, [...self::enginesFor($asset->kind), ...($asset->kind === 'servidor' ? ['ssh_prueba'] : [])]))
+            : array_values(array_intersect($profile?->engines ?? self::defaultEngines($asset->kind), self::enginesFor($asset->kind)));
 
         $problem = match (true) {
             ! $asset->active => 'Ese activo está retirado.',
@@ -82,13 +87,16 @@ class Scanning
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($asset->targetUrl())) !== null => $internal,
             ($domain = DomainVerifier::problem($asset)) !== null => $domain,
-            ($active = DastPolicies::problem($asset, in_array($asset->kind, ['url', 'servidor'], true) ? ($profile?->zap_mode ?? 'pasivo') : null)) !== null => $active,
+            // En un servidor, la intensidad solo cuenta cuando se revisa desde fuera (naabu o Nuclei).
+            ($active = DastPolicies::problem($asset, $asset->kind === 'url' || ($asset->kind === 'servidor' && array_intersect(['naabu', 'nuclei'], $engines) !== []) ? ($profile?->zap_mode ?? 'pasivo') : null)) !== null => $active,
             // S35-2: con sesión iniciada en producción, solo pasivo, salvo autorización vigente del líder.
             $asset->kind === 'url' && ($profile?->zap_mode ?? 'pasivo') === 'activo' && ($auth = ZapAuthProfile::where('asset_id', $asset->id)->where('enabled', true)->where('test_status', 'ok')->first()) && ! $auth->activeAllowed() => 'Con sesión iniciada en producción solo se escanea en pasivo. El escaneo activo lo autoriza el líder con un motivo (Activos › Sesión de ZAP).',
             $asset->kind === 'zip' && ! $asset->file_path => 'Primero sube el archivo ZIP del activo.',
             $asset->kind === 'api' && ! $asset->file_path => 'Primero sube la definición OpenAPI de la API.',
             $asset->kind === 'movil' && ! $asset->file_path => 'Primero sube el archivo de la app (APK o IPA).',
             $asset->kind === 'nube' && ! $asset->secret_encrypted => 'Primero guarda las credenciales de solo lectura de la nube.',
+            in_array('ssh', $engines, true) && ($ssh = ServerSsh::problem($asset)) !== null => $ssh,
+            in_array('ssh_prueba', $engines, true) && ! ServerSsh::hasAccess($asset) => 'Primero guarda el acceso SSH del servidor.',
             ScanJob::where('asset_id', $asset->id)->whereIn('status', ['en_cola', 'corriendo'])->exists() => 'Ya hay un escaneo de este activo en cola o corriendo.',
             // S14-3: minutos de escaneo del mes y cuenta en solo lectura.
             default => app(PlanLimits::class)->limitMessage('scan_minutes', 0, $this->context->runAsSystem(fn () => Organization::find($asset->org_id))),
@@ -148,6 +156,8 @@ class Scanning
                     ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, '1.1.0', '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'revision_ia'))
                     // S47 (KIT-04): la evidencia del avance del kit solo la busca un runner de código 1.2.0 o más nuevo.
                     ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, KitProgress::RUNNER_VERSION, '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'kit_ia'))
+                    // D-SSH: la revisión y la prueba por SSH solo las hace un runner de servidores 1.5.0 o más nuevo.
+                    ->when(! version_compare((string) $runner->version, ServerSsh::RUNNER_VERSION, '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'ssh')->whereJsonDoesntContain('engines', 'ssh_prueba'))
                     ->orderBy('queued_at')->lock('for update skip locked')->first(); // dos runners no toman el mismo
                 if (! $job) {
                     return null;
@@ -280,6 +290,14 @@ class Scanning
                 ? ['intensity' => 'completo', 'ports' => 'all', 'rate' => self::SERVER_RATE_FULL, 'exclude_tags' => ['dos']]
                 : ['intensity' => 'suave', 'ports' => 'top1000', 'rate' => self::SERVER_RATE_SOFT, 'exclude_tags' => self::SERVER_SOFT_EXCLUDE]),
         };
+        // D-SSH: el acceso va solo en este trabajo, con la llave de host confirmada (en la prueba, la confirmada si la hay).
+        $sshEngines = array_intersect(['ssh', 'ssh_prueba'], $job->engines ?? []);
+        if ($asset->kind === 'servidor' && $sshEngines !== []) {
+            $secret = $this->context->runForOrg($job->org_id, fn () => ServerSsh::secret($asset));
+            $source['ssh'] = $secret === null ? null : $secret + ['host_key' => $asset->meta['ssh_host']['key'] ?? null];
+            $job->appendLog('Con acceso SSH como '.($secret['user'] ?? '?').' (puerto '.($secret['port'] ?? 22).'); la clave no se muestra.');
+            $job->save();
+        }
         // El ritmo de la política de pruebas activas manda si es menor.
         if ($asset->kind === 'servidor' && ($policy = DastPolicy::where('asset_id', $asset->id)->first()) && $policy->max_rps) {
             $source['rate'] = min($source['rate'], (int) $policy->max_rps);

@@ -26,6 +26,12 @@ D-SRV (runner 1.4.0): el runner «serv» revisa un servidor desde fuera: naabu (
 escaneo de conexión normal (sin privilegios) y Nuclei (MIT) prueba los servicios con plantillas fijas, sin las
 intrusivas en la revisión suave y siempre sin las de denegación de servicio. Antes de empezar comprueba otra vez que
 el servidor sea público.
+
+D-SSH (runner 1.5.0): el runner «serv» también revisa un servidor desde dentro por SSH, con el usuario propio que dejó el
+cliente (nunca root) y solo contra la llave de host que una persona confirmó. En el servidor solo corren comandos fijos y
+sin privilegios: copia Lynis a una carpeta temporal, lo corre en modo sin privilegios, se trae su informe y la lista de
+paquetes del sistema (que Trivy revisa aquí, en el runner) y borra la carpeta. Nada se instala ni necesita internet allá.
+Todos los comandos se ven en vivo en la consola del escaneo («$ …» y su respuesta), siempre con las claves ocultas.
 """
 
 import base64
@@ -38,6 +44,8 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
+import threading
 import tempfile
 import time
 import urllib.error
@@ -46,7 +54,7 @@ import urllib.request
 import uuid
 import zipfile
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 URL = os.environ.get("TFA_URL", "").rstrip("/")
 TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
@@ -105,11 +113,36 @@ class Job:
         self.source = data["source"]
         self.started = time.time()
         self.lines = []
+        self.last_flush = time.time()
+        self.last_output = ""
+        # D-SSH-5: lo que nunca debe salir en la consola (claves, tokens, contraseñas).
+        self.secrets = [s for s in self._secrets(data.get("source") or {}) if len(s) >= 6]
+
+    @staticmethod
+    def _secrets(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if isinstance(item, str) and key in ("token", "password", "private_key", "auth_header", "secret_access_key", "client_secret", "service_account_json", "login_body"):
+                    yield item
+                else:
+                    yield from Job._secrets(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from Job._secrets(item)
+
+    def mask(self, text):
+        text = str(text)
+        for secret in self.secrets:
+            text = text.replace(secret, "••••")
+        text = re.sub(r"(Authorization:\s*\w+\s+)\S+", r"\1••••", text)
+        return re.sub(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)", "[llave privada oculta]", text)
 
     def log(self, line):
+        line = self.mask(line)
         print(f"[trabajo {self.id}] {line}", flush=True)
-        self.lines.append(line)
-        if len(self.lines) >= 5:
+        self.lines.append(line[:480])
+        # D-SSH-5: la consola en vivo se actualiza cada pocos segundos (o cada 5 líneas).
+        if len(self.lines) >= 5 or time.time() - self.last_flush >= 2:
             self.flush()
 
     def flush(self):
@@ -119,22 +152,66 @@ class Job:
             except Exception:  # la bitácora no debe detener el escaneo
                 pass
             self.lines = []
+        self.last_flush = time.time()
 
     def remaining(self):
         return max(30, self.timeout - int(time.time() - self.started))
 
 
-def run(cmd, job, cwd, env=None, ok_codes=(0,)):
-    """Corre un comando con el tiempo que le queda al trabajo. Devuelve True si terminó bien."""
+CONSOLE_LINES = 40  # líneas de respuesta de cada comando que se muestran en la consola
+
+
+def shown(cmd):
+    """El comando como se ve en la consola: entre comillas lo que lleva espacios."""
+    return " ".join(a if a and not re.search(r"[\s\"'$]", a) else "'" + a.replace("'", "'\\''") + "'" for a in map(str, cmd))
+
+
+def run(cmd, job, cwd, env=None, ok_codes=(0,), stdin_path=None, stdout_path=None):
+    """Corre un comando con el tiempo que le queda al trabajo y lo muestra en la consola en vivo (D-SSH-5): «$ comando» y
+    sus primeras líneas de respuesta, con las claves ocultas. Con stdout_path, la salida va a un archivo y solo se muestran
+    los mensajes. Devuelve True si terminó bien; la salida completa queda en job.last_output."""
+    job.log(f"$ {shown(cmd)}")
+    job.flush()
+    out_file = open(stdout_path, "wb") if stdout_path else None
+    in_file = open(stdin_path, "rb") if stdin_path else subprocess.DEVNULL
+    collected, shown_lines = [], [0]
     try:
-        proc = subprocess.run(cmd, cwd=cwd, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=job.remaining())
+        proc = subprocess.Popen(cmd, cwd=cwd, env={**os.environ, **(env or {})}, stdin=in_file,
+                                stdout=out_file or subprocess.PIPE, stderr=subprocess.STDOUT if not out_file else subprocess.PIPE)
+    except OSError as exc:
+        job.log(f"{cmd[0]}: no se pudo ejecutar ({exc})")
+        return False
+
+    def reader(stream):
+        for raw in iter(stream.readline, b""):
+            line = raw.decode("utf-8", "replace").rstrip()
+            collected.append(line)
+            if line.strip() and shown_lines[0] < CONSOLE_LINES:
+                shown_lines[0] += 1
+                job.log("  " + line[:400])
+
+    thread = threading.Thread(target=reader, args=(proc.stderr if out_file else proc.stdout,), daemon=True)
+    thread.start()
+    try:
+        proc.wait(timeout=job.remaining())
     except subprocess.TimeoutExpired:
+        proc.kill()
         job.log(f"{cmd[0]}: tiempo máximo excedido")
         return False
+    finally:
+        thread.join(timeout=5)
+        if out_file:
+            out_file.close()
+        if stdin_path:
+            in_file.close()
+    job.last_output = "\n".join(collected)
+    if len(collected) > shown_lines[0] and shown_lines[0] >= CONSOLE_LINES:
+        job.log(f"  … ({len(collected) - shown_lines[0]} líneas más)")
     if proc.returncode not in ok_codes:
-        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
-        job.log(f"{cmd[0]} terminó con código {proc.returncode}: {' | '.join(tail)[:300]}")
+        job.log(f"{cmd[0]} terminó con código {proc.returncode}")
+        job.flush()
         return False
+    job.flush()
     return True
 
 
@@ -248,6 +325,7 @@ def prepare(job, work, config):
         args = ["git", "-c", "credential.helper=", "-c", "core.askPass=true", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always"]
         if src.get("token"):
             basic = base64.b64encode(f"x-access-token:{src['token']}".encode()).decode()
+            job.secrets.append(basic)
             args += ["-c", f"http.extraHeader=Authorization: Basic {basic}"]
         # Historial completo (no solo el último commit): Gitleaks busca claves en todos los commits.
         args += ["clone", "--quiet", "--no-tags"]
@@ -1041,6 +1119,13 @@ def scan_server(job, work):
         raise RuntimeError(problem)
     rate = max(1, min(int(src.get("rate", 50)), 1000))
     completed, ports, findings = [], [], []
+    files = []
+    if "ssh_prueba" in job.engines:
+        return [ssh_test(job, work, host, src.get("ssh") or {})]
+    if "ssh" in job.engines:
+        files += ssh_review(job, work, host, src.get("ssh") or {})
+    if not {"naabu", "nuclei"} & set(job.engines):
+        return files
 
     ports_out = os.path.join(work, "naabu.jsonl")
     naabu = ["naabu", "-host", host, "-scan-type", "c", "-rate", str(rate), "-json", "-o", ports_out, "-silent", "-duc"]
@@ -1084,12 +1169,132 @@ def scan_server(job, work):
         job.log(f"Nuclei: {len(findings)} resultado(s)")
 
     if not completed:
-        return []
+        return files
     report = os.path.join(work, "servidor.json")
     with open(report, "w", encoding="utf-8") as fh:
         json.dump({"gestivapro_server": {"host": host, "intensity": src.get("intensity", "suave"), "completed": completed,
                                          "ports": [{"port": p, "protocol": "tcp"} for p in sorted(ports)], "nuclei": findings}}, fh)
-    return [report]
+    return files + [report]
+
+
+# D-SSH ----------------------------------------------------------------------------------------------------------------
+LYNIS_TGZ = os.environ.get("LYNIS_TGZ", "/opt/lynis.tgz")
+TRIVY_CACHE = os.environ.get("TRIVY_CACHE_DIR", "/home/runner/.cache/trivy")
+KEY_ORDER = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa")
+# Archivos que dicen qué sistema y qué paquetes tiene el servidor (Debian/Ubuntu, Red Hat y familia, Alpine).
+PACKAGE_FILES = ("etc/os-release", "usr/lib/os-release", "etc/debian_version", "etc/redhat-release", "etc/alpine-release", "etc/lsb-release",
+                 "var/lib/dpkg/status", "var/lib/dpkg/status.d", "var/lib/rpm", "usr/lib/sysimage/rpm", "lib/apk/db/installed")
+
+
+def known_host(host, port, key):
+    name = host if int(port) == 22 else f"[{host}]:{port}"
+    return f"{name} {key}\n"
+
+
+def ssh_base(job, work, host, ssh, known_hosts_line):
+    """Comando ssh con la llave de host fija: si el servidor presenta otra, ssh se niega a conectar."""
+    kh = os.path.join(work, "known_hosts")
+    with open(kh, "w") as fh:
+        fh.write(known_hosts_line)
+    port = str(int(ssh.get("port") or 22))
+    opts = ["-p", port, "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={kh}", "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "LogLevel=ERROR", "-o", "ForwardAgent=no", "-o", "ForwardX11=no"]
+    env = {}
+    if ssh.get("method") == "llave":
+        key = os.path.join(work, "llave")
+        fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(ssh.get("private_key") or "")
+        cmd = ["ssh", "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "PasswordAuthentication=no"] + opts
+    else:
+        env["SSHPASS"] = ssh.get("password") or ""  # por variable, nunca en la línea de comandos
+        cmd = ["sshpass", "-e", "ssh", "-o", "PubkeyAuthentication=no", "-o", "PreferredAuthentications=password,keyboard-interactive",
+               "-o", "NumberOfPasswordPrompts=1"] + opts
+    return cmd + ["--", f"{ssh.get('user')}@{host}"], env
+
+
+def scan_host_keys(job, work, host, port):
+    """Las llaves de host que presenta el servidor, de la más segura a la menos."""
+    if not run(["ssh-keyscan", "-T", "10", "-p", str(int(port)), "-t", "ed25519,ecdsa,rsa", host], job, work):
+        return []
+    keys = []
+    for line in job.last_output.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and not line.startswith("#") and parts[1] in KEY_ORDER:
+            keys.append(f"{parts[1]} {parts[2]}")
+    return sorted(set(keys), key=lambda k: KEY_ORDER.index(k.split()[0]))
+
+
+def ssh_test(job, work, host, ssh):
+    """D-SSH-3 · Prueba de conexión: anota la llave de host, entra y dice quién es y qué sistema tiene. Nada más."""
+    port = int(ssh.get("port") or 22)
+    pinned = ssh.get("host_key")
+    report = {"host_key": None, "connected": False, "user": None, "os": None, "error": None}
+    keys = scan_host_keys(job, work, host, port)
+    if not keys:
+        report["error"] = "el servidor no respondió por SSH en el puerto %d" % port
+    else:
+        report["host_key"] = pinned if pinned in keys else keys[0]
+        if pinned and pinned not in keys:
+            report["error"] = "la huella del servidor cambió: no se entra hasta que una persona confirme la nueva"
+            job.log("La llave de host no es la confirmada: no se intenta entrar.")
+        else:
+            cmd, env = ssh_base(job, work, host, ssh, known_host(host, port, report["host_key"]))
+            if run(cmd + ["id -un; uname -sr; . /etc/os-release 2>/dev/null && echo \"$PRETTY_NAME\""], job, work, env=env):
+                lines = [l.strip() for l in job.last_output.splitlines() if l.strip()]
+                report.update({"connected": True, "user": lines[0] if lines else None, "os": " · ".join(lines[1:3]) or None})
+                if report["user"] == "root":
+                    report["error"] = "entró como root: crea el usuario gestivapro y usa ese"
+            else:
+                report["error"] = "no se pudo entrar con ese usuario y esa llave o contraseña"
+    out = os.path.join(work, "ssh-prueba.json")
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump({"gestivapro_ssh_test": report}, fh)
+    return out
+
+
+def ssh_review(job, work, host, ssh):
+    """D-SSH-4 · Revisión desde dentro: Lynis sin privilegios (se copia y se borra) y la lista de paquetes, que Trivy
+    revisa aquí. Solo contra la llave de host confirmada."""
+    pinned = ssh.get("host_key")
+    if not pinned:
+        job.log("No hay huella confirmada: no se revisa por SSH.")
+        return []
+    port = int(ssh.get("port") or 22)
+    cmd, env = ssh_base(job, work, host, ssh, known_host(host, port, pinned))
+    folder = f".gestivapro-{int(job.id)}"
+    remote = f'"$HOME/{folder}"'
+    files = []
+    if not run(cmd + [f"umask 077; rm -rf {remote} && mkdir {remote}"], job, work, env=env):
+        job.log("No se pudo entrar por SSH (¿cambió el acceso o la huella?).")
+        return []
+    try:
+        if os.path.exists(LYNIS_TGZ) and run(cmd + [f"cat > {remote}/lynis.tgz"], job, work, env=env, stdin_path=LYNIS_TGZ):
+            run(cmd + [f"cd {remote} && tar -xzf lynis.tgz && cd lynis && ./lynis audit system --quick --no-colors --quiet --pentest "
+                       f"--report-file {remote}/lynis-report.dat --logfile {remote}/lynis.log >/dev/null 2>&1; test -s {remote}/lynis-report.dat"],
+                job, work, env=env)
+            report = os.path.join(work, "lynis-report.dat")
+            if run(cmd + [f"cat {remote}/lynis-report.dat"], job, work, env=env, stdout_path=report) and os.path.getsize(report) > 0:
+                files.append(report)
+        listing = " ".join(PACKAGE_FILES)
+        packages = os.path.join(work, "paquetes.tgz")
+        if run(cmd + [f"cd / && for f in {listing}; do [ -e \"$f\" ] && echo \"$f\"; done > {remote}/lista && tar -czf - -T {remote}/lista 2>/dev/null"],
+               job, work, env=env, stdout_path=packages) and os.path.getsize(packages) > 0:
+            root = os.path.join(work, "raiz")
+            os.makedirs(root)
+            with tarfile.open(packages, "r:gz") as tar:
+                for member in tar:
+                    try:
+                        tar.extract(member, root, filter="data")  # sin rutas que salgan de la carpeta ni enlaces peligrosos
+                    except (tarfile.FilterError, OSError) as exc:
+                        job.log(f"Se omitió {member.name[:120]}: {type(exc).__name__}")
+            out = os.path.join(work, "trivy-servidor.json")
+            # La carpeta se llama siempre «raiz» para que cada paquete tenga la misma huella en cada revisión.
+            if run(["trivy", "rootfs", "--quiet", "--scanners", "vuln", "--cache-dir", TRIVY_CACHE, "--format", "json", "--output", out, "raiz"], job, work):
+                files.append(out)
+    finally:
+        run(cmd + [f"rm -rf {remote}"], job, work, env=env)
+    return files
 
 
 def handle(data, config):

@@ -624,6 +624,9 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                     // S13 · Cobertura ampliada, credenciales y modelo de amenazas
                     Route::get('/cobertura', [SecurityController::class, 'coverage'])->name('api.security.coverage');
                     Route::put('/activos/{asset}/credenciales', [SecurityController::class, 'credentials'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.credentials');
+                    // D-SSH · Probar la conexión SSH de un servidor y confirmar su huella
+                    Route::post('/activos/{asset}/ssh/probar', [SecurityController::class, 'sshTest'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.ssh_test');
+                    Route::post('/activos/{asset}/ssh/huella', [SecurityController::class, 'sshConfirm'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.ssh_confirm');
                     // S35 · ZAP con sesión iniciada (SEC-21).
                     Route::get('/activos/{asset}/sesion', [ZapAuthController::class, 'show'])->whereNumber('asset')->name('api.security.zap_auth');
                     Route::put('/activos/{asset}/sesion', [ZapAuthController::class, 'save'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.zap_auth.save');

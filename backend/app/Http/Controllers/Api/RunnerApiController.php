@@ -15,6 +15,7 @@ use App\Support\Kits\KitProgress;
 use App\Support\Network\PublicAddress;
 use App\Support\Security\DomainVerifier;
 use App\Support\Security\IntelSync;
+use App\Support\Security\ResultParser;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
 use App\Support\Tenancy\OrgContext;
@@ -166,7 +167,8 @@ class RunnerApiController extends Controller
         $data = $request->validate(['lines' => ['required', 'array', 'max:50'], 'lines.*' => ['string', 'max:500']]);
         $this->context->runForOrg($model->org_id, function () use ($model, $data): void {
             foreach ($data['lines'] as $line) {
-                $model->appendLog(Str::limit(preg_replace('/[\x00-\x1F]/', ' ', $line) ?? '', 480));
+                // D-SSH-5: la consola nunca guarda claves, aunque el runner se descuide.
+                $model->appendLog(Str::limit(ResultParser::redactText(preg_replace('/[\x00-\x1F]/', ' ', $line) ?? ''), 480));
             }
             $model->save();
         });

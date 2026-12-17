@@ -293,3 +293,11 @@ pre.code-block { margin: 0; padding: 14px 16px; background: var(--graphite); col
 .scan-mode button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .ai-scan { display: flex; flex-direction: column; gap: 12px; }
 .ai-scan .card { box-shadow: none; background: var(--surface-alt); }
+
+/* D-SSH-5 · Consola en vivo de un escaneo y huella SSH del servidor */
+pre.scan-console { max-height: 52vh; min-height: 180px; overflow-y: auto; white-space: pre-wrap; }
+pre.scan-console .sc-cmd { color: #7ee0a1; font-weight: 600; margin-top: 6px; }
+pre.scan-console .sc-err { color: #ffb4a8; }
+.ssh-host { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+.ssh-pending { display: grid; gap: 4px; font-size: 13.5px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); }
+.ssh-pending.ssh-changed { border-color: color-mix(in srgb, var(--danger, #b42318) 55%, transparent); background: color-mix(in srgb, var(--danger, #b42318) 8%, transparent); }

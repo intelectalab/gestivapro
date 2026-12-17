@@ -15,6 +15,8 @@ use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -168,6 +170,100 @@ class ServerScanTest extends TestCase
             ['lynis', 'SSH-7408', 'media', 'servidor', 'pagos-01 · PermitRootLogin=yes'],
             ['lynis', 'AUTH-9230', 'baja', 'servidor', 'pagos-01'],
         ], array_map(fn ($f) => [$f['engine'], $f['rule_id'], $f['severity'], $f['category'], $f['engine'] === 'trivy' ? $f['fixed_version'] : $f['location']], $findings));
+    }
+
+    /** Llave de host ed25519 de prueba («ssh-ed25519 AAAA…») y su huella SHA256 como la muestra ssh-keygen. */
+    private function hostKey(string $seed): array
+    {
+        $blob = pack('N', 11).'ssh-ed25519'.pack('N', 32).hash('sha256', $seed, true);
+
+        return ['ssh-ed25519 '.base64_encode($blob), 'SHA256:'.rtrim(base64_encode(hash('sha256', $blob, true)), '=')];
+    }
+
+    public function test_ssh_access_is_saved_with_mfa_tested_by_the_runner_and_needs_the_confirmed_fingerprint(): void
+    {
+        $id = $this->server();
+        $this->letter($id);
+        $this->verifyDomain('PCL', $id);
+        $mfa = app(MfaService::class);
+        $secret = $mfa->start($this->leader);
+        $mfa->enable($this->leader, Totp::code($secret, intdiv(time(), 30) - 1));
+        $key = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\n-----END OPENSSH PRIVATE KEY-----";
+        $base = ['user' => 'gestivapro', 'port' => 2222, 'method' => 'llave', 'private_key' => $key];
+
+        // Nunca root, ni una llave con frase; sin el código correcto no se guarda.
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/credenciales", ['user' => 'root', 'code' => '000000'] + $base)->assertStatus(422)->assertJsonValidationErrors('user');
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/credenciales", ['private_key' => str_replace('b3Bl', "Proc-Type: 4,ENCRYPTED\nb3Bl", $key), 'code' => '000000'] + $base)->assertStatus(422)->assertJsonValidationErrors('private_key');
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/credenciales", ['code' => '000000'] + $base)->assertStatus(422)->assertJsonValidationErrors('code');
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/credenciales", ['code' => Totp::code($secret, intdiv(time(), 30))] + $base)->assertOk();
+        $row = collect($this->getJson('/api/proyectos/PCL/seguridad/activos')->assertOk()->json('data.assets'))->firstWhere('id', $id);
+        $this->assertSame(['has' => true, 'user' => 'gestivapro', 'port' => 2222, 'method' => 'llave', 'fingerprint' => null], array_intersect_key($row['ssh'], array_flip(['has', 'user', 'port', 'method', 'fingerprint'])));
+        $this->assertStringNotContainsString('b3BlbnNzaC1r', $this->getJson('/api/proyectos/PCL/seguridad/activos')->getContent());
+        $this->assertSame(1, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'security.ssh')->count()));
+
+        // Sin huella confirmada no se revisa por SSH.
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/perfil", ['engines' => ['ssh'], 'schedule' => 'manual', 'run_hour' => 2, 'run_weekday' => 1, 'timeout_min' => 60, 'zap_mode' => 'pasivo'])->assertOk();
+        $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertStatus(422)->assertJsonPath('errors.asset_id.0', fn ($m) => str_contains($m, 'confirma la huella'));
+
+        // «Probar conexión»: solo la toma un runner de servidores 1.5.0, con el acceso solo en ese trabajo.
+        $testJob = (int) $this->postJson("/api/proyectos/PCL/seguridad/activos/{$id}/ssh/probar")->assertCreated()->json('data.id');
+        $super = $this->withMfa(User::factory()->create(['is_platform_admin' => true]));
+        $serv = $this->actingAs($super)->postJson('/api/plataforma/runners', ['name' => 'runner-serv', 'kind' => 'serv'])->assertCreated()->json('data.token');
+        $this->runner($serv)->withHeader('X-Runner-Version', '1.4.0')->postJson('/api/runner/trabajo')->assertNoContent();
+        $job = $this->runner($serv)->withHeader('X-Runner-Version', '1.5.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        $this->assertSame([$testJob, ['ssh_prueba']], [$job['id'], $job['engines']]);
+        $this->assertSame(['user' => 'gestivapro', 'port' => 2222, 'method' => 'llave', 'host_key' => null], array_diff_key($job['source']['ssh'], ['private_key' => 1]));
+        $this->assertStringContainsString('OPENSSH PRIVATE KEY', $job['source']['ssh']['private_key']);
+
+        // La consola nunca guarda una llave, aunque el runner la mande.
+        $this->runner($serv)->postJson("/api/runner/trabajos/{$testJob}/registro", ['lines' => ['$ ssh-keyscan -p 2222 api.pagos-pcl.pe', '-----BEGIN OPENSSH PRIVATE KEY----- abc -----END OPENSSH PRIVATE KEY-----']])->assertOk();
+        $log = $this->asSystem(fn () => ScanJob::find($testJob)->log);
+        $this->assertStringContainsString('$ ssh-keyscan', $log);
+        $this->assertStringNotContainsString('BEGIN OPENSSH PRIVATE KEY', $log);
+
+        [$hostKey, $fingerprint] = $this->hostKey('servidor-1');
+        $test = UploadedFile::fake()->createWithContent('ssh-prueba.json', (string) json_encode(['gestivapro_ssh_test' => ['host_key' => $hostKey, 'connected' => true, 'user' => 'gestivapro', 'os' => 'Debian GNU/Linux 12']]));
+        $this->runner($serv)->post("/api/runner/trabajos/{$testJob}/resultados", ['status' => 'ok', 'files' => [$test]], ['Accept' => 'application/json'])->assertStatus(202);
+        $this->assertSame('terminado', $this->asSystem(fn () => ScanJob::find($testJob)->status));
+        $this->actingInOrg($this->leader, $this->org);
+        $row = collect($this->getJson('/api/proyectos/PCL/seguridad/activos')->json('data.assets'))->firstWhere('id', $id);
+        $this->assertSame([$fingerprint, true, false], [$row['ssh']['pending']['fingerprint'], $row['ssh']['pending']['connected'], $row['ssh']['pending']['changed']]);
+        $this->assertStringContainsString($fingerprint, $this->getJson("/api/proyectos/PCL/seguridad/escaneos/{$testJob}")->json('data.log'));
+
+        // Se confirma solo la huella que se vio; luego la revisión por SSH lleva esa llave de host fija.
+        Cache::flush(); // el límite de 10 pedidos por minuto se comparte por persona
+        $this->postJson("/api/proyectos/PCL/seguridad/activos/{$id}/ssh/huella", ['fingerprint' => 'SHA256:otra'])->assertStatus(422);
+        $this->postJson("/api/proyectos/PCL/seguridad/activos/{$id}/ssh/huella", ['fingerprint' => $fingerprint])->assertOk();
+        $scan = (int) $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertCreated()->json('data.id');
+        $job = $this->runner($serv)->withHeader('X-Runner-Version', '1.5.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        $this->assertSame([$scan, ['ssh'], $hostKey], [$job['id'], $job['engines'], $job['source']['ssh']['host_key']]);
+
+        $this->runner($serv)->post("/api/runner/trabajos/{$scan}/resultados", ['status' => 'fallo', 'error' => 'fin de la prueba'], ['Accept' => 'application/json'])->assertSuccessful();
+
+        // Si una prueba nueva ve otra llave, queda marcada como cambiada y la confirmada no cambia sola.
+        $this->actingInOrg($this->leader, $this->org)->postJson("/api/proyectos/PCL/seguridad/activos/{$id}/ssh/probar")->assertCreated();
+        $next = $this->runner($serv)->withHeader('X-Runner-Version', '1.5.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        [$otherKey] = $this->hostKey('impostor');
+        $this->runner($serv)->post("/api/runner/trabajos/{$next['id']}/resultados", ['status' => 'ok', 'files' => [UploadedFile::fake()->createWithContent('ssh-prueba.json', (string) json_encode(['gestivapro_ssh_test' => ['host_key' => $otherKey, 'connected' => false, 'error' => 'la huella del servidor cambió']]))]], ['Accept' => 'application/json'])->assertStatus(202);
+        $asset = $this->asSystem(fn () => SecAsset::find($id));
+        $this->assertTrue($asset->meta['ssh_pending']['changed']);
+        $this->assertSame($fingerprint, $asset->meta['ssh_host']['fingerprint']);
+
+        // El formato de la prueba de conexión no se acepta desde el CI.
+        $plain = 'tfc_'.bin2hex(random_bytes(20));
+        $this->asSystem(fn () => CiToken::forceCreate(['org_id' => $this->org->id, 'project_id' => Project::where('key', 'PCL')->value('id'), 'name' => 'CI', 'prefix' => substr($plain, 0, 8), 'token_hash' => hash('sha256', $plain), 'expires_at' => now()->addYear()]));
+        $this->flushSession();
+        app('auth')->forgetGuards();
+        $ci = $this->withHeaders(['Authorization' => "Bearer {$plain}", 'Accept' => 'application/json', 'Origin' => '', 'Referer' => ''])
+            ->post('/api/v1/escaneos', ['asset' => (string) $id, 'files' => [UploadedFile::fake()->createWithContent('ssh-prueba.json', (string) json_encode(['gestivapro_ssh_test' => ['host_key' => $otherKey, 'connected' => true]]))]])->assertStatus(202);
+        $this->assertSame('fallo', $this->asSystem(fn () => ScanJob::find($ci->json('data.scan'))->status));
+
+        // Un desarrollador no guarda ni prueba el acceso.
+        $dev = $this->makeMember($this->org, 'usuario');
+        $role = $this->asSystem(fn () => Role::where('org_id', $this->org->id)->where('scope', 'project')->where('key', 'dev')->value('id'));
+        $this->actingInOrg($this->leader, $this->org)->postJson('/api/proyectos/PCL/equipo', ['email' => $dev->email, 'role_id' => $role])->assertCreated();
+        $this->actingInOrg($dev, $this->org)->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/credenciales", ['code' => '000000'] + $base)->assertForbidden();
+        $this->postJson("/api/proyectos/PCL/seguridad/activos/{$id}/ssh/probar")->assertForbidden();
     }
 
     private function runner(string $token): static

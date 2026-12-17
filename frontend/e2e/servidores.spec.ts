@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { login } from './helpers'
+import { currentStep, totp } from '../scripts/demo.mjs'
 
 test.skip(({ isMobile }) => isMobile, 'el registro de activos se prueba en escritorio; el celular se revisa con capturas')
 
@@ -50,4 +51,55 @@ test('la líder registra un servidor, ve su intensidad y baja el script para rev
   page.once('dialog', (d) => void d.accept())
   await page.getByRole('row', { name: new RegExp(host.replaceAll('.', '\\.')) }).getByRole('button', { name: 'Retirar' }).click()
   await expect(page.getByText('retir', { exact: false }).first()).toBeVisible()
+})
+
+// D-SSH: el acceso SSH se guarda con el código del segundo factor; probar la conexión pide la carta y la verificación.
+test('la líder guarda el acceso SSH con su segundo factor y la consola muestra los comandos de un escaneo', async ({ page }) => {
+  const host = `ssh-${Date.now()}.pagos-pcl.pe`
+  await login(page, 'carla@gsc.test')
+  await page.goto('/proyectos/PCL/seguridad/activos')
+  await page.getByRole('button', { name: '+ Nuevo activo' }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByRole('combobox', { name: /^Tipo/ }).selectOption('servidor')
+  await modal.getByLabel('Nombre o IP pública del servidor').fill(host)
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Servidor registrado', { exact: false })).toBeVisible()
+
+  const row = page.getByRole('row', { name: new RegExp(host.replaceAll('.', '\\.')) })
+  await row.getByRole('button', { name: 'Acceso SSH' }).click()
+  const ssh = page.getByRole('dialog', { name: /Acceso SSH/ })
+  await expect(ssh.getByLabel('Usuario')).toHaveValue('gestivapro')
+  await ssh.getByLabel('Usuario').fill('root')
+  await ssh.getByLabel('Llave privada').fill('-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmU\n-----END OPENSSH PRIVATE KEY-----')
+  await ssh.getByLabel('Código de tu app autenticadora').fill('000000')
+  await ssh.getByRole('button', { name: 'Guardar acceso' }).click()
+  await expect(ssh.getByText('No uses root', { exact: false })).toBeVisible()
+  await ssh.getByLabel('Usuario').fill('gestivapro')
+  await ssh.getByLabel('Código de tu app autenticadora').fill(totp(currentStep() + 1))
+  await ssh.getByRole('button', { name: 'Guardar acceso' }).click()
+  await expect(page.getByText('Acceso guardado y cifrado', { exact: false })).toBeVisible()
+
+  // Sin carta ni verificación, «Probar conexión» lo dice.
+  await row.getByRole('button', { name: /Acceso SSH/ }).click()
+  await expect(ssh.getByText('Acceso guardado: usuario gestivapro, puerto 22, con llave', { exact: false })).toBeVisible()
+  await expect(ssh.getByText('b3BlbnNzaC1r')).toHaveCount(0)
+  await ssh.getByRole('button', { name: 'Probar conexión' }).click()
+  await expect(ssh.getByText('Falta la carta de autorización del dueño del servidor', { exact: false })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('servidor-ssh.png'), fullPage: false })
+  await ssh.getByRole('button', { name: 'Cerrar' }).click()
+
+  // Limpieza.
+  page.once('dialog', (d) => void d.accept())
+  await row.getByRole('button', { name: 'Retirar' }).click()
+
+  // Consola de un escaneo terminado de la demo: comandos y respuestas, sin claves.
+  await page.goto('/proyectos/PCL/seguridad/escaneos')
+  await page.getByRole('button', { name: /Consola del escaneo/ }).first().click()
+  const console_ = page.getByRole('dialog', { name: /Consola · escaneo/ })
+  await expect(console_.getByText(/^(Terminado|Falló|Cancelado|En cola|Corriendo|Procesando)$/).first()).toBeVisible()
+  const text = console_.getByLabel(/Consola del escaneo \d+/)
+  await expect(text).not.toContainText('Cargando')
+  await expect(text).toContainText(/\d\d:\d\d:\d\d /)
+  await expect(console_.getByText('Las claves, contraseñas y llaves nunca se muestran', { exact: false })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('consola.png'), fullPage: false })
 })
