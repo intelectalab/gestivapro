@@ -1183,6 +1183,7 @@ TRIVY_CACHE = os.environ.get("TRIVY_CACHE_DIR", "/home/runner/.cache/trivy")
 KEY_ORDER = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa")
 # Archivos que dicen qué sistema y qué paquetes tiene el servidor (Debian/Ubuntu, Red Hat y familia, Alpine).
 PACKAGE_FILES = ("etc/os-release", "usr/lib/os-release", "etc/debian_version", "etc/redhat-release", "etc/alpine-release", "etc/lsb-release",
+                 "etc/centos-release", "etc/rocky-release", "etc/almalinux-release", "etc/oracle-release", "etc/system-release", "etc/fedora-release",
                  "var/lib/dpkg/status", "var/lib/dpkg/status.d", "var/lib/rpm", "usr/lib/sysimage/rpm", "lib/apk/db/installed")
 
 
@@ -1270,7 +1271,7 @@ def ssh_review(job, work, host, ssh):
         return []
     try:
         if os.path.exists(LYNIS_TGZ) and run(cmd + [f"cat > {remote}/lynis.tgz"], job, work, env=env, stdin_path=LYNIS_TGZ):
-            run(cmd + [f"cd {remote} && tar -xzf lynis.tgz && cd lynis && ./lynis audit system --quick --no-colors --quiet --pentest "
+            run(cmd + [f"cd {remote} && tar -xzf lynis.tgz && cd lynis && sh ./lynis audit system --quick --no-colors --quiet --pentest "
                        f"--report-file {remote}/lynis-report.dat --logfile {remote}/lynis.log >/dev/null 2>&1; test -s {remote}/lynis-report.dat"],
                 job, work, env=env)
             report = os.path.join(work, "lynis-report.dat")
