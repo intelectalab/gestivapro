@@ -1,15 +1,15 @@
 # Runner de servidores de GestivaPro (D-SRV-7): naabu (puertos abiertos) y Nuclei (servicios con vulnerabilidades
 # conocidas), los dos de ProjectDiscovery con licencia MIT, y las plantillas de Nuclei (MIT) en una versión fija.
-# Como los demás motores, cada binario se comprueba con su huella SHA-256: hay que darlas al construir
-#   docker compose build --build-arg NAABU_SHA256=… --build-arg NUCLEI_SHA256=… runner-servidores
-# (son las «sha256:» que GitHub muestra junto a cada archivo de la versión). Sin huellas, la imagen no se construye.
+# Como los demás motores, cada binario se comprueba con su huella SHA-256: son las «sha256:» que GitHub publica junto a
+# cada archivo de la versión, comparadas con la descarga el 17/12/2026. Al subir de versión, cambiar versión y huella juntas.
+#   docker compose --profile servidores build runner-servidores
 # Las plantillas se fijan por su commit: si la etiqueta cambia de commit, la construcción falla.
 FROM python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337
 
 ARG NAABU_VERSION=2.8.0
-ARG NAABU_SHA256
+ARG NAABU_SHA256=6b93fd5d512fc571398cc1c3aae47afcd8573741a4cb9245ff6b30e88700b2e7
 ARG NUCLEI_VERSION=3.11.1
-ARG NUCLEI_SHA256
+ARG NUCLEI_SHA256=ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
 ARG TEMPLATES_VERSION=v10.5.4
 ARG TEMPLATES_COMMIT=e7a2f7f0267cc447568b0463bf398a85685e6793
 

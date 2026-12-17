@@ -19,7 +19,7 @@ import { PlatformLayout } from './PlatformPages'
 const RUNNER_SETUP: Record<string, { name: string; env: string; up: string }> = {
   codigo: { name: 'runner-codigo-1', env: 'TFA_RUNNER_TOKEN', up: 'up -d --scale runner-codigo=2' },
   dast: { name: 'runner-dast', env: 'TFA_DAST_TOKEN', up: '--profile dast up -d runner-dast' },
-  // D-SRV-7: la imagen se construye con las huellas de naabu y Nuclei (ver runner/Dockerfile.servers).
+  // D-SRV-7: la imagen fija naabu y Nuclei con sus huellas (runner/Dockerfile.servers).
   serv: { name: 'runner-servidores', env: 'TFA_SERV_TOKEN', up: '--profile servidores up -d runner-servidores' },
 }
 

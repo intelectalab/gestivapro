@@ -69,7 +69,7 @@ services:
     cap_drop: [ALL]
 
   # D-SRV-7: runner de servidores con naabu y Nuclei (MIT). Solo revisa servidores públicos con carta y verificación.
-  # Construir con las huellas: docker compose build --build-arg NAABU_SHA256=… --build-arg NUCLEI_SHA256=… runner-servidores
+  # Construir: docker compose --profile servidores build runner-servidores (las huellas van fijas en Dockerfile.servers)
   runner-servidores:
     build: { context: ., dockerfile: Dockerfile.servers }
     image: taskflow-runner-servidores:1.4.0
