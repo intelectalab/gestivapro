@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S51 · Uso interno: corrección con IA, operación de la cola y guías'
+export const VERSION = 'S51 · Uso interno, con el PDF de cada corrida y las otras IA según el Administrador (17/12/2026)'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -124,6 +124,7 @@ export const SCREENS = {
   riesgoIa: { path: '/proyectos/PCL/seguridad/riesgo-ia', title: 'Riesgo del código hecho con IA', as: 'lider', wait: 'Índice' },
   proveedores: { path: '/proveedores', title: 'Proveedores', as: 'revision', wait: 'DevSur SAC' },
   asistenteIa: { path: '/configuracion/asistente-ia', title: 'Inteligencia artificial', as: 'superadmin', wait: 'Qué se envía' },
+  otrasIa: { path: '/configuracion/asistente-ia', title: 'Agregar otras IA', as: 'superadmin', wait: 'Qué se envía', prepare: 'addReviewer' },
   cobertura: { path: '/proyectos/PCL/seguridad/cobertura', title: 'Cobertura ampliada', as: 'lider', wait: 'OWASP API Security Top 10' },
   modeloAmenazas: { path: '/proyectos/PCL/modelo-amenazas', title: 'Modelo de amenazas', as: 'lider', wait: 'Suplantar a un cliente' },
   copias: { path: '/plataforma/copias', title: 'Plataforma · Copias de seguridad', as: 'superadmin', wait: 'Copias' },
@@ -301,6 +302,7 @@ const SEC_LEAD = [
     'Por activo eliges los motores, la frecuencia (manual, diaria o semanal), el tiempo máximo y, en direcciones web, si ZAP es pasivo (solo observa) o activo (envía ataques de prueba).',
     '«Escanear ahora» deja el trabajo en cola: lo toma un runner libre. También puedes subir a mano archivos de resultados (SARIF, JSON de Trivy o de ZAP). En el historial ves lo nuevo, lo repetido y lo cerrado, y la bitácora de cada escaneo.',
     'Los escaneos de un pull request o de otra rama llevan una etiqueta (por ejemplo «PR #87 · feature/reglas-de-pago → main»). No cambian los hallazgos de la rama principal ni cuentan para plazos, Estándar o puertas: con «Comparación» ves qué trae de nuevo y qué ya no aparece.',
+    'Cada escaneo terminado tiene el botón «PDF» en su fila: baja el resultado para mandarlo al encargado aunque no tenga cuenta. Trae el activo, la rama, el commit, los motores, el conteo por prioridad y los hallazgos de mayor a menor prioridad con dónde están, su plazo, qué hacer y su estado al día de hoy. No lleva fragmentos de código. La huella del pie sirve para comprobar que nadie lo cambió, y cada descarga queda en la bitácora. Los análisis con IA, debajo del historial, también tienen su «PDF».',
   ], 'escaneos'),
   P('Conectar el CI', [
     'Crea un token del proyecto (solo sirve para enviar resultados, vence en un año y se puede revocar), guárdalo como secreto del repositorio y copia la plantilla de GitHub Actions o GitLab CI. El código no sale del CI: solo llegan los resultados.',
@@ -331,6 +333,8 @@ const DELIVERY_LEAD = [
   P('Verificación con IA', [
     '«Verificar avance» responde si lo marcado como terminado está en el código: elige una versión o un sprint, pulsa «Calcular costo» y luego «Correr verificación». Cada incidencia queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado», con cada criterio marcado ✓ o ✗ y el archivo que lo muestra. Las que no tienen código vinculado no gastan IA.',
     'Nada cambia solo: tú decides «Revisado, está bien» o «Reabrir». «Revisión completa» (solo el líder) revisa todo el repositorio por partes contra los requisitos y las reglas de seguridad; antes de correr ves cuántos tokens costará y, si pasa de 40 partes, eliges carpetas.',
+    'En Código, Pantallas, Ciberseguridad y Avance del kit, las otras IA vienen marcadas como las dejó el Administrador. Puedes marcar o desmarcar dentro del mínimo y el máximo que fijó; si pide al menos 2, el recuadro dice «Otras IA (al menos 2)» y avisa cuántas faltan.',
+    'Cada análisis terminado tiene el botón «PDF» junto a «Ver resultado», para mandarlo al encargado. Trae qué IA revisó, las otras IA y su consenso, y cada observación con su evidencia. Si se detuvo por el tope o alguna parte no se pudo revisar, el PDF lo avisa.',
   ], 'verificacionIa'),
   P('Pruebas', ['Los resultados JUnit que envía el CI quedan por commit, con los criterios de aceptación que cubre cada prueba. QA registra los casos manuales con su evidencia; el mapa de suites dice qué pruebas corren según los archivos que toca un PR.'], 'pruebas'),
   P('Centro de calidad', ['Una bandeja por rol con lo que te toca revisar (dirección técnica, QA, seguridad y lo tuyo) e indicadores: defectos escapados a Producción, hallazgos reabiertos y fusionados sin aprobación.'], 'calidad'),
@@ -463,6 +467,11 @@ const ADMIN = [
     'Al final está el dictamen de las auditorías (Aprobado desde 80, Con observaciones desde 60) y la vigencia del informe (12 meses); se aplica a los informes que se emitan desde ahora.',
   ], 'configSeguridad'),
   P('Inteligencia artificial', ['Viene apagada. Hay un proveedor por uso: asistente de hallazgos, supervisor de pull requests y propuestas de casos de prueba. Para cada uno elige el proveedor (Anthropic, OpenAI, Google u otro compatible), el modelo y pega la clave de API de tu organización: se guarda cifrada y nadie la vuelve a ver. Tu organización paga su propio consumo.', 'El supervisor y las propuestas envían código y criterios (sin claves ni datos personales): para activarlos un administrador acepta la política de datos. Conviene que el supervisor use una IA distinta de la que usa el equipo para programar.', 'El tope mensual de tokens vale para todas las IA juntas: al 80 % se avisa y al 100 % se detiene. Lo enviado y lo respondido se borra a los 90 días. La precisión del supervisor (confirmadas ÷ confirmadas + descartadas) ayuda a decidir si vale lo que cuesta.'], 'asistenteIa'),
+  P('Otras IA', [
+    'Las otras IA dan su opinión sobre lo que encontró la IA principal, o analizan en paralelo y se votan entre ellas. Conviene que sean de otros proveedores: si todas son del mismo que la IA principal, la pantalla lo avisa.',
+    'En la tarjeta «Otras IA» pulsa «Agregar otra IA», elige el proveedor y el modelo, pega la clave, acepta la política de datos y pulsa «Guardar y agregar otra» para seguir con la siguiente, o «Guardar» para terminar. Puedes tener hasta 12.',
+    'En «Cuántas otras IA se usan» eliges el mínimo y el máximo en cada análisis (de 0 a 6), cuáles vienen marcadas al abrir un análisis y hasta cuántas revisan cada pull request (de 1 a 6). Con un mínimo de 2, nadie lanza un análisis de código, pantallas, ciberseguridad o avance del kit con menos de 2. Los perfiles de evaluación tienen su propia lista.',
+  ], 'otrasIa'),
   PROVEEDORES,
   P('Tipos de incidencia', ['En Configuración · Tipos de incidencia cambias el nombre y el color de cada tipo o lo desactivas. Un tipo desactivado no se ofrece al crear, pero las incidencias que ya lo usan no cambian.'], 'tipos'),
 ]

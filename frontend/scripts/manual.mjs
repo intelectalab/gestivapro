@@ -27,6 +27,14 @@ const PREPARE = {
     await page.getByRole('button', { name: 'Buscar en la ayuda' }).click()
     await page.getByText('Artículos que pueden servir').waitFor()
   },
+  // Ventana «Agregar otra IA» con el botón «Guardar y agregar otra» (no se guarda nada).
+  async addReviewer(page) {
+    await page.getByRole('button', { name: 'Agregar otra IA' }).click()
+    const modal = page.getByRole('dialog', { name: 'Agregar otra IA' })
+    await modal.getByLabel('Nombre').fill('IA de otro proveedor')
+    await modal.getByRole('combobox', { name: /^Proveedor/ }).selectOption('deepseek')
+    await modal.getByRole('button', { name: 'Guardar y agregar otra' }).waitFor()
+  },
   async usageCard(page) {
     await page.getByText('Consumo por proyecto').scrollIntoViewIfNeeded()
   },
