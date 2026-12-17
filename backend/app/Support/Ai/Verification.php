@@ -102,6 +102,9 @@ class Verification
 
     public const PART_CHARS = 60_000;
 
+    /** S51 (runner 1.3.0): bytes que el runner deja para «[Fragmento de …: líneas X a Y de Z]» en cada trozo. */
+    public const FRAGMENT_HEADER = 200;
+
     public const MAX_FILE_BYTES = 200_000;
 
     public const MAX_REQUIREMENTS = 100;
@@ -524,7 +527,10 @@ class Verification
     {
         $raw = array_sum(array_map(fn ($f) => strlen((string) $f['content']), $files));
         if ($raw > self::PART_CHARS * 1.2) {
-            throw new RuntimeException('La parte es más grande de lo permitido.'); // se corta antes de limpiar (no se procesa de más)
+            // Se corta antes de limpiar (no se procesa de más) y se dice qué archivo la agranda.
+            $biggest = collect($files)->sortByDesc(fn ($f) => strlen((string) $f['content']))->first();
+            throw new RuntimeException('La parte '.$index.' pesa '.(int) round($raw / 1000).' KB y el máximo es '.(int) (self::PART_CHARS * 1.2 / 1000).' KB; el archivo más grande es «'
+                .Str::limit((string) ($biggest['path'] ?? ''), 200).'» ('.(int) round(strlen((string) ($biggest['content'] ?? '')) / 1000).' KB). Actualiza el runner de código a la versión 1.3.0, que parte los archivos grandes.');
         }
         $clean = [];
         foreach ($files as $f) {
@@ -1524,6 +1530,20 @@ class Verification
             $count = 0;
             $parts++;
             foreach ($sizes as $size) {
+                // S51 (runner 1.3.0): un archivo más grande que una parte se parte por líneas; los trozos llenos van solos
+                // y el último sigue llenándose con los archivos siguientes, como hace el runner.
+                if ($size > self::PART_CHARS) {
+                    if ($current > 0) {
+                        $parts++;
+                    }
+                    $room = self::PART_CHARS - self::FRAGMENT_HEADER;
+                    $pieces = (int) ceil($size / $room);
+                    $parts += $pieces - 1;
+                    $current = $size - ($pieces - 1) * $room;
+                    $count = 1;
+
+                    continue;
+                }
                 if ($current > 0 && ($current + $size > self::PART_CHARS || $count >= self::MAX_FILES_PER_PART)) {
                     $parts++;
                     $current = 0;

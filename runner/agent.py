@@ -41,7 +41,7 @@ import urllib.request
 import uuid
 import zipfile
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 URL = os.environ.get("TFA_URL", "").rstrip("/")
 TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
@@ -813,8 +813,51 @@ def scan_cloud(job, work):
 REVIEW_SKIP = re.compile(r"(^|/)(vendor|node_modules|dist|build|coverage|storage|\.git|\.idea|\.vscode|__pycache__)/|\.(lock|min\.js|min\.css|map|png|jpe?g|gif|svg|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|mp4|mp3|exe|dll|so|bin|jar|class|pyc|docx?|xlsx?|pptx?)$|(^|/)(package-lock\.json|composer\.lock|yarn\.lock|pnpm-lock\.yaml)$|(^|/)(\.env(\..*)?|\.npmrc|\.pypirc|\.netrc|id_rsa|id_ed25519|id_ecdsa|credentials[^/]*\.json|[^/]*\.(pem|key|p12|pfx|jks|keystore|crt|cer|der))$", re.I)
 
 
+# S51 (runner 1.3.0): espacio que se deja para el encabezado «[Fragmento de …]» de cada trozo de un archivo grande.
+FRAGMENT_HEADER = 200
+
+
+def utf8_len(text):
+    return len(text.encode("utf-8"))
+
+
+def split_large(rel, content, budget):
+    """Parte un archivo más grande que `budget` bytes por líneas. Cada trozo dice qué líneas trae, para que la IA cite
+    bien el número de línea. Una línea sola más grande que el tope se corta en pedazos (pasa en archivos minificados)."""
+    lines = content.split("\n")
+    total = len(lines)
+    chunks, current, size, first = [], [], 0, 1
+    room = budget - FRAGMENT_HEADER
+
+    def close(last):
+        if current:
+            body = "\n".join(current)
+            chunks.append({"path": rel, "content": f"[Fragmento de {rel}: líneas {first} a {last} de {total}]\n{body}"})
+
+    for number, line in enumerate(lines, start=1):
+        pieces = [line]
+        if utf8_len(line) > room:
+            pieces, piece = [], ""
+            for ch in line:
+                if utf8_len(piece) + utf8_len(ch) > room:
+                    pieces.append(piece)
+                    piece = ""
+                piece += ch
+            pieces.append(piece)
+        for k, piece in enumerate(pieces):
+            cost = utf8_len(piece) + 1
+            if current and size + cost > room:
+                close(number - 1 if k == 0 else number)
+                current, size, first = [], 0, number
+            current.append(piece)
+            size += cost
+    close(total)
+    return chunks
+
+
 def review_parts(target, review):
-    """Arma las partes como las estima GestivaPro: por carpeta de primer nivel, cortando cada `part_chars` caracteres."""
+    """Arma las partes como las estima GestivaPro: por carpeta de primer nivel, cortando cada `part_chars` bytes. Un
+    archivo más grande que eso se parte por líneas (runner 1.3.0): antes iba solo en su parte y GestivaPro la rechazaba."""
     folders = [f.strip("/") for f in review.get("folders") or []]
     max_bytes = int(review.get("max_file_bytes", 200000))
     part_chars = int(review.get("part_chars", 60000))
@@ -845,11 +888,14 @@ def review_parts(target, review):
     for top in sorted(by_dir):
         current, size = [], 0
         for f in by_dir[top]:
-            if current and (size + len(f["content"]) > part_chars or len(current) >= 150):
-                parts.append(current)
-                current, size = [], 0
-            current.append(f)
-            size += len(f["content"])
+            pieces = split_large(f["path"], f["content"], part_chars) if utf8_len(f["content"]) > part_chars else [f]
+            for piece in pieces:
+                piece_size = utf8_len(piece["content"])
+                if current and (size + piece_size > part_chars or len(current) >= 150):
+                    parts.append(current)
+                    current, size = [], 0
+                current.append(piece)
+                size += piece_size
         if current:
             parts.append(current)
     return parts

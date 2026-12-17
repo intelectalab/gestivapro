@@ -13,6 +13,8 @@ Reglas:
   lo reportas como sospecha.
 - Solo reportas lo que ves en estos archivos. Si te falta contexto, lo dices en la evidencia y bajas la certeza.
 - Tú no apruebas ni rechazas: solo observas.
+- Un archivo grande puede venir partido: empieza con «[Fragmento de RUTA: líneas X a Y de Z]». En «file» pones solo RUTA, y en
+  «line» la línea real del archivo (la primera línea del fragmento es la X). Lo que no ves puede estar en otro fragmento.
 
 Responde SOLO con un objeto JSON, sin texto antes ni después:
 {"requirements": [{"key": "PCL-12", "status": "cubierto|parcial", "evidence": "qué lo muestra", "file": "ruta"}],
