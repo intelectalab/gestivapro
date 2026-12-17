@@ -292,6 +292,7 @@ const SEC_LEAD = [
     'La prioridad sube si la vulnerabilidad está en KEV, si su probabilidad de explotación (EPSS) es de 10 % o más, o si el activo es de criticidad Alta o Crítica. Cada hallazgo guarda el motivo.',
   ], 'seguridad'),
   P('Activos', [
+    'Un servidor se registra con su nombre o su IP pública (sin https:// ni puerto). Desde fuera, el runner de servidores busca los puertos abiertos (naabu) y los servicios con vulnerabilidades conocidas (Nuclei): necesita la carta del dueño y «Verificar servidor», y en el perfil eliges la intensidad, suave de fábrica o completa con la política de pruebas activas. Desde dentro, «Script del servidor» baja un script que se corre como root con el token del CI: Trivy revisa los paquetes del sistema y Lynis la configuración. De fábrica se revisa cada lunes a las 02:00.',
     'Registra lo que se evalúa: el repositorio, las direcciones web, las imágenes de contenedor o un ZIP con el código de una entrega.',
     'Una dirección web solo se escanea con ZAP si tiene la carta de autorización del dueño vigente (PDF). Cuando vence, ZAP se deshabilita hasta que subas otra.',
     'Además de la carta, ZAP pide verificar el dominio: con «Verificar dominio» ves un código para poner en un registro DNS TXT del mismo nombre o en el archivo /.well-known/gestivapro-verificacion.txt del sitio. Se vuelve a revisar cada 30 días y cada nombre se verifica aparte. Los sitios que ya estaban registrados tienen 30 días de plazo.',

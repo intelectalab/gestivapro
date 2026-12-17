@@ -38,9 +38,9 @@ const TABS = [
   { slug: 'correcciones', label: 'Correcciones IA', title: 'Correcciones con IA' },
 ] as { slug: string; label: string; title: string; sprint?: string }[]
 
-export type Kind = 'repo' | 'url' | 'image' | 'zip' | 'api' | 'movil' | 'nube'
-const KIND: Record<Kind, string> = { repo: 'Repositorio', url: 'Dirección web (DAST)', image: 'Imagen de contenedor', zip: 'Archivo ZIP', api: 'API (OpenAPI)', movil: 'App móvil (APK o IPA)', nube: 'Nube (AWS, Azure o Google Cloud)' }
-const KIND_SHORT: Record<Kind, string> = { repo: 'Repositorio', url: 'URL', image: 'Imagen', zip: 'ZIP', api: 'API', movil: 'App móvil', nube: 'Nube' }
+export type Kind = 'repo' | 'url' | 'image' | 'zip' | 'api' | 'movil' | 'nube' | 'servidor'
+const KIND: Record<Kind, string> = { repo: 'Repositorio', url: 'Dirección web (DAST)', image: 'Imagen de contenedor', zip: 'Archivo ZIP', api: 'API (OpenAPI)', movil: 'App móvil (APK o IPA)', nube: 'Nube (AWS, Azure o Google Cloud)', servidor: 'Servidor (nombre o IP pública)' }
+const KIND_SHORT: Record<Kind, string> = { repo: 'Repositorio', url: 'URL', image: 'Imagen', zip: 'ZIP', api: 'API', movil: 'App móvil', nube: 'Nube', servidor: 'Servidor' }
 const REF: Record<Kind, [string, string]> = {
   repo: ['URL del repositorio', 'https://github.com/pcl/portal-pagos'],
   url: ['Dirección web', 'https://qa.pagos-pcl.pe'],
@@ -49,9 +49,10 @@ const REF: Record<Kind, [string, string]> = {
   api: ['Dirección base de la API (https)', 'https://qa.pagos-pcl.pe/api'],
   movil: ['Nombre del archivo de la app', 'pcl-pagos-2.4.apk'],
   nube: ['Proveedor y cuenta', 'aws:123456789012'],
+  servidor: ['Nombre o IP pública del servidor', 'api.pagos-pcl.pe o 203.0.113.10'],
 }
-/** Activos que se prueban en vivo: necesitan la carta de autorización del dueño. */
-export const NEEDS_LETTER: Kind[] = ['url', 'api']
+/** Activos que se prueban en vivo: necesitan la carta de autorización del dueño (D-SRV-4: también el servidor). */
+export const NEEDS_LETTER: Kind[] = ['url', 'api', 'servidor']
 /** Activos que llevan un archivo subido: ZIP del código, definición OpenAPI o APK/IPA. */
 export const WITH_FILE: Kind[] = ['zip', 'api', 'movil']
 const FILE_LABEL: Partial<Record<Kind, { title: string; field: string; accept: string; new: string; change: string }>> = {
@@ -70,10 +71,12 @@ const ENGINES: Record<string, string> = {
   zap_api: 'ZAP de API · prueba cada ruta de la definición OpenAPI (con carta vigente)',
   mobsf: 'MobSF · analiza la app APK o IPA; el archivo se borra al terminar',
   prowler: 'Prowler · configuración de la nube con credenciales de solo lectura',
+  naabu: 'naabu · puertos abiertos desde internet (base de datos, Redis, escritorio remoto…)',
+  nuclei: 'Nuclei · servicios con vulnerabilidades conocidas y mala configuración',
 }
-const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'], api: ['zap_api'], movil: ['mobsf'], nube: ['prowler'] }
+const ENGINES_FOR: Record<Kind, string[]> = { url: ['zap'], image: ['trivy', 'syft'], repo: ['opengrep', 'gitleaks', 'trivy', 'syft'], zip: ['opengrep', 'gitleaks', 'trivy', 'syft'], api: ['zap_api'], movil: ['mobsf'], nube: ['prowler'], servidor: ['naabu', 'nuclei'] }
 const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Corriendo', 'baja'], procesando: ['Procesando', 'baja'], terminado: ['Terminado', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Cancelado', 'gris'] }
-const SOURCE: Record<string, string> = { ci: 'CI', subido: 'Subido', manual: 'Manual', diario: 'Diario', semanal: 'Semanal' }
+const SOURCE: Record<string, string> = { ci: 'CI', subido: 'Subido', manual: 'Manual', diario: 'Diario', semanal: 'Semanal', servidor: 'Desde el servidor' }
 
 export type Asset = {
   id: number
@@ -192,7 +195,7 @@ function SummaryTab() {
   }
 
   const cols: Column<Summary['assets'][number]>[] = [
-    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{NEEDS_LETTER.includes(a.kind) ? (a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
+    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{NEEDS_LETTER.includes(a.kind) ? (a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : a.kind === 'servidor' ? 'sin carta vigente: no se revisa desde fuera' : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
     { key: 't', title: 'Tipo', render: (a) => KIND[a.kind] },
     { key: 'c', title: 'Criticidad', render: (a) => <Chip tone={LEVEL[a.criticality][1]}>{LEVEL[a.criticality][0]}</Chip> },
     { key: 'u', title: 'Último escaneo', render: (a) => (a.last ? <>{when(a.last.finished_at)}<div className="muted" style={{ fontSize: 12 }}>{a.last.summary?.motores?.join(', ')}</div></> : <span className="muted">Nunca</span>) },
@@ -249,7 +252,7 @@ type AssetsData = { assets: (Asset & { last_scan_at: string | null; profile: Pro
 function AssetsTab() {
   const { project } = useProject()
   const { data, reload, error, loading } = useApi<AssetsData>(`/proyectos/${project.key}/seguridad/activos`)
-  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds' | 'domain' | 'policy' | 'session'; asset: Asset }>(null)
+  const [modal, setModal] = useState<null | { type: 'new' } | { type: 'letter' | 'file' | 'creds' | 'domain' | 'policy' | 'session' | 'script'; asset: Asset }>(null)
   const [toast, setToast] = useState<string | null>(null)
   const done = (m: string) => { setModal(null); setToast(m); void reload() }
 
@@ -258,11 +261,11 @@ function AssetsTab() {
     if (!NEEDS_LETTER.includes(a.kind) || !a.authorization) return <span className="muted">No aplica</span>
     const domain = a.domain && (
       <div className="muted" style={{ fontSize: 12 }}>
-        {a.domain.verified ? `Dominio verificado (${a.domain.method === 'dns' ? 'DNS' : 'archivo'})` : a.domain.allows_scan && a.domain.grace_until ? `Dominio sin verificar · plazo hasta ${dateEs(a.domain.grace_until)}` : 'Dominio sin verificar: ZAP bloqueado'}
+        {a.domain.verified ? `${a.kind === 'servidor' ? 'Servidor' : 'Dominio'} verificado (${a.domain.method === 'dns' ? 'DNS' : 'archivo'})` : a.domain.allows_scan && a.domain.grace_until ? `Dominio sin verificar · plazo hasta ${dateEs(a.domain.grace_until)}` : a.kind === 'servidor' ? 'Servidor sin verificar: no se revisa desde fuera' : 'Dominio sin verificar: ZAP bloqueado'}
       </div>
     )
     if (a.authorization.valid) return <><Chip tone={a.domain && !a.domain.allows_scan ? 'media' : 'ok'}>Vigente · {dateEs(a.authorization.expires_on)}</Chip>{domain}</>
-    return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>ZAP deshabilitado</div></>
+    return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>{a.kind === 'servidor' ? 'No se revisa desde fuera' : 'ZAP deshabilitado'}</div></>
   }
 
   const cols: Column<AssetsData['assets'][number]>[] = [
@@ -270,7 +273,7 @@ function AssetsTab() {
     { key: 't', title: 'Tipo', render: (a) => KIND_SHORT[a.kind] },
     { key: 'c', title: 'Criticidad', render: (a) => LEVEL[a.criticality][0] },
     { key: 'e', title: 'Entorno', render: (a) => (a.environment ? ENV[a.environment] : '—') },
-    { key: 'z', title: 'Autorización DAST', render: auth },
+    { key: 'z', title: 'Autorización', render: auth },
     { key: 'o', title: 'Abiertos', render: (a) => a.open },
     { key: 'u', title: 'Último escaneo', render: (a) => (a.last_scan_at ? when(a.last_scan_at) : '—') },
     {
@@ -281,7 +284,8 @@ function AssetsTab() {
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Link className="btn s" to={`/proyectos/${project.key}/seguridad/escaneos?activo=${a.id}`}>Perfil</Link>
             {data?.can.manage && NEEDS_LETTER.includes(a.kind) && <Button small onClick={() => setModal({ type: 'letter', asset: a })}>{a.authorization?.has ? 'Renovar carta' : 'Subir carta'}</Button>}
-            {data?.can.manage && a.domain && !a.internal && <Button small onClick={() => setModal({ type: 'domain', asset: a })}>{a.domain.verified ? 'Dominio' : 'Verificar dominio'}</Button>}
+            {data?.can.manage && a.domain && !a.internal && <Button small onClick={() => setModal({ type: 'domain', asset: a })}>{a.kind === 'servidor' ? (a.domain.verified ? 'Verificación' : 'Verificar servidor') : a.domain.verified ? 'Dominio' : 'Verificar dominio'}</Button>}
+            {data?.can.manage && a.kind === 'servidor' && <Button small onClick={() => setModal({ type: 'script', asset: a })}>Script del servidor</Button>}
             {NEEDS_LETTER.includes(a.kind) && !a.internal && <Button small onClick={() => setModal({ type: 'policy', asset: a })}>Política</Button>}
             {a.kind === 'url' && !a.internal && <Button small onClick={() => setModal({ type: 'session', asset: a })}>Sesión de ZAP</Button>}
             {data?.can.manage && WITH_FILE.includes(a.kind) && <Button small onClick={() => setModal({ type: 'file', asset: a })}>{a.file?.has ? FILE_LABEL[a.kind]?.change : FILE_LABEL[a.kind]?.new}</Button>}
@@ -295,7 +299,7 @@ function AssetsTab() {
   return (
     <SecurityShell
       slug="activos"
-      intro="Lo que se evalúa: repositorios, imágenes, direcciones web, archivos ZIP, API, apps móviles y nube. Una dirección web o una API solo se escanea con la carta de autorización del dueño vigente."
+      intro="Lo que se evalúa: repositorios, imágenes, direcciones web, archivos ZIP, API, apps móviles, nube y servidores. Una dirección web, una API o un servidor solo se revisa desde fuera con la carta de autorización del dueño vigente."
       actions={data?.can.manage ? <Button variant="accent" onClick={() => setModal({ type: 'new' })}>+ Nuevo activo</Button> : <></>}
     >
       <Card title="Activos">
@@ -305,6 +309,7 @@ function AssetsTab() {
       {modal && (modal.type === 'letter' || modal.type === 'file') && <FileModal kind={modal.type} asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'creds' && <CredentialsModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'domain' && <DomainModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'script' && <ServerScriptModal asset={modal.asset} onClose={() => setModal(null)} />}
       {modal?.type === 'session' && <ZapSessionModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'policy' && <PolicyModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
       <Toast message={toast} onDone={() => setToast(null)} />
@@ -340,6 +345,7 @@ function NewAssetModal({ repo, onClose, onDone }: { repo: AssetsData['repository
       {v.kind === 'api' && <Notice tone="info">Después de guardar, sube la definición OpenAPI y la carta de autorización. ZAP prueba cada ruta de la API, no solo las páginas.</Notice>}
       {v.kind === 'movil' && <Notice tone="info">Después de guardar, sube el APK o IPA (hasta 150 MB). Se analiza con MobSF dentro del servidor y el archivo se borra al terminar.</Notice>}
       {v.kind === 'nube' && <Notice tone="info">Escribe aws:, azure: o gcp: y la cuenta. Después guarda credenciales de solo lectura: se guardan cifradas y solo se usan durante el escaneo.</Notice>}
+      {v.kind === 'servidor' && <Notice tone="info">Escribe solo el nombre o la IP pública, sin https:// ni puerto. Se revisa de dos formas: desde fuera (puertos abiertos y servicios con vulnerabilidades conocidas), con la carta del dueño y la verificación; y desde dentro, con un script que corre en el servidor (paquetes del sistema y configuración). Los servidores internos solo se revisan desde dentro.</Notice>}
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
     </Modal>
   )
@@ -516,6 +522,30 @@ function ScansTab() {
   )
 }
 
+/** D-SRV-2 · Script para revisar el servidor desde dentro (Trivy y Lynis), con el token del CI del proyecto. */
+function ServerScriptModal({ asset, onClose }: { asset: Asset; onClose: () => void }) {
+  const { project } = useProject()
+  const url = `/api/proyectos/${project.key}/seguridad/activos/${asset.id}/script-servidor`
+  const file = `gestivapro-servidor-${asset.id}.sh`
+  return (
+    <Modal title={`Revisar desde dentro · ${asset.name}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cerrar</Button><a className="btn p" href={url} download>Bajar el script</a></>}>
+      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Sirve también para servidores internos, que no se pueden revisar desde fuera. El script corre en el propio servidor:</p>
+      <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5 }}>
+        <li><b>Trivy</b> revisa los paquetes del sistema con vulnerabilidades conocidas (CVE).</li>
+        <li><b>Lynis</b> revisa la configuración y el endurecimiento (SSH, contraseñas, cortafuegos…).</li>
+        <li>Solo envía esos dos informes: ni claves ni archivos del servidor.</li>
+      </ul>
+      <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 8, fontSize: 13.5 }}>
+        <li>Instala Lynis (<code>apt install lynis</code> o <code>dnf install lynis</code>) y Trivy (<a href="https://trivy.dev/latest/getting-started/installation/" target="_blank" rel="noreferrer">instrucciones</a>).</li>
+        <li>Crea un token en <Link to={`/proyectos/${project.key}/seguridad/ci`}>Conectar CI</Link>: solo sirve para enviar resultados.</li>
+        <li>Baja el script, cópialo al servidor y córrelo como root:<pre className="code-block" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0 0' }}>{`sudo GESTIVAPRO_TOKEN='tfc_…' bash ${file}`}</pre></li>
+        <li>Para repetirlo cada semana, ponlo en el cron del servidor con el token en un archivo que solo lea root.</li>
+      </ol>
+      <span className="muted" style={{ fontSize: 12.5 }}>El resultado aparece en el historial de escaneos como «Desde el servidor».</span>
+    </Modal>
+  )
+}
+
 /** S26 (SEC-16): cómo verificar el dominio de un sitio o API antes de usar ZAP. */
 function DomainModal({ asset, onClose, onDone }: { asset: Asset; onClose: () => void; onDone: (m: string) => void }) {
   const { project } = useProject()
@@ -523,8 +553,8 @@ function DomainModal({ asset, onClose, onDone }: { asset: Asset; onClose: () => 
   const d = asset.domain
   if (!d) return null
   return (
-    <Modal title={`Verificar dominio · ${d.host}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cerrar</Button><Button variant="primary" disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/dominio`)).data.message; onDone(m); return m })}>{form.busy ? 'Comprobando…' : 'Comprobar ahora'}</Button></>}>
-      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Demuestra que el sitio es tuyo (o de tu cliente) antes de atacarlo con ZAP. Usa una de las dos formas; se vuelve a revisar sola cada 30 días. Cada nombre se verifica aparte: <b>{d.host}</b> no cubre sus subdominios.</p>
+    <Modal title={`${asset.kind === 'servidor' ? 'Verificar servidor' : 'Verificar dominio'} · ${d.host}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cerrar</Button><Button variant="primary" disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.post<{ message: string }>(`/proyectos/${project.key}/seguridad/activos/${asset.id}/dominio`)).data.message; onDone(m); return m })}>{form.busy ? 'Comprobando…' : 'Comprobar ahora'}</Button></>}>
+      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{asset.kind === 'servidor' ? 'Demuestra que el servidor es tuyo (o de tu cliente) antes de revisarlo desde fuera. Si es una IP, usa el archivo: se busca por https y, si no hay, por http.' : 'Demuestra que el sitio es tuyo (o de tu cliente) antes de atacarlo con ZAP.'} Usa una de las dos formas; se vuelve a revisar sola cada 30 días. Cada nombre se verifica aparte: <b>{d.host}</b> no cubre sus subdominios.</p>
       <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 8, fontSize: 13.5 }}>
         <li>Registro DNS de tipo <b>TXT</b> en <code>{d.host}</code> con este valor:<pre className="code-block" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0 0' }}>{d.token}</pre></li>
         <li>O un archivo de texto con ese mismo valor en:<pre className="code-block" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0 0' }}>{d.file}</pre></li>
@@ -628,6 +658,11 @@ function ProfileCard({ asset, assets, can, onPick, onSaved, onQueued, ai, onAiSt
         {asset.kind === 'url' && (
           <SelectField label="Modo de ZAP" value={v.zap_mode} disabled={!can.manage} onChange={(e) => setV({ ...v, zap_mode: e.target.value })}>
             <option value="pasivo">Pasivo (rápido, solo observa)</option><option value="activo">Activo (completo, envía ataques de prueba)</option>
+          </SelectField>
+        )}
+        {asset.kind === 'servidor' && (
+          <SelectField label="Intensidad" value={v.zap_mode} disabled={!can.manage} onChange={(e) => setV({ ...v, zap_mode: e.target.value })}>
+            <option value="pasivo">Suave (1000 puertos comunes, sin pruebas intrusivas)</option><option value="activo">Completa (todos los puertos; pide la política de pruebas activas)</option>
           </SelectField>
         )}
       </div>

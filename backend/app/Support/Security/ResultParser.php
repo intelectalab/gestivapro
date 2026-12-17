@@ -15,6 +15,24 @@ class ResultParser
 {
     public const FORMATS = ['sarif', 'trivy', 'zap', 'cyclonedx', 'spdx', 'mobsf', 'prowler'];
 
+    /** Hasta cuánto del informe de Lynis se lee (uno normal pesa unos 60 KB). */
+    public const LYNIS_MAX_BYTES = 2_000_000;
+
+    /**
+     * D-SRV-2 · Puertos que no deberían verse desde internet: [servicio, gravedad]. 22, 80 y 443 son normales y no
+     * dan hallazgo; cualquier otro puerto abierto queda como «baja» para que alguien confirme que debe estar expuesto.
+     */
+    public const RISKY_PORTS = [
+        21 => ['FTP', 'media'], 23 => ['Telnet', 'alta'], 111 => ['rpcbind', 'media'], 135 => ['RPC de Windows', 'alta'], 139 => ['NetBIOS', 'alta'],
+        445 => ['SMB (archivos de Windows)', 'alta'], 1433 => ['SQL Server', 'alta'], 1521 => ['Oracle', 'alta'], 2049 => ['NFS', 'alta'],
+        2375 => ['API de Docker sin cifrar', 'critica'], 2376 => ['API de Docker', 'alta'], 3306 => ['MySQL o MariaDB', 'alta'], 3389 => ['Escritorio remoto (RDP)', 'alta'],
+        5432 => ['PostgreSQL', 'alta'], 5601 => ['Kibana', 'media'], 5900 => ['VNC', 'alta'], 5984 => ['CouchDB', 'alta'], 6379 => ['Redis', 'alta'],
+        6443 => ['API de Kubernetes', 'media'], 8086 => ['InfluxDB', 'media'], 9200 => ['Elasticsearch', 'alta'], 9300 => ['Elasticsearch (nodos)', 'alta'],
+        10250 => ['Kubelet', 'critica'], 11211 => ['Memcached', 'alta'], 15672 => ['Panel de RabbitMQ', 'media'], 27017 => ['MongoDB', 'alta'],
+    ];
+
+    public const NORMAL_PORTS = [22, 80, 443];
+
     private const SEVERITY_WORDS = ['critical' => 'critica', 'high' => 'alta', 'medium' => 'media', 'moderate' => 'media', 'low' => 'baja', 'info' => 'baja', 'informational' => 'baja', 'unknown' => 'baja', 'negligible' => 'baja'];
 
     /**
@@ -24,6 +42,10 @@ class ResultParser
      */
     public static function detect(string $content): array
     {
+        // D-SRV-2: el informe de Lynis es texto «clave=valor» (lynis-report.dat), no JSON.
+        if (self::isLynis($content)) {
+            return ['format' => 'lynis', 'data' => ['raw' => substr($content, 0, self::LYNIS_MAX_BYTES)]];
+        }
         $data = json_decode($content, true, 256);
         if (! is_array($data)) {
             throw new ParseException('El archivo no es un JSON válido.');
@@ -42,10 +64,12 @@ class ResultParser
             isset($data['evalId'], $data['results']) && is_array($data['results']) => 'promptfoo',
             // S35 (SEC-21): el runner informa si la sesión de ZAP se mantuvo.
             isset($data['gestivapro_zap_session']) && is_array($data['gestivapro_zap_session']) => 'zap_session',
+            // D-SRV-2: el runner «servidores» junta los puertos abiertos (naabu) y lo que encontró Nuclei.
+            isset($data['gestivapro_server']) && is_array($data['gestivapro_server']) => 'servidor',
             default => null,
         };
         if ($format === null) {
-            throw new ParseException('No reconocemos el formato. Se aceptan SARIF 2.1, JSON de Trivy, JSON de ZAP, CycloneDX, SPDX, JSON de MobSF, JSON OCSF de Prowler y la salida de promptfoo del runner de IA.');
+            throw new ParseException('No reconocemos el formato. Se aceptan SARIF 2.1, JSON de Trivy, JSON de ZAP, CycloneDX, SPDX, JSON de MobSF, JSON OCSF de Prowler, el informe de Lynis (lynis-report.dat) y la salida de los runners de IA y de servidores.');
         }
 
         return ['format' => $format, 'data' => $data];
@@ -146,6 +170,8 @@ class ResultParser
             'mobsf' => self::mobsf($data),
             'prowler' => self::prowler($data),
             'promptfoo' => ['engine' => 'llm_probe', 'findings' => [], 'components' => 0, 'llm' => self::promptfoo($data)],
+            'servidor' => self::server($data['gestivapro_server']),
+            'lynis' => self::lynis((string) ($data['raw'] ?? '')),
             'zap_session' => ['engine' => 'zap', 'findings' => [], 'components' => 0, 'session' => ['lost' => (bool) ($data['gestivapro_zap_session']['lost'] ?? true), 'detail' => mb_substr((string) ($data['gestivapro_zap_session']['detail'] ?? ''), 0, 300)]],
         };
     }
@@ -481,6 +507,112 @@ class ResultParser
         }
 
         return ['engine' => 'prowler', 'findings' => $findings, 'components' => 0];
+    }
+
+    /** ¿Es un informe de Lynis? Empieza con su cabecera o trae sus claves propias. */
+    public static function isLynis(string $content): bool
+    {
+        $head = substr($content, 0, 4000);
+
+        return ! str_starts_with(ltrim($head), '{') && ! str_starts_with(ltrim($head), '[')
+            && (str_contains($head, '# Lynis Report') || preg_match('/^(lynis_version|report_version_major)=/m', $head) === 1);
+    }
+
+    /**
+     * D-SRV-2 · Revisión del servidor desde fuera: un hallazgo por puerto que no debería verse desde internet (o «baja»
+     * para cualquier puerto no habitual) y uno por cada resultado de Nuclei (los informativos no cuentan).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{engine: string, engines: list<string>, findings: list<array<string, mixed>>, components: int}
+     */
+    private static function server(array $data): array
+    {
+        $host = Str::limit(strtolower((string) ($data['host'] ?? '')), 250, '');
+        $findings = [];
+        foreach (array_slice((array) ($data['ports'] ?? []), 0, 2000) as $p) {
+            $port = (int) ($p['port'] ?? 0);
+            if ($port < 1 || $port > 65535 || in_array($port, self::NORMAL_PORTS, true)) {
+                continue;
+            }
+            [$service, $severity] = self::RISKY_PORTS[$port] ?? [null, 'baja'];
+            $findings[] = [
+                'category' => 'servidor',
+                'engine' => 'naabu',
+                'rule_id' => 'puerto-'.$port,
+                'title' => $service ? "Puerto {$port} ({$service}) abierto a internet" : "Puerto {$port} abierto a internet",
+                'severity' => $severity,
+                'cwe' => 'CWE-200',
+                'location' => Str::limit("{$host}:{$port}", 500, ''),
+                'description' => $service
+                    ? "{$service} responde desde internet en el puerto {$port}. Estos servicios no deberían estar expuestos: ciérralo en el cortafuegos o déjalo solo para direcciones de confianza (o una VPN)."
+                    : "El puerto {$port} responde desde internet. Confirma que debe estar abierto; si no, ciérralo en el cortafuegos.",
+                'fingerprint' => hash('sha256', implode('|', ['servidor', 'puerto', $host, (string) $port])),
+            ];
+        }
+        foreach (array_slice((array) ($data['nuclei'] ?? []), 0, 2000) as $n) {
+            if (! is_array($n)) {
+                continue;
+            }
+            $info = (array) ($n['info'] ?? []);
+            $severity = strtolower((string) ($info['severity'] ?? 'info'));
+            if (in_array($severity, ['info', 'unknown', ''], true)) {
+                continue; // detección de tecnología: no es una vulnerabilidad
+            }
+            $class = (array) ($info['classification'] ?? []);
+            $cves = array_values(array_filter((array) ($class['cve-id'] ?? []), fn ($c) => preg_match('/^CVE-\d{4}-\d{4,}$/i', (string) $c) === 1));
+            $template = (string) ($n['template-id'] ?? 'nuclei');
+            $where = (string) ($n['matched-at'] ?? $n['host'] ?? $host);
+            $findings[] = [
+                'category' => 'servidor',
+                'engine' => 'nuclei',
+                'rule_id' => Str::limit($template, 190, ''),
+                'title' => self::text($info['name'] ?? $template, 250),
+                'severity' => self::word($severity),
+                'cwe' => self::cwe((array) ($class['cwe-id'] ?? [])),
+                'cve' => $cves ? strtoupper((string) $cves[0]) : null,
+                'cvss' => isset($class['cvss-score']) && is_numeric($class['cvss-score']) ? round((float) $class['cvss-score'], 1) : null,
+                'location' => Str::limit($where, 500, '') ?: null,
+                'description' => self::text(trim(($info['description'] ?? '').' '.($info['remediation'] ?? '')), 2000),
+                'fingerprint' => hash('sha256', implode('|', ['servidor', 'nuclei', $template, $where])),
+            ];
+        }
+
+        // Solo cuentan (y cierran lo que ya no ven) los motores que terminaron bien: si naabu falló, no se cierran puertos.
+        $completed = array_values(array_intersect(['naabu', 'nuclei'], (array) ($data['completed'] ?? ['naabu', 'nuclei'])));
+
+        return ['engine' => $completed[0] ?? 'nuclei', 'engines' => $completed, 'findings' => array_values(array_filter($findings, fn ($f) => in_array($f['engine'], $completed, true))), 'components' => 0];
+    }
+
+    /**
+     * D-SRV-2 · Revisión del servidor desde dentro con Lynis: cada «warning[]» es un hallazgo «media» y cada
+     * «suggestion[]», uno «baja». Formato de cada línea: PRUEBA|texto|detalle|solución|.
+     *
+     * @return array{engine: string, findings: list<array<string, mixed>>, components: int}
+     */
+    private static function lynis(string $raw): array
+    {
+        $host = preg_match('/^hostname=(.+)$/m', $raw, $m) === 1 ? Str::limit(trim($m[1]), 200, '') : '';
+        $findings = [];
+        preg_match_all('/^(warning|suggestion)\[\]=(.*)$/m', $raw, $rows, PREG_SET_ORDER);
+        foreach (array_slice($rows, 0, 2000) as [, $type, $line]) {
+            $parts = array_map('trim', explode('|', $line));
+            $test = Str::limit(preg_replace('/[^A-Za-z0-9_-]/', '', $parts[0] ?? '') ?: 'lynis', 60, '');
+            $text = $parts[1] ?? '';
+            $detail = ($parts[2] ?? '-') === '-' ? '' : ($parts[2] ?? '');
+            $solution = ($parts[3] ?? '-') === '-' ? '' : ($parts[3] ?? '');
+            $findings[] = [
+                'category' => 'servidor',
+                'engine' => 'lynis',
+                'rule_id' => $test,
+                'title' => self::text($text !== '' ? $text : "Prueba {$test} de Lynis", 250),
+                'severity' => $type === 'warning' ? 'media' : 'baja',
+                'location' => Str::limit(trim($host.($detail !== '' ? ' · '.$detail : '')), 500, '') ?: null,
+                'description' => self::text(trim(($type === 'warning' ? 'Lynis lo marca como advertencia. ' : 'Lynis lo sugiere para endurecer el servidor. ').$solution.' (prueba '.$test.', ver https://cisofy.com/lynis/controls/'.$test.'/)'), 2000),
+                'fingerprint' => hash('sha256', implode('|', ['servidor', 'lynis', $host, $test, $detail])),
+            ];
+        }
+
+        return ['engine' => 'lynis', 'findings' => $findings, 'components' => 0];
     }
 
     private static function sarifSeverity(array $result, array $rule): string

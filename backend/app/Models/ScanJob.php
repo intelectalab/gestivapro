@@ -12,7 +12,7 @@ class ScanJob extends Model
 {
     use BelongsToOrg;
 
-    public const SOURCES = ['ci', 'subido', 'manual', 'diario', 'semanal'];
+    public const SOURCES = ['ci', 'subido', 'manual', 'diario', 'semanal', 'servidor']; // D-SRV-2: «servidor» = subido desde dentro del servidor
 
     protected $fillable = ['project_id', 'asset_id', 'source', 'status', 'engines', 'zap_mode', 'timeout_min', 'runner_id', 'requested_by', 'ci_token_id', 'commit_sha', 'branch', 'scope', 'pr_number', 'source_branch', 'branch_diff', 'stop_requested_at', 'stop_requested_by', 'with_session', 'attempts', 'summary', 'log', 'error', 'queued_at', 'started_at', 'finished_at'];
 

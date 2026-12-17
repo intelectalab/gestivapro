@@ -608,6 +608,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                     Route::patch('/activos/{asset}', [SecurityController::class, 'updateAsset'])->whereNumber('asset')->name('api.security.assets.update');
                     Route::post('/activos/{asset}/carta', [SecurityController::class, 'uploadAuthorization'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.letter');
                     Route::get('/activos/{asset}/carta', [SecurityController::class, 'downloadAuthorization'])->whereNumber('asset')->name('api.security.assets.letter.download');
+                    // D-SRV-2 · Script para revisar un servidor desde dentro (Trivy y Lynis)
+                    Route::get('/activos/{asset}/script-servidor', [SecurityController::class, 'serverScript'])->whereNumber('asset')->name('api.security.assets.server_script');
                     Route::post('/activos/{asset}/archivo', [SecurityController::class, 'uploadZip'])->whereNumber('asset')->middleware('throttle:10,1')->name('api.security.assets.zip');
                     Route::put('/activos/{asset}/perfil', [SecurityController::class, 'updateProfile'])->whereNumber('asset')->name('api.security.assets.profile');
                     Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');

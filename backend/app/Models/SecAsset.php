@@ -8,15 +8,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** Activo de seguridad de un proyecto: repositorio, dirección web (DAST), imagen de contenedor o archivo ZIP. */
+/** Activo de seguridad de un proyecto: repositorio, dirección web (DAST), imagen de contenedor, archivo ZIP o servidor. */
 class SecAsset extends Model
 {
     use BelongsToOrg;
 
-    public const KINDS = ['repo', 'url', 'image', 'zip', 'api', 'movil', 'nube'];
+    public const KINDS = ['repo', 'url', 'image', 'zip', 'api', 'movil', 'nube', 'servidor'];
 
-    /** Los que se prueban en vivo contra un servidor: necesitan la carta de autorización (S4-3, S13-1). */
-    public const NEEDS_LETTER = ['url', 'api'];
+    /** Los que se prueban en vivo contra un servidor: necesitan la carta de autorización (S4-3, S13-1, D-SRV-4). */
+    public const NEEDS_LETTER = ['url', 'api', 'servidor'];
+
+    /** Los que revisa ZAP (sitios y API); el servidor lo revisa el runner «servidores». */
+    public const WEB = ['url', 'api'];
 
     /** Los que llevan un archivo subido: ZIP del código, definición OpenAPI o APK/IPA. */
     public const WITH_FILE = ['zip', 'api', 'movil'];
@@ -50,6 +53,20 @@ class SecAsset extends Model
     public function findings(): HasMany
     {
         return $this->hasMany(Finding::class, 'asset_id');
+    }
+
+    /**
+     * Dirección con la que se revisa si es pública y se verifica: la del sitio o la API, o https://NOMBRE de un servidor
+     * (su referencia es un nombre o una IP, D-SRV-1).
+     */
+    public function targetUrl(): string
+    {
+        if ($this->kind !== 'servidor') {
+            return (string) $this->ref;
+        }
+        $host = trim((string) $this->ref, '[]');
+
+        return 'https://'.(filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[{$host}]" : $host);
     }
 
     /** Una dirección web solo se escanea con ZAP si tiene carta de autorización vigente. */

@@ -156,7 +156,7 @@ class RunnersController extends Controller
             'id' => $r->id,
             'name' => $r->name,
             'kind' => $r->kind,
-            'engines' => ScanRunner::ENGINES[$r->kind],
+            'engines' => ScanRunner::ENGINES[$r->kind] ?? [],
             'prefix' => $r->prefix,
             'scope' => $r->organization?->name,
             'status' => $r->status,

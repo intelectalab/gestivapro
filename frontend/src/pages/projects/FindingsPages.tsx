@@ -19,7 +19,7 @@ type Row = {
   id: number
   title: string
   where: string | null
-  category: 'sast' | 'secreto' | 'sca' | 'dast' | 'licencia' | 'pentest' | 'sospecha' | 'datos' | 'movil' | 'nube' | 'llm'
+  category: 'sast' | 'secreto' | 'sca' | 'dast' | 'licencia' | 'pentest' | 'sospecha' | 'datos' | 'movil' | 'nube' | 'llm' | 'servidor'
   priority: 'critica' | 'alta' | 'media' | 'baja'
   status: Status
   asset: string | null
@@ -45,8 +45,8 @@ const FINDING_STATUS: Record<Status, [string, ChipTone]> = {
   riesgo_aceptado: ['Riesgo aceptado', 'gris'],
 }
 const LEVEL: Record<Row['priority'], [string, ChipTone]> = { critica: ['Crítica', 'crit'], alta: ['Alta', 'alta'], media: ['Media', 'media'], baja: ['Baja', 'baja'] }
-const CATEGORY: Record<Row['category'], string> = { sast: 'Código', secreto: 'Secretos', sca: 'Dependencias', dast: 'Web (DAST)', licencia: 'Licencias', pentest: 'Pentest', sospecha: 'Dependencia sospechosa', datos: 'Datos personales', movil: 'App móvil', nube: 'Nube', llm: 'Apps con IA' }
-const ENGINE: Record<string, string> = { opengrep: 'Opengrep', gitleaks: 'Gitleaks', trivy: 'Trivy', zap: 'ZAP', syft: 'Syft', osv: 'OSV', licencias: 'Política de licencias', pentest: 'Pentest manual', dependencias: 'Revisión de dependencias', mobsf: 'MobSF', prowler: 'Prowler', zap_api: 'ZAP de API' }
+const CATEGORY: Record<Row['category'], string> = { sast: 'Código', secreto: 'Secretos', sca: 'Dependencias', dast: 'Web (DAST)', licencia: 'Licencias', pentest: 'Pentest', sospecha: 'Dependencia sospechosa', datos: 'Datos personales', movil: 'App móvil', nube: 'Nube', llm: 'Apps con IA', servidor: 'Servidor' }
+const ENGINE: Record<string, string> = { opengrep: 'Opengrep', gitleaks: 'Gitleaks', trivy: 'Trivy', zap: 'ZAP', syft: 'Syft', osv: 'OSV', licencias: 'Política de licencias', pentest: 'Pentest manual', dependencias: 'Revisión de dependencias', mobsf: 'MobSF', prowler: 'Prowler', zap_api: 'ZAP de API', naabu: 'naabu (puertos)', nuclei: 'Nuclei', lynis: 'Lynis' }
 const STATUS_FILTER: [string, string][] = [['abiertos', 'Abiertos'], ['todos', 'Todos'], ['nuevo', 'Nuevos'], ['en_correccion', 'En corrección'], ['corregido', 'Corregidos'], ['cerrado', 'Cerrados'], ['decididos', 'Falsos positivos y riesgos aceptados']]
 const POINTS = Array.from({ length: 14 }, (_, i) => `S${i + 1}`).concat('F1')
 const FILTERS = ['status', 'priority', 'category', 'asset_id', 'sla', 'point', 'q'] as const

@@ -36,6 +36,14 @@ use Illuminate\Validation\ValidationException;
  */
 class Scanning
 {
+    /** D-SRV-5 · Pedidos por segundo de la revisión suave y de la completa de un servidor. */
+    public const SERVER_RATE_SOFT = 50;
+
+    public const SERVER_RATE_FULL = 150;
+
+    /** Plantillas de Nuclei que no se usan en la revisión suave (no tumban ni cambian nada). */
+    public const SERVER_SOFT_EXCLUDE = ['dos', 'intrusive', 'fuzz', 'brute-force', 'bruteforce'];
+
     /** Días que se guardan los archivos originales de resultados (S4-8). Los hallazgos se conservan. */
     public const ARTIFACT_DAYS = 180;
 
@@ -49,6 +57,8 @@ class Scanning
             'api' => ['zap_api'],
             'movil' => ['mobsf'],
             'nube' => ['prowler'],
+            // D-SRV-2: desde fuera, puertos abiertos (naabu) y servicios con vulnerabilidades conocidas (Nuclei).
+            'servidor' => ['naabu', 'nuclei'],
             'image' => ['trivy', 'syft'],
             default => ['opengrep', 'gitleaks', 'trivy', 'syft'],
         };
@@ -68,10 +78,11 @@ class Scanning
         $problem = match (true) {
             ! $asset->active => 'Ese activo está retirado.',
             $engines === [] => 'El perfil del activo no tiene motores.',
+            $asset->kind === 'servidor' && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: el servidor no se revisa desde fuera hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del servidor: sin ella no se revisa desde fuera.',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
-            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($asset->ref)) !== null => $internal,
+            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($asset->targetUrl())) !== null => $internal,
             ($domain = DomainVerifier::problem($asset)) !== null => $domain,
-            ($active = DastPolicies::problem($asset, $asset->kind === 'url' ? ($profile?->zap_mode ?? 'pasivo') : null)) !== null => $active,
+            ($active = DastPolicies::problem($asset, in_array($asset->kind, ['url', 'servidor'], true) ? ($profile?->zap_mode ?? 'pasivo') : null)) !== null => $active,
             // S35-2: con sesión iniciada en producción, solo pasivo, salvo autorización vigente del líder.
             $asset->kind === 'url' && ($profile?->zap_mode ?? 'pasivo') === 'activo' && ($auth = ZapAuthProfile::where('asset_id', $asset->id)->where('enabled', true)->where('test_status', 'ok')->first()) && ! $auth->activeAllowed() => 'Con sesión iniciada en producción solo se escanea en pasivo. El escaneo activo lo autoriza el líder con un motivo (Activos › Sesión de ZAP).',
             $asset->kind === 'zip' && ! $asset->file_path => 'Primero sube el archivo ZIP del activo.',
@@ -96,7 +107,8 @@ class Scanning
             'source' => $source,
             'status' => 'en_cola',
             'engines' => $engines,
-            'zap_mode' => $asset->kind === 'url' ? ($profile?->zap_mode ?? 'pasivo') : null,
+            // En un servidor, «pasivo» es la revisión suave y «activo» la completa (D-SRV-5).
+            'zap_mode' => in_array($asset->kind, ['url', 'servidor'], true) ? ($profile?->zap_mode ?? 'pasivo') : null,
             'timeout_min' => $profile?->timeout_min ?? 30,
             'requested_by' => $by?->id,
             'branch' => $asset->kind === 'repo' ? ($asset->branch ?: null) : null,
@@ -122,10 +134,11 @@ class Scanning
             return DB::transaction(function () use ($runner): ?array {
                 $job = ScanJob::with('asset')->where('status', 'en_cola')
                     ->when($runner->org_id, fn ($q) => $q->where('org_id', $runner->org_id))
-                    // DAST: sitios y API (ZAP); nube: Prowler; código: lo demás (incluida la app móvil con MobSF).
+                    // DAST: sitios y API (ZAP); nube: Prowler; servidores: naabu y Nuclei; código: lo demás (incluida la app móvil con MobSF).
                     ->whereHas('asset', fn ($q) => match ($runner->kind) {
-                        'dast', 'ia' => $q->whereIn('kind', SecAsset::NEEDS_LETTER),
+                        'dast', 'ia' => $q->whereIn('kind', SecAsset::WEB),
                         'nube' => $q->where('kind', 'nube'),
+                        'serv' => $q->where('kind', 'servidor'),
                         default => $q->whereNotIn('kind', [...SecAsset::NEEDS_LETTER, 'nube']),
                     })
                     // S34: las pruebas de IA solo las toma el runner «ia» (y el DAST nunca las toma).
@@ -161,7 +174,7 @@ class Scanning
                     return null;
                 }
                 // S25 (SEC-16): el nombre pudo pasar a apuntar a una red interna mientras esperaba.
-                if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($job->asset->ref)) !== null) {
+                if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($job->asset->targetUrl())) !== null) {
                     $job->appendLog('No se ejecutó: '.$internal);
                     $job->forceFill(['status' => 'fallo', 'error' => 'La dirección es interna: no se escanea.', 'finished_at' => now()])->save();
 
@@ -262,7 +275,15 @@ class Scanning
             'api' => ['type' => 'api', 'url' => $asset->ref, 'spec' => "/api/runner/trabajos/{$job->id}/archivo", 'auth_header' => $asset->secret_encrypted ? Crypt::decryptString($asset->secret_encrypted) : null],
             'movil' => ['type' => 'movil', 'download' => "/api/runner/trabajos/{$job->id}/archivo", 'name' => $asset->meta['file_name'] ?? 'app.apk', 'sha256' => $asset->file_sha256],
             'nube' => ['type' => 'nube', 'provider' => $asset->meta['provider'] ?? 'aws', 'credentials' => $asset->secret_encrypted ? json_decode(Crypt::decryptString($asset->secret_encrypted), true) : null],
+            // D-SRV-5: suave = 1000 puertos comunes, sin pruebas intrusivas y con poco ritmo; completo = todos los puertos.
+            'servidor' => ['type' => 'servidor', 'host' => $asset->ref] + ($job->zap_mode === 'activo'
+                ? ['intensity' => 'completo', 'ports' => 'all', 'rate' => self::SERVER_RATE_FULL, 'exclude_tags' => ['dos']]
+                : ['intensity' => 'suave', 'ports' => 'top1000', 'rate' => self::SERVER_RATE_SOFT, 'exclude_tags' => self::SERVER_SOFT_EXCLUDE]),
         };
+        // El ritmo de la política de pruebas activas manda si es menor.
+        if ($asset->kind === 'servidor' && ($policy = DastPolicy::where('asset_id', $asset->id)->first()) && $policy->max_rps) {
+            $source['rate'] = min($source['rate'], (int) $policy->max_rps);
+        }
 
         // S31 (PEN-02): rutas, ritmo y tiempo máximo de las pruebas activas.
         if (DastPolicies::isActive($asset, $job->zap_mode) && ($policy = DastPolicy::where('asset_id', $asset->id)->first())) {

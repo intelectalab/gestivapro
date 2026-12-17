@@ -38,7 +38,7 @@ class DomainVerifier
 
     public static function host(SecAsset $asset): string
     {
-        return strtolower((string) parse_url($asset->ref, PHP_URL_HOST));
+        return $asset->kind === 'servidor' ? strtolower(trim((string) $asset->ref, '[]')) : strtolower((string) parse_url($asset->ref, PHP_URL_HOST));
     }
 
     /** ¿ZAP puede usarse hoy con este activo? */
@@ -59,6 +59,12 @@ class DomainVerifier
             return null;
         }
 
+        if ($asset->kind === 'servidor') {
+            return $asset->domain_error && $asset->domain_checked_at
+                ? 'La verificación del servidor falló ('.$asset->domain_error.'): no se revisa desde fuera hasta verificar de nuevo.'
+                : 'Falta verificar que el servidor es tuyo (registro DNS TXT o archivo en /.well-known/): sin eso no se revisa desde fuera.';
+        }
+
         return $asset->domain_error && $asset->domain_checked_at
             ? 'La verificación del dominio falló ('.$asset->domain_error.'): ZAP está bloqueado hasta verificar de nuevo.'
             : 'Falta verificar el dominio del sitio (registro DNS TXT o archivo en /.well-known/): sin eso no se usa ZAP.';
@@ -75,11 +81,11 @@ class DomainVerifier
         $host = self::host($asset);
         $result = ['ok' => false, 'method' => null, 'error' => null];
 
-        if ($host === '' || ($internal = PublicAddress::scanTargetProblem($asset->ref)) !== null) {
+        if ($host === '' || ($internal = PublicAddress::scanTargetProblem($asset->targetUrl())) !== null) {
             $result['error'] = $internal ?? 'la dirección no tiene nombre de servidor';
-        } elseif ($this->dnsHasToken($host, $asset->domain_token)) {
+        } elseif (! filter_var($host, FILTER_VALIDATE_IP) && $this->dnsHasToken($host, $asset->domain_token)) {
             $result = ['ok' => true, 'method' => 'dns', 'error' => null];
-        } elseif ($this->fileHasToken($host, $asset->domain_token)) {
+        } elseif ($this->fileHasToken($host, $asset->domain_token, $asset->kind === 'servidor')) {
             $result = ['ok' => true, 'method' => 'archivo', 'error' => null];
         } else {
             $result['error'] = 'no se encontró el código ni en el DNS TXT de '.$host.' ni en '.self::WELL_KNOWN;
@@ -104,15 +110,25 @@ class DomainVerifier
         return collect($records)->contains(fn (string $txt) => trim($txt, ' "') === $token);
     }
 
-    private function fileHasToken(string $host, string $token): bool
+    /**
+     * Un servidor puede no tener un certificado a su nombre (o ser una IP): se prueba https sin revisar el certificado y
+     * luego http. El código no es secreto: solo demuestra que quien lo puso controla el servidor (D-SRV-4).
+     */
+    private function fileHasToken(string $host, string $token, bool $server = false): bool
     {
-        try {
-            $response = Http::withOptions(['allow_redirects' => false])->timeout(10)->connectTimeout(5)
-                ->withHeaders(['User-Agent' => 'GestivaPro-Verificacion'])->get('https://'.$host.self::WELL_KNOWN);
-
-            return $response->successful() && str_contains(substr($response->body(), 0, 1000), $token);
-        } catch (Throwable) {
-            return false;
+        $target = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[{$host}]" : $host;
+        foreach ($server ? ['https', 'http'] : ['https'] as $scheme) {
+            try {
+                $response = Http::withOptions(['allow_redirects' => false, 'verify' => ! $server])->timeout(10)->connectTimeout(5)
+                    ->withHeaders(['User-Agent' => 'GestivaPro-Verificacion'])->get($scheme.'://'.$target.self::WELL_KNOWN);
+                if ($response->successful() && str_contains(substr($response->body(), 0, 1000), $token)) {
+                    return true;
+                }
+            } catch (Throwable) {
+                // se prueba la siguiente forma
+            }
         }
+
+        return false;
     }
 }

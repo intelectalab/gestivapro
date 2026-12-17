@@ -12,10 +12,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ScanRunner extends Model
 {
-    public const KINDS = ['codigo', 'dast', 'nube', 'ia']; // S34: «ia» corre promptfoo contra apps con IA
+    public const KINDS = ['codigo', 'dast', 'nube', 'ia', 'serv']; // S34: «ia» corre promptfoo contra apps con IA; D-SRV-7: «serv» (servidores) corre naabu y Nuclei; la columna es de 6 letras
 
     /** Motores que corre cada clase de runner. */
-    public const ENGINES = ['codigo' => ['opengrep', 'gitleaks', 'trivy', 'syft'], 'dast' => ['zap']];
+    public const ENGINES = ['codigo' => ['opengrep', 'gitleaks', 'trivy', 'syft'], 'dast' => ['zap'], 'nube' => ['prowler'], 'ia' => ['promptfoo'], 'serv' => ['naabu', 'nuclei']];
 
     protected $fillable = ['org_id', 'name', 'kind', 'prefix', 'token_hash', 'status', 'version', 'last_seen_at', 'last_ip', 'created_by'];
 

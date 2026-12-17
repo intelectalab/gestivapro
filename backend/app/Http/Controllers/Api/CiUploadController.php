@@ -85,8 +85,10 @@ class CiUploadController extends Controller
             $branch = $request->filled('branch') ? (string) $request->input('branch') : null;
             $pr = $request->filled('pr') ? (int) $request->input('pr') : null;
             $scope = ScanJob::scopeFor($asset, $branch, $pr);
-            $job = ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'ci', 'status' => 'procesando', 'ci_token_id' => $token->id, 'commit_sha' => $request->input('commit') ? strtolower($request->input('commit')) : null, 'branch' => $branch, 'scope' => $scope, 'pr_number' => $pr, 'source_branch' => $request->filled('source_branch') ? (string) $request->input('source_branch') : null, 'queued_at' => now(), 'started_at' => now()]);
-            $job->appendLog("Recibido del CI con el token {$token->prefix}… · ".count($request->file('files')).' archivo(s)'
+            // D-SRV-2: lo que sube el script de un servidor (Trivy y Lynis desde dentro) queda como «servidor».
+            $fromServer = $asset->kind === 'servidor';
+            $job = ScanJob::create(['project_id' => $project->id, 'asset_id' => $asset->id, 'source' => $fromServer ? 'servidor' : 'ci', 'status' => 'procesando', 'ci_token_id' => $token->id, 'commit_sha' => $request->input('commit') ? strtolower($request->input('commit')) : null, 'branch' => $branch, 'scope' => $scope, 'pr_number' => $pr, 'source_branch' => $request->filled('source_branch') ? (string) $request->input('source_branch') : null, 'queued_at' => now(), 'started_at' => now()]);
+            $job->appendLog(($fromServer ? 'Recibido desde dentro del servidor' : 'Recibido del CI')." con el token {$token->prefix}… · ".count($request->file('files')).' archivo(s)'
                 .($scope === 'rama' ? ' · '.($pr ? "pull request #{$pr}" : "rama {$branch}").': no cambia los hallazgos de la rama principal' : ''));
             $job->save();
             $token->forceFill(['last_used_at' => now(), 'last_ip' => $request->ip()])->save();

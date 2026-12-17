@@ -24,7 +24,7 @@ class AiAppSecController extends ProjectBaseController
     {
         $this->authorizeProject($project, 'sec_view');
         $user = $request->user();
-        $assets = SecAsset::where('project_id', $project->id)->whereIn('kind', SecAsset::NEEDS_LETTER)->where('active', true)->orderBy('name')->get();
+        $assets = SecAsset::where('project_id', $project->id)->whereIn('kind', SecAsset::WEB)->where('active', true)->orderBy('name')->get();
         $profiles = AiProfile::whereIn('asset_id', $assets->pluck('id'))->get()->keyBy('asset_id');
         $runs = AiTestRun::with('dataset:id,name')->whereIn('asset_id', $assets->pluck('id'))->orderByDesc('id')->limit(200)->get()->groupBy('asset_id');
         $tests->baseDataset($user);

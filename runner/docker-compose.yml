@@ -5,6 +5,7 @@
 #   TFA_DAST_TOKEN=tfr_…            (runner DAST)
 #   TFA_NUBE_TOKEN=tfr_…            (runner de nube, S13)
 #   TFA_IA_TOKEN=tfr_…              (runner de IA, S34: pruebas de apps con IA de los clientes)
+#   TFA_SERV_TOKEN=tfr_…            (runner de servidores, D-SRV: naabu y Nuclei)
 #   MOBSF_API_KEY=…                 (clave que se define para MobSF, S13)
 # Para más runners de código: docker compose up -d --scale runner-codigo=3
 # Los runners no tienen acceso a la base de datos: solo hablan con la API.
@@ -64,6 +65,24 @@ services:
       TFA_URL: ${TFA_URL}
       TFA_RUNNER_TOKEN: ${TFA_NUBE_TOKEN}
     tmpfs: [/tmp:size=1g]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  # D-SRV-7: runner de servidores con naabu y Nuclei (MIT). Solo revisa servidores públicos con carta y verificación.
+  # Construir con las huellas: docker compose build --build-arg NAABU_SHA256=… --build-arg NUCLEI_SHA256=… runner-servidores
+  runner-servidores:
+    build: { context: ., dockerfile: Dockerfile.servers }
+    image: taskflow-runner-servidores:1.4.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    restart: unless-stopped
+    profiles: [servidores]
+    environment:
+      TFA_URL: ${TFA_URL}
+      TFA_RUNNER_TOKEN: ${TFA_SERV_TOKEN}
+      HOME: /tmp  # naabu y Nuclei guardan su configuración en ~/.config: el disco es de solo lectura
+    read_only: true
+    tmpfs: [/tmp:size=512m]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 

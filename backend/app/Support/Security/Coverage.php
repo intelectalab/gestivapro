@@ -112,7 +112,7 @@ class Coverage
      */
     private function aiApps(Project $project): array
     {
-        $assets = SecAsset::where('project_id', $project->id)->whereIn('kind', SecAsset::NEEDS_LETTER)->where('active', true)->orderBy('name')->get(['id', 'name']);
+        $assets = SecAsset::where('project_id', $project->id)->whereIn('kind', SecAsset::WEB)->where('active', true)->orderBy('name')->get(['id', 'name']);
         $profiles = AiProfile::whereIn('asset_id', $assets->pluck('id')->all() ?: [0])->get(['asset_id', 'environment'])->keyBy('asset_id');
         // Solo la última ejecución de cada activo (un proyecto puede tener miles).
         $latest = AiTestRun::selectRaw('max(id)')->whereIn('asset_id', $profiles->keys()->all() ?: [0])->groupBy('asset_id');

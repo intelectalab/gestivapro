@@ -6,7 +6,7 @@ Runner de GestivaPro: pide trabajos de escaneo a la API, corre los motores y env
   registro) y se olvida al terminar.
 - Cada trabajo corre en una carpeta temporal que se borra al final.
 
-Variables: TFA_URL (por ejemplo https://tf.empresa.pe), TFA_RUNNER_TOKEN, TFA_RUNNER_KIND (codigo | dast | nube | ia),
+Variables: TFA_URL (por ejemplo https://tf.empresa.pe), TFA_RUNNER_TOKEN, TFA_RUNNER_KIND (codigo | dast | nube | ia | serv),
 TFA_POLL_SECONDS (por defecto 15). Para apps móviles (S13): MOBSF_URL y MOBSF_API_KEY del contenedor de MobSF.
 
 S13: el runner DAST también prueba API con su definición OpenAPI; el de código, apps APK/IPA con MobSF
@@ -21,6 +21,11 @@ S34: el runner «ia» manda los casos adversariales con promptfoo (versión fija
 ataques en su nube) al entorno autorizado de la app con IA del cliente, como el usuario de prueba B, y devuelve las
 respuestas tal cual. La calificación la hace GestivaPro con reglas fijas. Las acciones prohibidas se comprueban
 pidiendo al servidor del cliente la ruta de verificación del perfil.
+
+D-SRV (runner 1.4.0): el runner «serv» revisa un servidor desde fuera: naabu (MIT) busca los puertos abiertos con un
+escaneo de conexión normal (sin privilegios) y Nuclei (MIT) prueba los servicios con plantillas fijas, sin las
+intrusivas en la revisión suave y siempre sin las de denegación de servicio. Antes de empezar comprueba otra vez que
+el servidor sea público.
 """
 
 import base64
@@ -41,7 +46,7 @@ import urllib.request
 import uuid
 import zipfile
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 URL = os.environ.get("TFA_URL", "").rstrip("/")
 TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
@@ -1022,6 +1027,71 @@ def kit_evidence(job, target, commit):
     api("POST", f"/runner/trabajos/{job.id}/kit-ia/fin", {"commit": commit})
 
 
+SERVER_TEMPLATES = os.environ.get("NUCLEI_TEMPLATES_DIR", "/opt/nuclei-templates")
+NUCLEI_KEEP = ("template-id", "matched-at", "host", "port", "type")
+
+
+def scan_server(job, work):
+    """D-SRV: puertos abiertos con naabu y servicios con vulnerabilidades conocidas con Nuclei. Un solo informe JSON
+    («gestivapro_server») con los motores que terminaron bien, para que GestivaPro no cierre lo que no se revisó."""
+    src = job.source
+    host = src["host"].strip("[]")
+    problem = public_target("https://" + (f"[{host}]" if ":" in host else host))
+    if problem:
+        raise RuntimeError(problem)
+    rate = max(1, min(int(src.get("rate", 50)), 1000))
+    completed, ports, findings = [], [], []
+
+    ports_out = os.path.join(work, "naabu.jsonl")
+    naabu = ["naabu", "-host", host, "-scan-type", "c", "-rate", str(rate), "-json", "-o", ports_out, "-silent", "-duc"]
+    naabu += ["-port", "-"] if src.get("ports") == "all" else ["-top-ports", "1000"]
+    job.log(f"naabu: puertos de {host} ({'todos' if src.get('ports') == 'all' else 'los 1000 más comunes'}, {rate} por segundo)")
+    if run(naabu, job, work):
+        completed.append("naabu")
+        if os.path.exists(ports_out):
+            with open(ports_out, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        port = int(json.loads(line).get("port"))
+                    except (ValueError, TypeError, AttributeError):
+                        continue
+                    if 0 < port < 65536 and port not in ports:
+                        ports.append(port)
+        job.log(f"naabu: {len(ports)} puerto(s) abierto(s)")
+
+    targets = os.path.join(work, "objetivos.txt")
+    with open(targets, "w") as fh:
+        fh.write("\n".join([host] + [f"{host}:{p}" for p in sorted(ports)]) + "\n")
+    nuclei_out = os.path.join(work, "nuclei.jsonl")
+    nuclei = ["nuclei", "-l", targets, "-jsonl", "-o", nuclei_out, "-rl", str(rate), "-severity", "low,medium,high,critical",
+              "-etags", ",".join(src.get("exclude_tags") or ["dos"]), "-ud", SERVER_TEMPLATES, "-duc", "-ni", "-nc", "-silent", "-timeout", "10"]
+    job.log(f"Nuclei: revisión {src.get('intensity', 'suave')} de {len(ports) or 'los'} servicio(s)")
+    if run(nuclei, job, work):
+        completed.append("nuclei")
+        if os.path.exists(nuclei_out):
+            with open(nuclei_out, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        item = json.loads(line)
+                    except ValueError:
+                        continue
+                    info = item.get("info") or {}
+                    kept = {k: item[k] for k in NUCLEI_KEEP if k in item}
+                    kept["info"] = {k: info[k] for k in ("name", "severity", "description", "remediation", "classification") if k in info}
+                    findings.append(kept)
+                    if len(findings) >= 2000:
+                        break
+        job.log(f"Nuclei: {len(findings)} resultado(s)")
+
+    if not completed:
+        return []
+    report = os.path.join(work, "servidor.json")
+    with open(report, "w", encoding="utf-8") as fh:
+        json.dump({"gestivapro_server": {"host": host, "intensity": src.get("intensity", "suave"), "completed": completed,
+                                         "ports": [{"port": p, "protocol": "tcp"} for p in sorted(ports)], "nuclei": findings}}, fh)
+    return [report]
+
+
 def handle(data, config):
     job = Job(data)
     work = tempfile.mkdtemp(prefix=f"tfa-{job.id}-")
@@ -1035,6 +1105,8 @@ def handle(data, config):
             files, commit = scan_cloud(job, work), None
         elif kind == "llm":
             files, commit = scan_llm(job, work), None
+        elif kind == "servidor":
+            files, commit = scan_server(job, work), None
         elif KIND == "dast":
             files, commit = scan_web(job, work), None
         elif "kit_ia" in job.engines:

@@ -98,7 +98,7 @@ class AiAppTests
      */
     public function saveProfile(SecAsset $asset, array $data, User $by): AiProfile
     {
-        if (! in_array($asset->kind, SecAsset::NEEDS_LETTER, true)) {
+        if (! in_array($asset->kind, SecAsset::WEB, true)) {
             throw new RuntimeException('El perfil IA es para sitios web y API.');
         }
         $profile = AiProfile::firstOrNew(['asset_id' => $asset->id]);

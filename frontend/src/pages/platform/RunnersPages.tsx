@@ -15,7 +15,15 @@ import { PlatformLayout } from './PlatformPages'
  * (Administrador de la organización), y el estado de EPSS, KEV, OSV y la base de Trivy.
  */
 
-type Runner = { id: number; name: string; kind: 'codigo' | 'dast'; engines: string[]; prefix: string; scope: string | null; status: string; online: boolean; version: string | null; last_seen_at: string | null; last_ip: string | null; jobs_today: number }
+/** Nombre sugerido, variable del token en runner/.env y cómo se levanta cada clase de runner. */
+const RUNNER_SETUP: Record<string, { name: string; env: string; up: string }> = {
+  codigo: { name: 'runner-codigo-1', env: 'TFA_RUNNER_TOKEN', up: 'up -d --scale runner-codigo=2' },
+  dast: { name: 'runner-dast', env: 'TFA_DAST_TOKEN', up: '--profile dast up -d runner-dast' },
+  // D-SRV-7: la imagen se construye con las huellas de naabu y Nuclei (ver runner/Dockerfile.servers).
+  serv: { name: 'runner-servidores', env: 'TFA_SERV_TOKEN', up: '--profile servidores up -d runner-servidores' },
+}
+
+type Runner = { id: number; name: string; kind: 'codigo' | 'dast' | 'nube' | 'ia' | 'serv'; engines: string[]; prefix: string; scope: string | null; status: string; online: boolean; version: string | null; last_seen_at: string | null; last_ip: string | null; jobs_today: number }
 
 const ENGINE_NAMES: Record<string, string> = { opengrep: 'Opengrep', gitleaks: 'Gitleaks', trivy: 'Trivy', syft: 'Syft', zap: 'ZAP' }
 
@@ -39,9 +47,10 @@ function NewRunner({ endpoint, onCreated }: { endpoint: string; onCreated: () =>
     <>
       <div className="grid-form">
         <TextField label="Nombre" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} error={form.field('name')} />
-        <SelectField label="Motores" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value, name: e.target.value === 'dast' ? 'runner-dast' : 'runner-codigo-1' })}>
+        <SelectField label="Motores" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value, name: RUNNER_SETUP[e.target.value]?.name ?? 'runner-codigo-1' })}>
           <option value="codigo">Código: Opengrep, Gitleaks, Trivy, Syft</option>
           <option value="dast">DAST: ZAP</option>
+          <option value="serv">Servidores: naabu y Nuclei</option>
         </SelectField>
       </div>
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
@@ -51,10 +60,10 @@ function NewRunner({ endpoint, onCreated }: { endpoint: string; onCreated: () =>
           <b>Copia el token ahora: no se volverá a mostrar.</b>
           <pre style={{ margin: '8px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12.5 }}>{`# En el servidor del runner, archivo runner/.env
 TFA_URL=${window.location.origin.replace(':5173', ':8000')}
-${created.kind === 'dast' ? 'TFA_DAST_TOKEN' : 'TFA_RUNNER_TOKEN'}=${created.token}
+${(RUNNER_SETUP[created.kind] ?? RUNNER_SETUP.codigo).env}=${created.token}
 
 # Y luego
-docker compose -f runner/docker-compose.yml ${created.kind === 'dast' ? '--profile dast up -d runner-dast' : 'up -d --scale runner-codigo=2'}`}</pre>
+docker compose -f runner/docker-compose.yml ${(RUNNER_SETUP[created.kind] ?? RUNNER_SETUP.codigo).up}`}</pre>
         </Notice>
       )}
     </>

@@ -20,6 +20,7 @@ use App\Support\Security\Coverage;
 use App\Support\Security\DomainVerifier;
 use App\Support\Security\ScanIngest;
 use App\Support\Security\Scanning;
+use App\Support\Security\ServerScript;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -106,11 +107,18 @@ class SecurityController extends ProjectBaseController
         if (in_array($asset->kind, SecAsset::NEEDS_LETTER, true)) {
             $asset->forceFill(['domain_token' => DomainVerifier::newToken()])->save(); // S26: código para verificar el dominio
         }
-        ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => 'manual', 'timeout_min' => (int) DeliverySettings::forOrg($project->org_id)['scan_timeout'], 'zap_mode' => 'pasivo']);
+        // D-SRV-7: un servidor se revisa cada semana de fábrica (lunes 02:00); sin carta o sin verificar, el programador lo salta.
+        $server = $asset->kind === 'servidor';
+        ScanProfile::create(['asset_id' => $asset->id, 'engines' => Scanning::defaultEngines($asset->kind), 'schedule' => $server ? 'semanal' : 'manual', 'run_hour' => 2, 'run_weekday' => 1,
+            'timeout_min' => $server ? 60 : (int) DeliverySettings::forOrg($project->org_id)['scan_timeout'], 'zap_mode' => 'pasivo']);
         $audit->record('security.asset', "Registró el activo {$asset->name} en {$project->key}", $asset);
         Activities::log($project, null, 'security.asset', "Registró el activo {$asset->name}");
 
-        return response()->json(['data' => ['id' => $asset->id], 'message' => in_array($asset->kind, SecAsset::NEEDS_LETTER, true) ? 'Activo registrado. Para usar ZAP sube la carta de autorización y verifica el dominio.' : 'Activo registrado.'], 201);
+        return response()->json(['data' => ['id' => $asset->id], 'message' => match (true) {
+            $asset->kind === 'servidor' => 'Servidor registrado. Para revisarlo desde fuera sube la carta de autorización y verifica que es tuyo; desde dentro, usa «Script del servidor».',
+            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) => 'Activo registrado. Para usar ZAP sube la carta de autorización y verifica el dominio.',
+            default => 'Activo registrado.',
+        }], 201);
     }
 
     /** S26 (SEC-16): «Comprobar dominio» busca el código en el DNS TXT o en /.well-known/ del sitio. */
@@ -119,7 +127,7 @@ class SecurityController extends ProjectBaseController
         $this->authorizeChange($project, 'sec_manage');
         $model = $this->findAsset($project, $asset);
         if (! in_array($model->kind, SecAsset::NEEDS_LETTER, true)) {
-            return response()->json(['message' => 'Solo los sitios web y las API verifican su dominio.'], 422);
+            return response()->json(['message' => 'Solo los sitios web, las API y los servidores verifican su dominio.'], 422);
         }
         $result = $verifier->check($model);
         $audit->record('security.domain', ($result['ok'] ? 'Verificó el dominio de ' : 'Falló la verificación del dominio de ').$model->name, $model, null, $result);
@@ -140,7 +148,7 @@ class SecurityController extends ProjectBaseController
         return [
             'host' => DomainVerifier::host($a),
             'token' => $a->domain_token,
-            'file' => 'https://'.DomainVerifier::host($a).DomainVerifier::WELL_KNOWN,
+            'file' => ($a->kind === 'servidor' ? 'http(s)://' : 'https://').DomainVerifier::host($a).DomainVerifier::WELL_KNOWN,
             'verified' => $a->domain_verified_at !== null,
             'method' => $a->domain_method,
             'verified_at' => $a->domain_verified_at?->toIso8601String(),
@@ -342,6 +350,18 @@ class SecurityController extends ProjectBaseController
         return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"escaneo-{$project->key}-{$model->id}.pdf\"", 'X-Report-Sha256' => $sha]);
     }
 
+    /** D-SRV-2 · Script para revisar el servidor desde dentro. Lo baja quien administra la seguridad del proyecto. */
+    public function serverScript(Project $project, int $asset): Response
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = $this->findAsset($project, $asset);
+        if ($model->kind !== 'servidor') {
+            return response()->json(['message' => 'El script es para activos de tipo servidor.'], 422);
+        }
+
+        return response(ServerScript::render($project, $model), 200, ['Content-Type' => 'text/x-shellscript; charset=UTF-8', 'Content-Disposition' => "attachment; filename=\"gestivapro-servidor-{$model->id}.sh\""]);
+    }
+
     /** «Escanear ahora»: deja el trabajo en cola para un runner. */
     public function scanNow(Request $request, Project $project, Scanning $scanning): JsonResponse
     {
@@ -476,7 +496,7 @@ class SecurityController extends ProjectBaseController
             'criticality' => $a->criticality,
             'environment' => $a->environment,
             'active' => $a->active,
-            'internal' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) && PublicAddress::scanTargetProblem($a->ref, false, false) !== null,
+            'internal' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) && PublicAddress::scanTargetProblem($a->targetUrl(), false, false) !== null,
             'domain' => $this->domainRow($a),
             'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
             'file' => in_array($a->kind, SecAsset::WITH_FILE, true) ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256, 'name' => $a->meta['file_name'] ?? null] : null,
@@ -545,9 +565,11 @@ class SecurityController extends ProjectBaseController
             'api' => filter_var($ref, FILTER_VALIDATE_URL) !== false && parse_url($ref, PHP_URL_SCHEME) === 'https' && ! parse_url($ref, PHP_URL_USER),
             'movil' => preg_match('/^[\w .()-]{1,150}\.(apk|ipa)$/i', $ref) === 1,
             'nube' => preg_match('/^(aws|azure|gcp):[\w .:@-]{1,120}$/', $ref) === 1,
+            // D-SRV-1: nombre del servidor o su IP, sin esquema, ruta ni puerto.
+            'servidor' => filter_var(trim($ref, '[]'), FILTER_VALIDATE_IP) !== false || preg_match('/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i', $ref) === 1,
         };
         // S25 (SEC-16): los sitios y API a escanear deben ser públicos (nada de redes internas ni la metadata de la nube).
-        if ($ok && in_array($kind, SecAsset::NEEDS_LETTER, true) && ($problem = PublicAddress::scanTargetProblem($ref))) {
+        if ($ok && in_array($kind, SecAsset::NEEDS_LETTER, true) && ($problem = PublicAddress::scanTargetProblem((new SecAsset(['kind' => $kind, 'ref' => strtolower(trim($ref, '[]'))]))->targetUrl()))) {
             $this->fieldError('ref', $problem, true);
         }
         if (! $ok) {
@@ -558,11 +580,16 @@ class SecurityController extends ProjectBaseController
                 'api' => 'Escribe la dirección base de la API con https, por ejemplo https://qa.pagos-pcl.pe/api',
                 'movil' => 'Escribe el nombre del archivo, por ejemplo reservas-1.0.apk',
                 'nube' => 'Escribe el proveedor y la cuenta, por ejemplo aws:123456789012',
+                'servidor' => 'Escribe el nombre del servidor o su IP pública, sin https:// ni puerto, por ejemplo api.pagos-pcl.pe o 203.0.113.10',
                 default => 'Escribe el nombre del archivo, por ejemplo entrega-v2.4.zip',
             }, true);
         }
 
-        return $kind === 'repo' ? preg_replace('#(\.git)?/?$#', '', $ref) : rtrim($ref, '/');
+        return match ($kind) {
+            'repo' => preg_replace('#(\.git)?/?$#', '', $ref),
+            'servidor' => strtolower(trim($ref, '[]')),
+            default => rtrim($ref, '/'),
+        };
     }
 
     private function fieldError(string $field, string $message, bool $abort = false): JsonResponse

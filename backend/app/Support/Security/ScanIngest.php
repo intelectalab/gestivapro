@@ -103,7 +103,10 @@ class ScanIngest
                         $counts['sesion'] = $parsed['session']['lost'] ? 'perdida' : 'activa';
                         $job->appendLog($parsed['session']['lost'] ? 'La sesión del usuario de prueba se perdió: '.$parsed['session']['detail'] : 'La sesión del usuario de prueba se mantuvo durante el escaneo.');
                     }
-                    $engines[$parsed['engine']] = true;
+                    // D-SRV-2: un mismo informe puede traer varios motores (el del servidor trae naabu y Nuclei).
+                    foreach ($parsed['engines'] ?? [$parsed['engine']] as $engine) {
+                        $engines[$engine] = true;
+                    }
                     $counts['componentes'] += $parsed['components'];
                     // S10: el SBOM de la rama principal pasa a ser el inventario vigente del activo.
                     if (! $branch && in_array($detected['format'], ['cyclonedx', 'spdx'], true)) {
