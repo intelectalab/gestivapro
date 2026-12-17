@@ -60,7 +60,7 @@ export type Data = {
   versions: { id: number; name: string; status: string }[]
   sprints: { id: number; name: string; status: string }[]
   assets: { id: number; name: string; kind: string }[]
-  ai: { ready: boolean; provider: string | null; model: string | null; reviewers?: Reviewer[]; generators?: string[]; main_excluded?: boolean }
+  ai: { ready: boolean; provider: string | null; model: string | null; reviewers?: Reviewer[]; generators?: string[]; main_excluded?: boolean; rules?: ReviewerRules }
   kit?: { stories: number; versions: string[]; runner: boolean }
   open_findings?: Partial<Record<Severity, number>>
   can: { progress: boolean; full: boolean; findings?: boolean; triage?: boolean }
@@ -73,6 +73,14 @@ type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance' | 'kit' | 'perfi
 export type Started = (message: string, id: number) => Promise<void>
 
 const MAX_REVIEWERS = 6
+/** D-OIA-1 y D-OIA-2: mínimo y máximo de otras IA por análisis y las marcadas de fábrica, según el Administrador. */
+export type ReviewerRules = { min_per_run: number; max_per_run: number; defaults: number[] }
+
+/** Las otras IA marcadas de fábrica que este proyecto puede usar (sin las del proveedor del programador). */
+export function defaultReviewers(data: Data): number[] {
+  const usable = new Set((data.ai.reviewers ?? []).filter((r) => !r.excluded).map((r) => r.id))
+  return (data.ai.rules?.defaults ?? []).filter((id) => usable.has(id)).slice(0, data.ai.rules?.max_per_run ?? MAX_REVIEWERS)
+}
 const VERDICT: Record<string, [string, ChipTone]> = {
   cumple: ['Cumple', 'ok'], parcial: ['Cumple en parte', 'media'], no_visto: ['No se ve en el código', 'crit'], sin_codigo: ['Sin código vinculado', 'gris'],
   sin_evidencia: ['Sin evidencia', 'gris'], error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
@@ -192,7 +200,7 @@ export function VerificationPage() {
             {tab === 'ciberseguridad' && <FindingsCard data={d} onStarted={started} />}
             {tab === 'avance' && <ProgressCard data={d} onStarted={started} />}
             {tab === 'perfiles' && <AiSchedulePanel projectKey={project.key} onStarted={started} />}
-            {tab === 'kit' && <KitCard data={d} onStarted={started} picker={(p) => <ReviewerPicker {...p} mode="paralelo" onMode={() => undefined} parallelOnly />} estimateBox={(e, what) => <EstimateBox e={e} what={what} />} />}
+            {tab === 'kit' && <KitCard data={d} onStarted={started} picker={(p) => <ReviewerPicker {...p} mode="paralelo" onMode={() => undefined} parallelOnly rules={d.ai.rules} />} estimateBox={(e, what) => <EstimateBox e={e} what={what} />} />}
           </div>
           <Card title="Corridas">
             {d.runs.length === 0 ? <p className="muted">Todavía no se corrió ningún análisis.</p> : (
@@ -271,12 +279,15 @@ function EstimateBox({ e, what }: { e: Estimate; what: string }) {
 }
 
 /** S39 y S42: las otras IA que se usan en este análisis (hasta 6) y cómo trabajan: revisión o en paralelo. */
-function ReviewerPicker({ reviewers, selected, onChange, mode, onMode, parallelOnly }: { reviewers: Reviewer[]; selected: number[]; onChange: (ids: number[]) => void; mode: CrossMode; onMode: (m: CrossMode) => void; parallelOnly?: boolean }) {
-  const full = selected.length >= MAX_REVIEWERS
+function ReviewerPicker({ reviewers, selected, onChange, mode, onMode, parallelOnly, rules }: { reviewers: Reviewer[]; selected: number[]; onChange: (ids: number[]) => void; mode: CrossMode; onMode: (m: CrossMode) => void; parallelOnly?: boolean; rules?: ReviewerRules }) {
+  const max = rules?.max_per_run ?? MAX_REVIEWERS
+  const min = rules?.min_per_run ?? 0
+  const full = selected.length >= max
+  const usable = reviewers.filter((r) => !r.excluded).length
   const parallel = mode === 'paralelo' && selected.length > 0
   return (
     <fieldset className="vf-folders vf-reviewers">
-      <legend>Otras IA (opcional)</legend>
+      <legend>{min > 0 ? `Otras IA (al menos ${min})` : 'Otras IA (opcional)'}</legend>
       {reviewers.length === 0 ? <span className="muted">No hay otras IA. Las agrega el Administrador en Configuración › IA › Otras IA.</span> : (
         <>
           {reviewers.map((r) => {
@@ -302,8 +313,15 @@ function ReviewerPicker({ reviewers, selected, onChange, mode, onMode, parallelO
               : parallel
               ? 'En paralelo, cada IA analiza el mismo material por su cuenta; lo repetido se junta y cada IA vota lo que encontraron las demás.'
               : 'Cada IA mira lo que encontró la IA principal con el mismo material y dice si lo confirma o lo rechaza.'}
-            {' '}Gasta más tokens: el cálculo ya lo incluye.{full ? ` Máximo ${MAX_REVIEWERS} por análisis.` : ''}
+            {' '}Gasta más tokens: el cálculo ya lo incluye.{full ? ` Máximo ${max} por análisis.` : ''}
           </span>
+          {min > 0 && selected.length < min && (
+            <span className="vf-min vf-full" role="status">
+              {usable < min
+                ? `El Administrador pide al menos ${min} otras IA y este proyecto tiene ${usable}: pídele que agregue más o que baje el mínimo.`
+                : `El Administrador pide al menos ${min} otras IA en cada análisis: marca ${min - selected.length} más.`}
+            </span>
+          )}
         </>
       )}
     </fieldset>
@@ -364,7 +382,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   const [folders, setFolders] = useState<string[]>([])
   // Carpetas abiertas o cerradas a mano (las de más de 40 partes empiezan abiertas).
   const [flipped, setFlipped] = useState<string[]>([])
-  const [reviewers, setReviewers] = useState<number[]>([])
+  const [reviewers, setReviewers] = useState<number[]>(() => defaultReviewers(data))
   const [mode, setMode] = useState<CrossMode>('revision')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -443,7 +461,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
         {data.assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === 'repo' ? 'repositorio' : 'ZIP'})</option>)}
       </SelectField>
       <TextField label="Enfoque (opcional)" value={note} maxLength={300} placeholder={screens ? 'Ej.: formulario de pago y pantalla de usuarios' : 'Ej.: flujo de pagos y control de permisos'} onChange={(e) => setNote(e.target.value)} />
-      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); reset() }} mode={mode} onMode={(m) => { setMode(m); reset() }} />
+      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); reset() }} mode={mode} onMode={(m) => { setMode(m); reset() }} rules={data.ai.rules} />
       {estimate && (
         <>
           <EstimateBox e={estimate} what={`${n(estimate.files ?? 0)} archivos de código en ${estimate.parts} partes${folders.length ? ` (carpetas: ${folders.join(', ')})` : ''}.`} />
@@ -487,7 +505,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
 export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Started }) {
   const { project } = useProject()
   const [severities, setSeverities] = useState<Severity[]>(['critica', 'alta'])
-  const [reviewers, setReviewers] = useState<number[]>([])
+  const [reviewers, setReviewers] = useState<number[]>(() => defaultReviewers(data))
   const [mode, setMode] = useState<CrossMode>('revision')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -522,7 +540,7 @@ export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Start
           <label key={k}><input type="checkbox" checked={severities.includes(k)} onChange={() => toggle(k)} /> {label} <span className="muted">({open[k] ?? 0} {(open[k] ?? 0) === 1 ? 'abierto' : 'abiertos'})</span></label>
         ))}
       </fieldset>
-      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); setEstimate(null) }} mode={mode} onMode={(m) => { setMode(m); setEstimate(null) }} />
+      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); setEstimate(null) }} mode={mode} onMode={(m) => { setMode(m); setEstimate(null) }} rules={data.ai.rules} />
       {estimate && (
         <EstimateBox e={estimate} what={`${n(estimate.findings ?? 0)} hallazgos abiertos en ${estimate.parts} ${estimate.parts === 1 ? 'grupo' : 'grupos'}.`} />
       )}

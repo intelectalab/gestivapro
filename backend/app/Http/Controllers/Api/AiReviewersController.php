@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\AiSettingsController as Settings;
 use App\Http\Controllers\Controller;
 use App\Models\AiReviewer;
 use App\Support\Ai\Providers;
+use App\Support\Ai\ReviewerRules;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ use Illuminate\Validation\Rule;
  */
 class AiReviewersController extends Controller
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly ReviewerRules $rules) {}
 
     public function index(): JsonResponse
     {
@@ -29,7 +31,46 @@ class AiReviewersController extends Controller
             'max_per_run' => AiReviewer::MAX_PER_RUN,
             'allow_local' => (bool) config('services.ai.allow_local'),
             'max' => AiReviewer::MAX,
+            // D-OIA-1 a D-OIA-3: lo que elige el Administrador y el tope fijo.
+            'rules' => $this->rules->get(),
+            'hard_max' => ReviewerRules::HARD_MAX,
         ]]);
+    }
+
+    /** D-OIA-1 a D-OIA-3 · Mínimo y máximo por análisis, otras IA marcadas de fábrica y máximo en el supervisor de pull requests. */
+    public function updateRules(Request $request): JsonResponse
+    {
+        $hard = ReviewerRules::HARD_MAX;
+        $data = $request->validate([
+            'min_per_run' => ['required', 'integer', 'min:0', 'max:'.$hard],
+            'max_per_run' => ['required', 'integer', 'min:1', 'max:'.$hard, 'gte:min_per_run'],
+            'defaults' => ['present', 'array', 'max:'.$hard], 'defaults.*' => ['integer', 'min:1', 'distinct'],
+            'max_per_pr' => ['required', 'integer', 'min:1', 'max:'.$hard],
+        ], [
+            'max_per_run.gte' => 'El máximo no puede ser menor que el mínimo.',
+            'max_per_run.max' => "El máximo por análisis es {$hard}.",
+            'min_per_run.max' => "El mínimo por análisis es como mucho {$hard}.",
+            'max_per_pr.max' => "En el supervisor de pull requests se usan hasta {$hard} otras IA.",
+        ]);
+        $defaults = array_values(array_map('intval', $data['defaults']));
+        if (count($defaults) > $data['max_per_run']) {
+            return response()->json(['message' => "Marcaste {$this->count(count($defaults))} de fábrica y el máximo por análisis es {$data['max_per_run']}.", 'errors' => ['defaults' => ['Marca menos o sube el máximo.']]], 422);
+        }
+        if (AiReviewer::whereIn('id', $defaults ?: [0])->count() !== count($defaults)) {
+            return response()->json(['message' => 'Alguna de las otras IA marcadas ya no existe.', 'errors' => ['defaults' => ['Revisa las marcadas.']]], 422);
+        }
+        $inPr = count(Settings::supervisorCross()['reviewers']);
+        if ($inPr > $data['max_per_pr']) {
+            return response()->json(['message' => "El supervisor de pull requests ya usa {$this->count($inPr)}: quita algunas allí antes de bajar el máximo a {$data['max_per_pr']}.", 'errors' => ['max_per_pr' => ['Quita IA del supervisor primero.']]], 422);
+        }
+        $this->rules->put(['min_per_run' => (int) $data['min_per_run'], 'max_per_run' => (int) $data['max_per_run'], 'defaults' => $defaults, 'max_per_pr' => (int) $data['max_per_pr']]);
+
+        return response()->json(['message' => 'Guardado: cada análisis usa de '.$data['min_per_run'].' a '.$data['max_per_run'].' otras IA.']);
+    }
+
+    private function count(int $n): string
+    {
+        return $n === 1 ? '1 otra IA' : "{$n} otras IA";
     }
 
     public function store(Request $request): JsonResponse
@@ -94,7 +135,7 @@ class AiReviewersController extends Controller
         }
         $before = $row->exists ? $row->only(['name', 'provider', 'model', 'base_url', 'is_local', 'enabled']) : null;
         $row->fill(['name' => $data['name'], 'provider' => $data['provider'], 'model' => $data['model'], 'base_url' => $baseUrl, 'is_local' => $local,
-            'api_key_encrypted' => $key, 'enabled' => (bool) $data['enabled'], 'retention_note' => $data['retention_note'] ?? $row->retention_note, 'role' => 'revisora'] + AiSettingsController::prices($data));
+            'api_key_encrypted' => $key, 'enabled' => (bool) $data['enabled'], 'retention_note' => $data['retention_note'] ?? $row->retention_note, 'role' => 'revisora'] + Settings::prices($data));
         if (! empty($data['accept_policy'])) {
             $row->forceFill(['policy_accepted_at' => now(), 'policy_accepted_by' => $request->user()->id]);
         }

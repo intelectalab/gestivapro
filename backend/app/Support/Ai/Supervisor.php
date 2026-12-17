@@ -133,7 +133,7 @@ class Supervisor
         // S47 (IAJ-01, RN-233): las otras IA del mismo proveedor que la del programador no revisan.
         $generators = Independence::forDelivery($delivery);
         $reviewers = AiReviewer::whereIn('id', $cfg['reviewers'])->orderBy('id')->get()
-            ->filter(fn (AiReviewer $r) => $r->ready() && ! Independence::excludes($generators, (string) $r->provider, $r->model))->take(AiReviewer::MAX_PER_PR)->values();
+            ->filter(fn (AiReviewer $r) => $r->ready() && ! Independence::excludes($generators, (string) $r->provider, $r->model))->take(app(ReviewerRules::class)->get()['max_per_pr'])->values();
         if ($reviewers->isEmpty()) {
             return;
         }

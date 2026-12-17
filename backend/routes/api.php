@@ -186,6 +186,7 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::get('/ia', [AiSettingsController::class, 'index'])->name('api.org.ai_settings');
                 // S39-1 · IA revisoras (varias, se eligen en cada análisis).
                 Route::get('/ia/revisores', [AiReviewersController::class, 'index'])->name('api.org.ai_reviewers');
+                Route::put('/ia/revisores/ajustes', [AiReviewersController::class, 'updateRules'])->middleware('throttle:20,1')->name('api.org.ai_reviewers.rules');
                 Route::post('/ia/revisores', [AiReviewersController::class, 'store'])->middleware('throttle:20,1')->name('api.org.ai_reviewers.store');
                 Route::put('/ia/revisores/{reviewer}', [AiReviewersController::class, 'update'])->whereNumber('reviewer')->middleware('throttle:20,1')->name('api.org.ai_reviewers.update');
                 Route::delete('/ia/revisores/{reviewer}', [AiReviewersController::class, 'destroy'])->whereNumber('reviewer')->name('api.org.ai_reviewers.destroy');

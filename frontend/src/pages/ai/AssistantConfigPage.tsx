@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
-import { TextField } from '../../components/forms'
+import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
@@ -37,7 +37,9 @@ type Reviewer = {
   id: number; name: string; provider: string; model: string; base_url: string | null; is_local: boolean; has_key: boolean
   retention_note: string | null; enabled: boolean; policy_accepted_at: string | null; ready: boolean; price_in: number | null; price_out: number | null
 }
-type ReviewersData = { reviewers: Reviewer[]; providers: Record<string, string>; catalog: Catalog; allow_local: boolean; max: number; max_per_run: number }
+/** D-OIA-1 a D-OIA-3: cuántas otras IA se usan, según el Administrador. */
+type Rules = { min_per_run: number; max_per_run: number; defaults: number[]; max_per_pr: number }
+type ReviewersData = { reviewers: Reviewer[]; providers: Record<string, string>; catalog: Catalog; allow_local: boolean; max: number; max_per_run: number; rules: Rules; hard_max: number }
 
 const WHAT: Record<Usage['usage'], string> = {
   asistente: 'Envía solo el fragmento de un hallazgo y su descripción. Explica y propone; no cambia nada. El chat del asistente envía lo que la persona escriba (sin claves ni datos personales): para usarlo hay que aceptar la política de datos.',
@@ -59,8 +61,9 @@ export function AssistantConfigPage() {
           <div className="as-grid">
             {d.usages.map((u) => <UsageCard key={u.usage} item={u} data={d} onSaved={() => void page.reload()} />)}
           </div>
-          {rev.data && <SupervisorCrossCard key={JSON.stringify(d.supervisor_cross)} data={d} reviewers={rev.data.reviewers} onSaved={() => void page.reload()} />}
-          <ReviewersSection page={rev} />
+          {/* D-OIA-5: primero la lista de otras IA y sus reglas; debajo, su uso en el supervisor de pull requests. */}
+          <ReviewersSection page={rev} mainProvider={d.usages.find((u) => u.usage === 'supervisor')?.provider ?? null} onRulesSaved={() => void page.reload()} />
+          {rev.data && <SupervisorCrossCard key={JSON.stringify(d.supervisor_cross) + d.max_per_pr} data={d} reviewers={rev.data.reviewers} onSaved={() => void page.reload()} />}
           <div className="as-grid">
             <BudgetCard budget={d.budget} onSaved={() => void page.reload()} />
             <Card title="Consumo y precisión">
@@ -117,7 +120,7 @@ function UsageCard({ item, data, onSaved }: { item: Usage; data: Data; onSaved: 
   )
 }
 
-/** S42-3 · Hasta 3 otras IA revisan cada pull request en segundo plano, en modo revisión o en paralelo. */
+/** S42-3 · Otras IA que revisan cada pull request en segundo plano (hasta lo que fija el Administrador, D-OIA-3), en modo revisión o en paralelo. */
 function SupervisorCrossCard({ data, reviewers, onSaved }: { data: Data; reviewers: Reviewer[]; onSaved: () => void }) {
   const [selected, setSelected] = useState<number[]>(data.supervisor_cross.reviewers)
   const [mode, setMode] = useState<CrossMode>(data.supervisor_cross.mode)
@@ -129,9 +132,9 @@ function SupervisorCrossCard({ data, reviewers, onSaved }: { data: Data; reviewe
   return (
     <Card title="Otras IA en el supervisor de pull requests">
       <div className="as-cross">
-        <span>Además del supervisor, hasta {data.max_per_pr} otras IA revisan cada pull request. Trabajan en segundo plano: sus opiniones aparecen en el expediente unos minutos después. Cada una cobra su propio consumo, así que cuesta más.</span>
+        <span>Además del supervisor, hasta {data.max_per_pr} otras IA revisan cada pull request (el número lo cambias en «Cuántas otras IA se usan», arriba). Trabajan en segundo plano: sus opiniones aparecen en el expediente unos minutos después. Cada una cobra su propio consumo, así que cuesta más.</span>
         {supervisor && !supervisor.ready && <span className="muted" style={{ fontSize: 13 }}>Primero hay que encender el supervisor de pull requests (arriba).</span>}
-        {ready.length === 0 ? <span className="muted" style={{ fontSize: 13 }}>No hay otras IA listas. Agrégalas y enciéndelas en la sección «Otras IA» de abajo.</span> : (
+        {ready.length === 0 ? <span className="muted" style={{ fontSize: 13 }}>No hay otras IA listas. Agrégalas y enciéndelas en la sección «Otras IA» de arriba.</span> : (
           <fieldset>
             <legend>Otras IA que revisan cada pull request</legend>
             {ready.map((r) => {
@@ -178,17 +181,25 @@ function BudgetCard({ budget, onSaved }: { budget: Data['budget']; onSaved: () =
   )
 }
 
-function ReviewersSection({ page }: { page: ReturnType<typeof useApi<ReviewersData>> }) {
+function ReviewersSection({ page, mainProvider, onRulesSaved }: { page: ReturnType<typeof useApi<ReviewersData>>; mainProvider: string | null; onRulesSaved: () => void }) {
   const [editing, setEditing] = useState<Reviewer | 'nueva' | null>(null)
+  /** D-OIA-4: «Guardar y agregar otra» vuelve a abrir la ventana vacía. */
+  const [round, setRound] = useState(0)
   const [removing, setRemoving] = useState<Reviewer | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const del = useSubmit()
   const d = page.data
   const done = (m: string) => { setToast(m); setEditing(null); setRemoving(null); void page.reload() }
+  const again = (m: string) => { setToast(m); setRound(round + 1); void page.reload() }
+  const ready = d?.reviewers.filter((r) => r.ready) ?? []
+  // D-OIA-5: si todas son del mismo proveedor que la IA principal, no suman una opinión independiente.
+  const sameProvider = mainProvider !== null && ready.length > 0 && ready.every((r) => r.provider === mainProvider)
   return (
     <Card title="Otras IA">
-      <span style={{ fontSize: 14 }}>Otras IA que trabajan junto a la IA principal, con el mismo material. En cada análisis eliges cuáles usar y cómo: en «Revisión» confirman o rechazan lo que encontró la principal; en «En paralelo» todas analizan y se votan entre ellas.{d ? ` Hasta ${d.max} en la organización y hasta ${d.max_per_run} por análisis.` : ''}</span>
+      <span style={{ fontSize: 14 }}>Otras IA que trabajan junto a la IA principal, con el mismo material. En cada análisis eliges cuáles usar y cómo: en «Revisión» confirman o rechazan lo que encontró la principal; en «En paralelo» todas analizan y se votan entre ellas.{d ? ` Hasta ${d.max} en la organización y, en cada análisis, ${d.rules.min_per_run > 0 ? `de ${d.rules.min_per_run} a ${d.rules.max_per_run}` : `hasta ${d.rules.max_per_run}`} (lo cambias en «Cuántas otras IA se usan»).` : ''}</span>
       <span className="muted" style={{ fontSize: 13 }}><b>Qué se envía:</b> el mismo código o los mismos hallazgos que vio la IA principal (sin claves ni datos personales) y lo que encontró. Cada una da su opinión; no cambia nada. Conviene que sean de otros proveedores.</span>
+      <span className="muted" style={{ fontSize: 13 }}><b>Dónde se usan:</b> en Análisis con IA y en Perfiles y escaneos (se marcan al lanzar cada análisis), en los perfiles de evaluación y en el supervisor de pull requests (tarjeta de abajo).</span>
+      {sameProvider && d && <Notice>Todas las otras IA encendidas son de {d.providers[mainProvider ?? ''] ?? mainProvider}, el mismo proveedor que la IA principal: no suman una opinión independiente. Agrega al menos una de otro proveedor.</Notice>}
       {!d ? <LoadState loading={page.loading} error={page.error} onRetry={() => void page.reload()} /> : (
         <>
           {d.reviewers.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 14 }}>Todavía no hay otras IA.</p> : (
@@ -213,7 +224,8 @@ function ReviewersSection({ page }: { page: ReturnType<typeof useApi<ReviewersDa
             <Button disabled={d.reviewers.length >= d.max} onClick={() => setEditing('nueva')}>Agregar otra IA</Button>
             {d.reviewers.length >= d.max && <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>Ya están las {d.max} que se permiten.</span>}
           </div>
-          {editing && <ReviewerModal item={editing === 'nueva' ? null : editing} data={d} onClose={() => setEditing(null)} onSaved={done} />}
+          {d.reviewers.length > 0 && <RulesForm key={JSON.stringify(d.rules)} data={d} onSaved={(m) => { setToast(m); void page.reload(); onRulesSaved() }} />}
+          {editing && <ReviewerModal key={round} item={editing === 'nueva' ? null : editing} data={d} onClose={() => setEditing(null)} onSaved={done} onAgain={editing === 'nueva' && d.reviewers.length + 1 < d.max ? again : undefined} />}
           {removing && (
             <Modal title="Borrar esta IA" open onClose={() => setRemoving(null)} footer={<>
               <Button onClick={() => setRemoving(null)}>Cancelar</Button>
@@ -230,13 +242,13 @@ function ReviewersSection({ page }: { page: ReturnType<typeof useApi<ReviewersDa
   )
 }
 
-function ReviewerModal({ item, data, onClose, onSaved }: { item: Reviewer | null; data: ReviewersData; onClose: () => void; onSaved: (message: string) => void }) {
+function ReviewerModal({ item, data, onClose, onSaved, onAgain }: { item: Reviewer | null; data: ReviewersData; onClose: () => void; onSaved: (message: string) => void; onAgain?: (message: string) => void }) {
   const [v, setV] = useState({ name: item?.name ?? '', api_key: '', retention_note: item?.retention_note ?? '', enabled: item?.enabled ?? true, accept_policy: false })
   const [choice, setChoice] = useState(() => initialChoice(item, data.catalog))
   const form = useSubmit()
   const needsPolicy = !item?.policy_accepted_at
   const general = form.error && !Object.keys(form.error.fields).length ? form.error.message : null
-  function save() {
+  function save(more = false) {
     void form.run(async () => {
       const body = {
         name: v.name, enabled: v.enabled, ...choiceBody(choice, data.allow_local),
@@ -244,13 +256,18 @@ function ReviewerModal({ item, data, onClose, onSaved }: { item: Reviewer | null
         ...(needsPolicy ? { accept_policy: v.accept_policy } : {}),
       }
       const r = item ? await api.put<{ message: string }>(`/org/ia/revisores/${item.id}`, body) : await api.post<{ message: string }>('/org/ia/revisores', body)
-      onSaved(r.data.message)
+      if (more && onAgain) {
+        onAgain(r.data.message)
+      } else {
+        onSaved(r.data.message)
+      }
     })
   }
   return (
     <Modal title={item ? 'Editar otra IA' : 'Agregar otra IA'} open onClose={onClose} footer={<>
       <Button onClick={onClose}>Cancelar</Button>
-      <Button variant="primary" disabled={form.busy} onClick={save}>{form.busy ? 'Guardando…' : 'Guardar'}</Button>
+      {onAgain && <Button disabled={form.busy} onClick={() => save(true)}>Guardar y agregar otra</Button>}
+      <Button variant="primary" disabled={form.busy} onClick={() => save()}>{form.busy ? 'Guardando…' : 'Guardar'}</Button>
     </>}>
       <form className="as-form" onSubmit={(e) => { e.preventDefault(); save() }}>
         <TextField label="Nombre" placeholder="por ejemplo: IA de otro proveedor" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} error={form.field('name')} />
@@ -268,5 +285,48 @@ function ReviewerModal({ item, data, onClose, onSaved }: { item: Reviewer | null
         <button type="submit" hidden />
       </form>
     </Modal>
+  )
+}
+
+/**
+ * D-OIA-1 a D-OIA-3 · Cuántas otras IA se usan: mínimo y máximo en cada análisis lanzado a mano, cuáles vienen marcadas
+ * y hasta cuántas en el supervisor de pull requests. Los perfiles de evaluación tienen su propia lista.
+ */
+function RulesForm({ data, onSaved }: { data: ReviewersData; onSaved: (message: string) => void }) {
+  const [v, setV] = useState(data.rules)
+  const form = useSubmit()
+  const numbers = (from: number) => Array.from({ length: data.hard_max - from + 1 }, (_, i) => from + i)
+  const ready = data.reviewers.filter((r) => r.ready)
+  const full = v.defaults.length >= v.max_per_run
+  const toggle = (id: number) => setV({ ...v, defaults: v.defaults.includes(id) ? v.defaults.filter((x) => x !== id) : [...v.defaults, id] })
+  const general = form.error ? form.error.message : null
+  return (
+    <div className="as-rules" role="group" aria-label="Cuántas otras IA se usan">
+      <h3 style={{ margin: 0, fontSize: 15 }}>Cuántas otras IA se usan</h3>
+      <div className="as-rules-row">
+        <SelectField label="Mínimo por análisis" value={v.min_per_run} onChange={(e) => { const min = Number(e.target.value); setV({ ...v, min_per_run: min, max_per_run: Math.max(min, v.max_per_run) }) }} error={form.field('min_per_run')}>
+          {numbers(0).map((n) => <option key={n} value={n}>{n === 0 ? '0 (opcional)' : n}</option>)}
+        </SelectField>
+        <SelectField label="Máximo por análisis" value={v.max_per_run} onChange={(e) => setV({ ...v, max_per_run: Number(e.target.value) })} error={form.field('max_per_run')}>
+          {numbers(Math.max(1, v.min_per_run)).map((n) => <option key={n} value={n}>{n}</option>)}
+        </SelectField>
+        <SelectField label="Máximo en el supervisor de pull requests" value={v.max_per_pr} onChange={(e) => setV({ ...v, max_per_pr: Number(e.target.value) })} error={form.field('max_per_pr')}>
+          {numbers(1).map((n) => <option key={n} value={n}>{n}</option>)}
+        </SelectField>
+      </div>
+      <span className="muted" style={{ fontSize: 13 }}>Con un mínimo de 2 o más, nadie lanza un análisis de código, pantallas, ciberseguridad o avance del kit con menos otras IA. Cada una cobra su consumo: el cálculo de costo las incluye. Tope fijo: {data.hard_max}.</span>
+      {ready.length > 0 && (
+        <fieldset className="as-rules-defaults">
+          <legend>Marcadas de fábrica al abrir un análisis</legend>
+          {ready.map((r) => {
+            const on = v.defaults.includes(r.id)
+            return <label key={r.id}><input type="checkbox" checked={on} disabled={!on && full} onChange={() => toggle(r.id)} /> {r.name} <span className="muted">({data.providers[r.provider] ?? r.provider} · {r.model})</span></label>
+          })}
+          <span className="muted" style={{ fontSize: 12.5 }}>Quien lanza el análisis puede desmarcarlas o marcar otras, dentro del mínimo y el máximo.{full ? ` Ya marcaste el máximo (${v.max_per_run}).` : ''}</span>
+        </fieldset>
+      )}
+      <div><Button disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.put<{ message: string }>('/org/ia/revisores/ajustes', v)).data.message; onSaved(m); return m })}>{form.busy ? 'Guardando…' : 'Guardar cuántas se usan'}</Button></div>
+      <Notice>{general}</Notice>
+    </div>
   )
 }

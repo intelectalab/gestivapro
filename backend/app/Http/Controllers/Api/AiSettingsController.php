@@ -11,6 +11,7 @@ use App\Support\Ai\AiBudget;
 use App\Support\Ai\AiClient;
 use App\Support\Ai\CrossReview;
 use App\Support\Ai\Providers;
+use App\Support\Ai\ReviewerRules;
 use App\Support\Audit\AuditLogger;
 use App\Support\Organizations\OrgSettings;
 use App\Support\Tenancy\OrgContext;
@@ -43,7 +44,7 @@ class AiSettingsController extends Controller
             'catalog' => Providers::forScreens(),
             'supervisor_cross' => self::supervisorCross(),
             'cross_modes' => CrossReview::MODES,
-            'max_per_pr' => AiReviewer::MAX_PER_PR,
+            'max_per_pr' => app(ReviewerRules::class)->get()['max_per_pr'],
             'budget' => ['monthly_tokens' => $budget->cap(), 'used' => $budget->usedThisMonth(), 'retention_days' => AiBudget::RETENTION_DAYS, 'usd_per_million' => (float) (app(OrgSettings::class)->get('ai_budget')['usd_per_million'] ?? 0)],
             'usage_month' => AiEvaluation::where('created_at', '>=', now()->startOfMonth())->selectRaw('usage, count(*) as calls, coalesce(sum(input_tokens + output_tokens), 0) as tokens')->groupBy('usage')->get(),
             'precision' => $precision->map(fn ($p) => ['provider' => $p->provider, 'model' => $p->model, 'confirmed' => (int) $p->confirmed, 'decided' => (int) $p->decided, 'percent' => $p->decided ? (int) round(100 * $p->confirmed / $p->decided) : null])->values(),
@@ -120,14 +121,15 @@ class AiSettingsController extends Controller
     }
 
     /**
-     * S42-3 · Otras IA del supervisor de pull requests: cuáles (hasta AiReviewer::MAX_PER_PR) y el modo.
+     * S42-3 · Otras IA del supervisor de pull requests: cuáles (hasta lo que fijó el Administrador, D-OIA-3) y el modo.
      */
-    public function supervisorCrossUpdate(Request $request, OrgSettings $settings): JsonResponse
+    public function supervisorCrossUpdate(Request $request, OrgSettings $settings, ReviewerRules $rules): JsonResponse
     {
+        $max = $rules->get()['max_per_pr'];
         $data = $request->validate([
-            'reviewers' => ['present', 'array', 'max:'.AiReviewer::MAX_PER_PR], 'reviewers.*' => ['integer', 'min:1'],
+            'reviewers' => ['present', 'array', 'max:'.$max], 'reviewers.*' => ['integer', 'min:1'],
             'mode' => ['required', Rule::in(array_keys(CrossReview::MODES))],
-        ], ['reviewers.max' => 'En el supervisor de pull requests se usan hasta '.AiReviewer::MAX_PER_PR.' otras IA.']);
+        ], ['reviewers.max' => 'En el supervisor de pull requests se usan hasta '.$max.' otras IA (lo fija el Administrador en Otras IA).']);
         $ids = array_values(array_unique(array_map('intval', $data['reviewers'])));
         $found = AiReviewer::whereIn('id', $ids ?: [0])->get();
         if ($found->count() !== count($ids) || $found->contains(fn (AiReviewer $r) => ! $r->ready())) {

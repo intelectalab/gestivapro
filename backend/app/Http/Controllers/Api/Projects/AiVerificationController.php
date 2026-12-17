@@ -19,6 +19,7 @@ use App\Models\Version;
 use App\Models\WorkflowState;
 use App\Support\Ai\CrossReview;
 use App\Support\Ai\Independence;
+use App\Support\Ai\ReviewerRules;
 use App\Support\Ai\Supervisor;
 use App\Support\Ai\Verification;
 use App\Support\Audit\AuditLogger;
@@ -65,7 +66,9 @@ class AiVerificationController extends ProjectBaseController
                 'reviewers' => AiReviewer::orderBy('id')->get()->filter(fn (AiReviewer $r) => $r->ready())->map(fn (AiReviewer $r) => $r->label() + [
                     'excluded' => Independence::excludes($generators, (string) $r->provider, $r->model),
                     'reason' => Independence::excludes($generators, (string) $r->provider, $r->model) ? Independence::reason((string) $r->provider, $r->model) : null,
-                ])->values()],
+                ])->values(),
+                // D-OIA-1 y D-OIA-2: cuántas otras IA pide el Administrador y cuáles vienen marcadas.
+                'rules' => array_intersect_key(app(ReviewerRules::class)->get(), array_flip(['min_per_run', 'max_per_run', 'defaults']))],
             // S47 (KIT-04): historias vigentes del kit, sus versiones y si hay un runner que busque la evidencia.
             'kit' => ['stories' => Issue::where('project_id', $project->id)->whereNotNull('kit_code')->where('kit_status', 'vigente')->count(), 'versions' => $kit->versions($project), 'runner' => $kit->runnerAsset($project) !== null],
             'open_findings' => $secView ? Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->selectRaw('severity, count(*) as n')->groupBy('severity')->pluck('n', 'severity')->map(fn ($n) => (int) $n) : [],
@@ -79,6 +82,7 @@ class AiVerificationController extends ProjectBaseController
         $kind = $this->kind($request, $project);
         try {
             $this->assertIndependent($project, Verification::reviewers($this->reviewerIds($request)));
+            $this->assertReviewerCount($project, $kind, $this->reviewerIds($request));
             $data = match ($kind) {
                 'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), Verification::reviewers($this->reviewerIds($request)), $this->mode($request)),
                 'hallazgos' => $verification->estimateFindings($project, $this->findingsScope($request)),
@@ -106,6 +110,7 @@ class AiVerificationController extends ProjectBaseController
             default => $this->progressScope($request, $project),
         };
         try {
+            $this->assertReviewerCount($project, $kind, (array) ($scope['reviewers'] ?? []));
             $run = $verification->start($project, $kind, $scope, $request->user());
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
@@ -403,6 +408,22 @@ class AiVerificationController extends ProjectBaseController
         $who = Independence::resolve(Supervisor::provider('supervisor'), Verification::reviewers($scope['reviewers']), Independence::generators($project->id));
 
         return $kit->estimate($project, $scope, $who['reviewers'], $who['main']) + ['independent' => $who['independent'], 'main' => $who['main_reviewer']?->label()];
+    }
+
+    /**
+     * D-OIA-1 · Mínimo y máximo de otras IA que fijó el Administrador, en los análisis que permiten elegirlas
+     * (código, pantallas, ciberseguridad y avance del kit). El avance de una versión no usa otras IA.
+     *
+     * @param  list<int>  $ids
+     */
+    private function assertReviewerCount(Project $project, string $kind, array $ids): void
+    {
+        if (! in_array($kind, ['completa', 'hallazgos', 'kit'], true)) {
+            return;
+        }
+        $generators = Independence::generators($project->id);
+        $available = AiReviewer::orderBy('id')->get()->filter(fn (AiReviewer $r) => $r->ready() && ! Independence::excludes($generators, (string) $r->provider, $r->model))->count();
+        app(ReviewerRules::class)->assertCount($ids, $available);
     }
 
     /** S47 (IAJ-01): una IA del mismo proveedor que la del programador no puede revisar. */

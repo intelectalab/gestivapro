@@ -4,7 +4,7 @@ import { Notice } from '../../components/feedback'
 import { Button, Card, Chip, type ChipTone } from '../../components/ui'
 import { api, readError } from '../../lib/api'
 import { useProject } from '../../lib/projects'
-import type { Data, Run, Started } from './VerificationPage'
+import { defaultReviewers, type Data, type Run, type Started } from './VerificationPage'
 
 /**
  * S47 (KIT-04, KIT-05) · Proyecto › Análisis con IA › Avance del kit: cuánto de cada historia del kit está programado,
@@ -49,7 +49,7 @@ export function KitCard({ data, onStarted, picker, estimateBox }: { data: Data; 
   const { project } = useProject()
   const versions = data.kit?.versions ?? []
   const [chosen, setChosen] = useState<string[]>(versions)
-  const [reviewers, setReviewers] = useState<number[]>([])
+  const [reviewers, setReviewers] = useState<number[]>(() => defaultReviewers(data))
   const [estimate, setEstimate] = useState<KitEstimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

@@ -89,3 +89,6 @@
 .sp-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .sp-controls .in { width: auto; max-width: 100%; }
 .sp-note { font-size: 13px; overflow-wrap: anywhere; }
+
+/* D-OIA-1 · Aviso cuando faltan otras IA para el mínimo que pide el Administrador */
+.vf-min { font-size: 13px; background: color-mix(in srgb, var(--warning) 16%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 8px; padding: 6px 10px; }
