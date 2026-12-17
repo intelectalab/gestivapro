@@ -12,6 +12,7 @@ use App\Support\Delivery\DeliveryGate;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Mail\OrgMailer;
 use App\Support\Network\PublicAddress;
+use App\Support\Ops\PlatformMode;
 use App\Support\Organizations\Appearance;
 use App\Support\Organizations\BrandColor;
 use App\Support\Organizations\OrgSettings;
@@ -59,7 +60,7 @@ class OrgSettingsController extends Controller
             'modules' => ['values' => $this->settings->get('modules'), 'names' => OrgSettings::MODULES],
             'access' => $this->settings->get('access'),
             'mail' => $mail,
-            'delivery' => $this->settings->get('delivery'),
+            'delivery' => $this->settings->get('delivery') + ['letter_default' => ! PlatformMode::isInternal()],
             'audits' => $this->settings->get('audits'),
         ]]);
     }
@@ -235,6 +236,7 @@ class OrgSettingsController extends Controller
             'scan_timeout' => ['required', Rule::in([15, 30, 60])],
             'snippet_days' => ['sometimes', 'integer', 'min:90', 'max:1825'],
             'require_threat_model' => ['sometimes', 'boolean'],
+            'require_letter' => ['sometimes', 'nullable', 'boolean'],
         ], ['cvss_high.lte' => 'El CVSS de «alta» no puede ser mayor que el de «crítica».']);
         if (! ($data['sla_critica'] <= $data['sla_alta'] && $data['sla_alta'] <= $data['sla_media'] && $data['sla_media'] <= $data['sla_baja'])) {
             return response()->json(['message' => 'Los plazos deben ir de menor a mayor: crítica ≤ alta ≤ media ≤ baja.', 'errors' => ['sla_critica' => ['Los plazos deben ir de menor a mayor.']]], 422);
@@ -244,6 +246,8 @@ class OrgSettingsController extends Controller
         $data['scan_timeout'] = (int) $data['scan_timeout'];
         $data['snippet_days'] = (int) ($data['snippet_days'] ?? $this->settings->get('delivery')['snippet_days'] ?? 365);
         $data['require_threat_model'] = (bool) ($data['require_threat_model'] ?? $this->settings->get('delivery')['require_threat_model']);
+        // D-CARTA-2: si no se manda, queda lo que estaba (null = según el modo de la plataforma).
+        $data['require_letter'] = array_key_exists('require_letter', $data) ? ($data['require_letter'] === null ? null : (bool) $data['require_letter']) : $this->settings->get('delivery')['require_letter'];
         $this->settings->put('delivery', $data, 'Cambió la seguridad y entrega');
         DeliverySettings::forget($this->context->orgId());
 

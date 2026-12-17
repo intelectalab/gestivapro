@@ -284,7 +284,7 @@ function AttentionList({ data }: { data: { overdue: AttentionItem[]; blocked: At
   )
 }
 
-type DeliverySettings = { sla_critica: number; sla_alta: number; sla_media: number; sla_baja: number; cvss_critical: number; cvss_high: number; epss_high: number; block_from: 'critica' | 'alta' | 'media'; warn_days: number; require_threat_model: boolean; scan_timeout: number; snippet_days?: number }
+type DeliverySettings = { sla_critica: number; sla_alta: number; sla_media: number; sla_baja: number; cvss_critical: number; cvss_high: number; epss_high: number; block_from: 'critica' | 'alta' | 'media'; warn_days: number; require_threat_model: boolean; scan_timeout: number; snippet_days?: number; require_letter?: boolean | null; letter_default?: boolean }
 
 /** Configuración · Seguridad y entrega (S5): plazos, prioridad, bloqueo de Producción y avisos. */
 export function DeliverySettingsPage() {
@@ -348,6 +348,14 @@ function DeliverySettingsForm({ initial }: { initial: DeliverySettings }) {
           <TextField label="Guardar el fragmento de código de los hallazgos cerrados" type="number" min={90} max={1825} value={v.snippet_days ?? 365} onChange={num('snippet_days')} hint="días (de 90 a 1825); después se borra el fragmento y el hallazgo queda" error={form.field('snippet_days')} />
           <TextField label="Tamaño máximo de un resultado" value="20 MB" readOnly disabled />
         </div>
+        {/* D-CARTA-2: la carta es opcional; la verificación del dominio o del servidor se pide siempre. */}
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
+          <input type="checkbox" checked={v.require_letter ?? v.letter_default ?? true} onChange={(e) => setV({ ...v, require_letter: e.target.checked })} />
+          <span>
+            Pedir carta de autorización antes de revisar sitios web, API y servidores
+            <span className="muted" style={{ display: 'block', fontSize: 13 }}>Sirve cuando se revisan sistemas de clientes. Si la apagas, igual hay que verificar el dominio o el servidor (DNS o archivo) y solo se revisan direcciones públicas; la revisión completa sigue pidiendo su política. Las cartas ya subidas se conservan.{v.require_letter === null || v.require_letter === undefined ? ` De fábrica: ${v.letter_default ? 'se pide (modo comercial)' : 'no se pide (modo interno)'}.` : ''}</span>
+          </span>
+        </label>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>El tiempo máximo se aplica a los perfiles de escaneo nuevos. El segundo factor de los administradores se cambia en Seguridad de acceso.</p>
       </Card>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>

@@ -103,3 +103,14 @@ test('la líder guarda el acceso SSH con su segundo factor y la consola muestra 
   await expect(console_.getByText('Las claves, contraseñas y llaves nunca se muestran', { exact: false })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('consola.png'), fullPage: false })
 })
+
+// D-CARTA: la casilla del Administrador para pedir (o no) la carta de autorización. No se guarda: la demo queda igual.
+test('el administrador ve la casilla para pedir la carta de autorización', async ({ page }) => {
+  await login(page, 'maximo@gsc.test')
+  await page.goto('/configuracion/seguridad')
+  const box = page.getByRole('checkbox', { name: /Pedir carta de autorización antes de revisar/ })
+  await expect(box).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText('igual hay que verificar el dominio o el servidor', { exact: false })).toBeVisible()
+  await box.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('casilla-carta.png'), fullPage: false })
+})

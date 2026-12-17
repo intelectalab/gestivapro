@@ -117,7 +117,7 @@ class SecurityController extends ProjectBaseController
         Activities::log($project, null, 'security.asset', "Registró el activo {$asset->name}");
 
         return response()->json(['data' => ['id' => $asset->id], 'message' => match (true) {
-            $asset->kind === 'servidor' => 'Servidor registrado. Para revisarlo desde fuera sube la carta de autorización y verifica que es tuyo; desde dentro, usa «Script del servidor».',
+            $asset->kind === 'servidor' => 'Servidor registrado. Para revisarlo desde fuera '.($asset->letterRequired() ? 'sube la carta de autorización y ' : '').'verifica que es tuyo; desde dentro, usa «Acceso SSH» o «Script del servidor».',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) => 'Activo registrado. Para usar ZAP sube la carta de autorización y verifica el dominio.',
             default => 'Activo registrado.',
         }], 201);
@@ -577,7 +577,8 @@ class SecurityController extends ProjectBaseController
             'active' => $a->active,
             'internal' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) && PublicAddress::scanTargetProblem($a->targetUrl(), false, false) !== null,
             'domain' => $this->domainRow($a),
-            'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->authorizationValid()] : null,
+            // D-CARTA: «required» = la organización pide la carta; «valid» = se puede revisar en cuanto a la carta.
+            'authorization' => in_array($a->kind, SecAsset::NEEDS_LETTER, true) ? ['has' => $a->auth_path !== null, 'expires_on' => $a->auth_expires_on?->toDateString(), 'valid' => $a->letterOk(), 'required' => $a->letterRequired(), 'current' => $a->authorizationValid()] : null,
             'file' => in_array($a->kind, SecAsset::WITH_FILE, true) ? ['has' => $a->file_path !== null, 'bytes' => $a->file_bytes, 'sha256' => $a->file_sha256, 'name' => $a->meta['file_name'] ?? null] : null,
             'credentials' => in_array($a->kind, ['nube', 'api'], true) ? ['has' => $a->secret_encrypted !== null, 'provider' => $a->meta['provider'] ?? null] : null,
             // D-SSH: acceso al servidor (sin secretos) y su huella.

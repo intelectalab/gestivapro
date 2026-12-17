@@ -13,6 +13,8 @@ use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
+use App\Support\Delivery\DeliverySettings;
+use App\Support\Ops\PlatformMode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -170,6 +172,51 @@ class ServerScanTest extends TestCase
             ['lynis', 'SSH-7408', 'media', 'servidor', 'pagos-01 · PermitRootLogin=yes'],
             ['lynis', 'AUTH-9230', 'baja', 'servidor', 'pagos-01'],
         ], array_map(fn ($f) => [$f['engine'], $f['rule_id'], $f['severity'], $f['category'], $f['engine'] === 'trivy' ? $f['fixed_version'] : $f['location']], $findings));
+    }
+
+    /** D-CARTA-1 a D-CARTA-4 · La carta es opcional: la decide el Administrador; la verificación se pide siempre. */
+    public function test_the_admin_can_stop_asking_for_the_letter_but_verification_is_still_required(): void
+    {
+        $id = $this->server();
+        $site = (int) $this->postJson('/api/proyectos/PCL/seguridad/activos', ['kind' => 'url', 'ref' => 'https://qa.pagos-pcl.pe', 'criticality' => 'alta'])->assertCreated()->json('data.id');
+
+        // De fábrica, en modo comercial, se pide la carta.
+        $admin = $this->withMfa($this->makeMember($this->org, 'admin'));
+        $delivery = $this->actingInOrg($admin, $this->org)->getJson('/api/org/configuracion')->json('data.delivery');
+        $this->assertSame([null, true], [$delivery['require_letter'], $delivery['letter_default']]);
+        $this->actingInOrg($this->leader, $this->org)->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertStatus(422)->assertJsonPath('errors.asset_id.0', fn ($m) => str_contains($m, 'carta'));
+
+        // El Administrador la apaga: queda en la bitácora y deja de pedirse para servidores y sitios.
+        $this->actingInOrg($admin, $this->org)->putJson('/api/org/seguridad-entrega', ['require_letter' => false] + $delivery)->assertOk();
+        $this->assertSame(false, $this->getJson('/api/org/configuracion')->json('data.delivery.require_letter'));
+        $this->assertSame(1, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'settings.delivery')->count()));
+        DeliverySettings::forget();
+        $this->actingInOrg($this->leader, $this->org);
+        $row = collect($this->getJson('/api/proyectos/PCL/seguridad/activos')->json('data.assets'))->firstWhere('id', $id);
+        $this->assertSame(['has' => false, 'valid' => true, 'required' => false], array_intersect_key($row['authorization'], array_flip(['has', 'valid', 'required'])));
+
+        // Sin carta, pero la verificación sigue siendo obligatoria (servidor y sitio).
+        $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertStatus(422)->assertJsonPath('errors.asset_id.0', fn ($m) => str_contains($m, 'verificar que el servidor es tuyo'));
+        $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $site])->assertStatus(422)->assertJsonPath('errors.asset_id.0', fn ($m) => str_contains($m, 'verificar el dominio'));
+        $this->verifyDomain('PCL', $id);
+        $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $id])->assertCreated();
+
+        // La revisión completa sigue pidiendo su política.
+        $other = $this->server('api2.pagos-pcl.pe');
+        $this->verifyDomain('PCL', $other);
+        $this->putJson("/api/proyectos/PCL/seguridad/activos/{$other}/perfil", ['engines' => ['naabu', 'nuclei'], 'schedule' => 'manual', 'run_hour' => 2, 'run_weekday' => 1, 'timeout_min' => 60, 'zap_mode' => 'activo'])->assertOk();
+        $this->postJson('/api/proyectos/PCL/seguridad/escaneos', ['asset_id' => $other])->assertStatus(422)->assertJsonPath('errors.asset_id.0', fn ($m) => str_contains($m, 'política'));
+
+        // Si vuelve a «según el modo», en modo interno tampoco se pide; en comercial, sí.
+        $this->actingInOrg($admin, $this->org)->putJson('/api/org/seguridad-entrega', ['require_letter' => null] + $delivery)->assertOk();
+        DeliverySettings::forget();
+        PlatformMode::set('interna', null);
+        $this->assertFalse($this->asSystem(fn () => SecAsset::find($id)->letterRequired()));
+        PlatformMode::set('saas', null);
+        $this->assertTrue($this->asSystem(fn () => SecAsset::find($id)->letterRequired()));
+
+        // Un líder no cambia esta casilla.
+        $this->actingInOrg($this->leader, $this->org)->putJson('/api/org/seguridad-entrega', ['require_letter' => false] + $delivery)->assertForbidden();
     }
 
     /** Llave de host ed25519 de prueba («ssh-ed25519 AAAA…») y su huella SHA256 como la muestra ssh-keygen. */

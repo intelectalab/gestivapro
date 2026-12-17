@@ -66,6 +66,9 @@ class OrgSettings
             'require_threat_model' => false, // llega en S13
             'scan_timeout' => 30,
             'snippet_days' => 365, // S25 (SEC-20): días que se guarda el fragmento de un hallazgo cerrado
+            // D-CARTA-2: pedir la carta de autorización antes de revisar sitios, API y servidores. null = según el modo de
+            // la plataforma (interno: no; comercial: sí). La verificación del dominio o del servidor se pide siempre.
+            'require_letter' => null,
         ],
         // S12-5: asistente con IA, apagado de fábrica; la organización pone su propia clave.
         'ai' => [

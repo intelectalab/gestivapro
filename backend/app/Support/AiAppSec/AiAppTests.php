@@ -125,7 +125,7 @@ class AiAppTests
         $problem = match (true) {
             ! $profile => 'Primero registra el perfil IA de la aplicación (RN-200).',
             ! $asset->active => 'Ese activo está retirado.',
-            ! $asset->authorizationValid() => 'Falta la carta de autorización vigente del dueño de la aplicación.',
+            ! $asset->letterOk() => 'Falta la carta de autorización vigente del dueño de la aplicación.',
             ($internal = PublicAddress::scanTargetProblem($asset->ref)) !== null => $internal,
             ($domain = DomainVerifier::problem($asset)) !== null => $domain,
             ($policy = DastPolicies::problem($asset, 'activo')) !== null => $policy,

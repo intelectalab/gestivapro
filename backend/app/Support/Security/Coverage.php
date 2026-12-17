@@ -50,7 +50,7 @@ class Coverage
         $map = Suggestions::API10;
 
         return [
-            'assets' => $assets->map(fn (SecAsset $a) => ['id' => $a->id, 'name' => $a->name, 'has_spec' => $a->file_path !== null, 'spec_name' => $a->meta['file_name'] ?? null, 'has_auth' => $a->secret_encrypted !== null, 'authorization_valid' => $a->authorizationValid()])->values(),
+            'assets' => $assets->map(fn (SecAsset $a) => ['id' => $a->id, 'name' => $a->name, 'has_spec' => $a->file_path !== null, 'spec_name' => $a->meta['file_name'] ?? null, 'has_auth' => $a->secret_encrypted !== null, 'authorization_valid' => $a->letterOk()])->values(),
             'categories' => collect(self::API)->map(function ($label, $code) use ($own, $tested, $map) {
                 $n = isset($map[$code]) ? $own->filter(fn ($f) => $f->cwe && in_array((int) preg_replace('/\D/', '', $f->cwe), $map[$code], true))->count() : 0;
 

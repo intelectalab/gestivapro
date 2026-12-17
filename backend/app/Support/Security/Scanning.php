@@ -83,8 +83,8 @@ class Scanning
         $problem = match (true) {
             ! $asset->active => 'Ese activo está retirado.',
             $engines === [] => 'El perfil del activo no tiene motores.',
-            $asset->kind === 'servidor' && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: el servidor no se revisa desde fuera hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del servidor: sin ella no se revisa desde fuera.',
-            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->authorizationValid() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
+            $asset->kind === 'servidor' && ! $asset->letterOk() => $asset->auth_path ? 'La carta de autorización venció: el servidor no se revisa desde fuera hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del servidor: sin ella no se revisa desde fuera.',
+            in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ! $asset->letterOk() => $asset->auth_path ? 'La carta de autorización venció: ZAP está deshabilitado hasta que subas una vigente.' : 'Falta la carta de autorización del dueño del sitio: sin ella no se usa ZAP.',
             in_array($asset->kind, SecAsset::NEEDS_LETTER, true) && ($internal = PublicAddress::scanTargetProblem($asset->targetUrl())) !== null => $internal,
             ($domain = DomainVerifier::problem($asset)) !== null => $domain,
             // En un servidor, la intensidad solo cuenta cuando se revisa desde fuera (naabu o Nuclei).
@@ -163,7 +163,7 @@ class Scanning
                     return null;
                 }
                 // La carta pudo vencer mientras el trabajo esperaba.
-                if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ! $job->asset->authorizationValid()) {
+                if (in_array($job->asset->kind, SecAsset::NEEDS_LETTER, true) && ! $job->asset->letterOk()) {
                     $job->appendLog('No se ejecutó: la carta de autorización ya no está vigente.');
                     $job->forceFill(['status' => 'fallo', 'error' => 'La carta de autorización venció.', 'finished_at' => now()])->save();
 

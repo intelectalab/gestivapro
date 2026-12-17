@@ -91,7 +91,8 @@ export type Asset = {
   active: boolean
   internal?: boolean
   domain?: null | DomainInfo
-  authorization: null | { has: boolean; expires_on: string | null; valid: boolean }
+  /** D-CARTA: «required» = la organización pide la carta; «valid» = se puede revisar en cuanto a la carta. */
+  authorization: null | { has: boolean; expires_on: string | null; valid: boolean; required?: boolean; current?: boolean }
   file: null | { has: boolean; bytes: number | null; sha256: string | null; name?: string | null }
   credentials?: null | { has: boolean; provider: string | null }
   /** D-SSH: acceso SSH del servidor (sin secretos) y su huella. */
@@ -199,7 +200,7 @@ function SummaryTab() {
   }
 
   const cols: Column<Summary['assets'][number]>[] = [
-    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{NEEDS_LETTER.includes(a.kind) ? (a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : a.kind === 'servidor' ? 'sin carta vigente: no se revisa desde fuera' : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
+    { key: 'a', title: 'Activo', render: (a) => <><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{NEEDS_LETTER.includes(a.kind) ? (a.authorization?.required === false && !a.authorization.current ? 'sin carta (la organización no la pide)' : a.authorization?.valid ? `carta de autorización vigente hasta ${dateEs(a.authorization.expires_on)}` : a.kind === 'servidor' ? 'sin carta vigente: no se revisa desde fuera' : 'sin carta vigente: ZAP deshabilitado') : a.branch ? `rama ${a.branch}` : a.ref}</div></> },
     { key: 't', title: 'Tipo', render: (a) => KIND[a.kind] },
     { key: 'c', title: 'Criticidad', render: (a) => <Chip tone={LEVEL[a.criticality][1]}>{LEVEL[a.criticality][0]}</Chip> },
     { key: 'u', title: 'Último escaneo', render: (a) => (a.last ? <>{when(a.last.finished_at)}<div className="muted" style={{ fontSize: 12 }}>{a.last.summary?.motores?.join(', ')}</div></> : <span className="muted">Nunca</span>) },
@@ -269,6 +270,7 @@ function AssetsTab() {
         {a.domain.verified ? `${a.kind === 'servidor' ? 'Servidor' : 'Dominio'} verificado (${a.domain.method === 'dns' ? 'DNS' : 'archivo'})` : a.domain.allows_scan && a.domain.grace_until ? `Dominio sin verificar · plazo hasta ${dateEs(a.domain.grace_until)}` : a.kind === 'servidor' ? 'Servidor sin verificar: no se revisa desde fuera' : 'Dominio sin verificar: ZAP bloqueado'}
       </div>
     )
+    if (a.authorization.required === false && !a.authorization.current) return <><Chip tone={a.domain && !a.domain.allows_scan ? 'media' : 'ok'}>Sin carta (no se pide)</Chip>{domain}</>
     if (a.authorization.valid) return <><Chip tone={a.domain && !a.domain.allows_scan ? 'media' : 'ok'}>Vigente · {dateEs(a.authorization.expires_on)}</Chip>{domain}</>
     return <><Chip tone="crit">{a.authorization.has ? `Vencida · ${dateEs(a.authorization.expires_on)}` : 'Falta la carta'}</Chip><div className="muted" style={{ fontSize: 12 }}>{a.kind === 'servidor' ? 'No se revisa desde fuera' : 'ZAP deshabilitado'}</div></>
   }
@@ -348,12 +350,12 @@ function NewAssetModal({ repo, onClose, onDone }: { repo: AssetsData['repository
       <SelectField label="Entorno" value={v.environment} onChange={(e) => setV({ ...v, environment: e.target.value })}>
         <option value="">—</option>{Object.entries(ENV).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </SelectField>
-      {v.kind === 'url' && <Notice tone="info">Sin una carta firmada por el dueño del sistema y vigente, este activo no podrá usar ZAP. La carta y quién la subió quedan en la bitácora. La subes después de guardar.</Notice>}
+      {v.kind === 'url' && <Notice tone="info">Antes de usar ZAP hay que verificar el dominio. Si tu organización pide carta de autorización (Configuración › Seguridad y entrega), súbela después de guardar: la carta y quién la subió quedan en la bitácora.</Notice>}
       {v.kind === 'zip' && <Notice tone="info">Después de guardar, sube el archivo ZIP (hasta 50 MB).</Notice>}
       {v.kind === 'api' && <Notice tone="info">Después de guardar, sube la definición OpenAPI y la carta de autorización. ZAP prueba cada ruta de la API, no solo las páginas.</Notice>}
       {v.kind === 'movil' && <Notice tone="info">Después de guardar, sube el APK o IPA (hasta 150 MB). Se analiza con MobSF dentro del servidor y el archivo se borra al terminar.</Notice>}
       {v.kind === 'nube' && <Notice tone="info">Escribe aws:, azure: o gcp: y la cuenta. Después guarda credenciales de solo lectura: se guardan cifradas y solo se usan durante el escaneo.</Notice>}
-      {v.kind === 'servidor' && <Notice tone="info">Escribe solo el nombre o la IP pública, sin https:// ni puerto. Se revisa de dos formas: desde fuera (puertos abiertos y servicios con vulnerabilidades conocidas), con la carta del dueño y la verificación; y desde dentro, con un script que corre en el servidor (paquetes del sistema y configuración). Los servidores internos solo se revisan desde dentro.</Notice>}
+      {v.kind === 'servidor' && <Notice tone="info">Escribe solo el nombre o la IP pública, sin https:// ni puerto. Se revisa de dos formas: desde fuera (puertos abiertos y servicios con vulnerabilidades conocidas), después de verificarlo (y con la carta del dueño si tu organización la pide); y desde dentro, con un script que corre en el servidor (paquetes del sistema y configuración). Los servidores internos solo se revisan desde dentro.</Notice>}
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
     </Modal>
   )

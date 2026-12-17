@@ -245,7 +245,7 @@ export const ARTICLES: HelpArticle[] = [
     intro: 'Un activo de tipo «Servidor» (nombre o IP pública, por ejemplo api.pagos-pcl.pe o 203.0.113.10) se revisa de dos formas: desde fuera, como lo vería un atacante, y desde dentro, con un script que corre en el propio servidor.',
     steps: [
       'Desde fuera: el runner de servidores busca los puertos abiertos con naabu y prueba los servicios con Nuclei. Un puerto de base de datos, Redis, escritorio remoto o la API de Docker abierto a internet sale como hallazgo alto o crítico; 22, 80 y 443 son normales; cualquier otro puerto abierto sale como «baja» para que alguien confirme que debe estar expuesto.',
-      'Antes de revisarlo desde fuera: sube la carta de autorización del dueño y pulsa «Verificar servidor». Si es un nombre, usa el registro DNS TXT; si es una IP, el archivo en /.well-known/ (se busca por https y por http). Solo se revisan direcciones públicas.',
+      'Antes de revisarlo desde fuera: pulsa «Verificar servidor» (y sube la carta de autorización del dueño si tu organización la pide). Si es un nombre, usa el registro DNS TXT; si es una IP, el archivo en /.well-known/ (se busca por https y por http). Solo se revisan direcciones públicas.',
       'Intensidad (en el perfil): «Suave», de fábrica, revisa los 1000 puertos más comunes sin pruebas intrusivas y a 50 pedidos por segundo. «Completa» revisa todos los puertos y más pruebas; pide la política de pruebas activas del activo (ventanas, ritmo y contacto). Nunca se usan pruebas de denegación de servicio.',
       'Desde dentro por SSH (lo más simple): en Activos pulsa «Acceso SSH», guarda el usuario gestivapro (nunca root) con su llave o contraseña y el código de tu app autenticadora. Pulsa «Probar conexión», mira la consola y confirma la huella del servidor. Luego marca «Desde dentro por SSH» en el perfil y pulsa «Escanear ahora». No se instala nada en el servidor: se copia Lynis, corre sin privilegios y se borra; la lista de paquetes se revisa con Trivy en el runner.',
       'Si la huella del servidor cambia, la revisión por SSH se detiene hasta que alguien confirme la nueva (puede ser una reinstalación o un equipo que se hace pasar por el servidor).',
@@ -253,7 +253,7 @@ export const ARTICLES: HelpArticle[] = [
       'Consola: al pulsar «Escanear ahora» se abre una consola en vivo con cada comando («$ …») y lo que responde. También se abre con «Consola» en cada fila del historial. Las claves salen como «••••».',
       'Los hallazgos van a Hallazgos con categoría «Servidor», su prioridad, su plazo y el PDF de cada escaneo. Un hallazgo se cierra solo cuando el mismo motor vuelve a revisar y ya no lo ve.',
     ],
-    fail: 'si «Escanear ahora» dice que falta la carta o la verificación, complétalas en Activos. Si queda «En cola», hace falta un runner de servidores (Plataforma › Runners). Si el script dice que falta Trivy o Lynis, instálalos y vuelve a correrlo.',
+    fail: 'si «Escanear ahora» dice que falta la verificación (o la carta, si tu organización la pide), complétala en Activos. Si queda «En cola», hace falta un runner de servidores (Plataforma › Runners). Si el script dice que falta Trivy o Lynis, instálalos y vuelve a correrlo.',
   },
   {
     slug: 'escaneos-de-rama',
@@ -810,6 +810,7 @@ export const ARTICLES: HelpArticle[] = [
       'Desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes se avisa de una entrega.',
       'Tiempo máximo de escaneo, días que se guardan los archivos crudos y tamaño máximo de un resultado.',
       'Días que se guarda el fragmento de código de los hallazgos cerrados (365 de fábrica, de 90 a 1825): después se borra el fragmento y el hallazgo queda, con el aviso «Fragmento borrado por retención».',
+      '«Pedir carta de autorización antes de revisar sitios web, API y servidores»: encendida de fábrica en modo comercial y apagada en modo interno. Apagada, igual se verifica el dominio o el servidor y solo se revisan direcciones públicas; la revisión completa sigue pidiendo su política.',
       'Cada cambio queda en la auditoría con el valor anterior y el nuevo.',
     ],
     fail: 'los cambios se aplican a los hallazgos nuevos; los que ya existen conservan su plazo.',
@@ -1183,7 +1184,7 @@ export const ARTICLES: HelpArticle[] = [
     intro: 'Un activo es lo que se escanea: un repositorio, una dirección web, una imagen Docker, un ZIP o un servidor.',
     steps: [
       'Registra el activo con su criticidad y entorno: la criticidad sube la prioridad de sus hallazgos.',
-      'Para escanear una dirección web con ZAP, sube la carta de autorización en PDF con su vigencia.',
+      'La carta de autorización del dueño (PDF con su vigencia) se pide solo si la organización la exige en Configuración › Seguridad y entrega; en modo interno, de fábrica, no se pide. La verificación del dominio se pide siempre.',
       'Antes de usar ZAP, verifica el dominio: pon el código del activo en un registro DNS TXT del mismo nombre o en el archivo /.well-known/gestivapro-verificacion.txt, y pulsa «Comprobar ahora». Se vuelve a revisar cada 30 días; cada nombre se verifica aparte. Los sitios registrados antes tienen 30 días de plazo.',
       'Solo se escanean sitios públicos: no se aceptan direcciones de redes privadas, de la propia máquina (localhost), CGNAT ni la metadata de la nube. Se revisa al registrar, al poner en cola y otra vez en el runner antes de ZAP.',
       'En el perfil eliges los motores, la frecuencia (diaria, semanal o manual) y el tiempo máximo.',
@@ -1191,7 +1192,7 @@ export const ARTICLES: HelpArticle[] = [
       'Cuando un escaneo termina, «PDF» en su fila baja el resultado para mandarlo al encargado (ver «Mandar el resultado de un escaneo en PDF»). «Consola» muestra los comandos que corrió y lo que respondieron, en vivo mientras corre.',
       'Un servidor se registra con su nombre o su IP pública y se revisa desde fuera (puertos y servicios) o desde dentro (paquetes y configuración). Ver «Revisar un servidor».',
     ],
-    fail: 'si un escaneo falla, abre su registro: suele ser el token de GitHub o la carta vencida.',
+    fail: 'si un escaneo falla, abre su consola: suele ser el token de GitHub, el dominio sin verificar o la carta vencida (si la organización la pide).',
   },
   {
     slug: 'seguridad-resumen',

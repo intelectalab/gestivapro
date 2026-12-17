@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Delivery\DeliverySettings;
+use App\Support\Ops\PlatformMode;
 use App\Support\Tenancy\BelongsToOrg;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -67,6 +69,20 @@ class SecAsset extends Model
         $host = trim((string) $this->ref, '[]');
 
         return 'https://'.(filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[{$host}]" : $host);
+    }
+
+    /** D-CARTA-2 · ¿La organización pide la carta? Lo elige el Administrador; si no eligió, según el modo de la plataforma. */
+    public function letterRequired(): bool
+    {
+        $choice = DeliverySettings::forOrg((string) $this->org_id)['require_letter'] ?? null;
+
+        return $choice === null ? ! PlatformMode::isInternal() : (bool) $choice;
+    }
+
+    /** D-CARTA-1 · Se puede revisar en cuanto a la carta: no la necesita, no se pide o está vigente. */
+    public function letterOk(): bool
+    {
+        return ! in_array($this->kind, self::NEEDS_LETTER, true) || ! $this->letterRequired() || $this->authorizationValid();
     }
 
     /** Una dirección web solo se escanea con ZAP si tiene carta de autorización vigente. */

@@ -110,7 +110,7 @@ class RunnerApiController extends Controller
             return response()->noContent();
         }
         $problem = match (true) {
-            ! $p->asset->authorizationValid() => 'falta la carta de autorización vigente',
+            ! $p->asset->letterOk() => 'falta la carta de autorización vigente',
             ($d = DomainVerifier::problem($p->asset)) !== null => $d,
             ($i = PublicAddress::scanTargetProblem($p->asset->ref)) !== null => $i,
             default => null,

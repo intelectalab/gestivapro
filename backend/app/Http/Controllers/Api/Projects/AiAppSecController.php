@@ -35,7 +35,7 @@ class AiAppSecController extends ProjectBaseController
         return response()->json(['data' => [
             'assets' => $assets->map(fn (SecAsset $a) => [
                 'id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'ref' => $a->ref,
-                'letter' => $a->authorizationValid(), 'domain_ok' => DomainVerifier::problem($a) === null,
+                'letter' => $a->letterOk(), 'domain_ok' => DomainVerifier::problem($a) === null,
                 'profile' => ($p = $profiles[$a->id] ?? null) ? $this->profileRow($p) : null,
                 'runs' => ($runs[$a->id] ?? collect())->take(30)->map(fn (AiTestRun $r) => $this->runRow($r))->values(),
             ])->values(),
