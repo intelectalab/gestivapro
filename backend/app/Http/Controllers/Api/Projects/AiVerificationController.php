@@ -25,6 +25,7 @@ use App\Support\Audit\AuditLogger;
 use App\Support\Kits\KitProgress;
 use App\Support\Kits\KitReport;
 use App\Support\Projects\IssueService;
+use App\Support\Reports\RunReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -254,6 +255,26 @@ class AiVerificationController extends ProjectBaseController
         $audit->record('ai.kit_report', "Descargó el informe de avance del kit de {$project->key} (PDF, SHA-256 {$sha})", $run, null, ['sha256' => $sha]);
 
         return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"{$name}.pdf\"", 'X-Report-Sha256' => $sha]);
+    }
+
+    /**
+     * PDF del resultado de un análisis con IA para mandarlo al encargado (queda en la bitácora con su huella).
+     * Lo descarga quien puede ver ese resultado; el avance del kit tiene su propio informe.
+     */
+    public function runReport(Request $request, Project $project, int $verification, RunReport $report, AuditLogger $audit): Response
+    {
+        $this->authorizeProject($project, 'code_view');
+        $run = AiVerification::where('project_id', $project->id)->whereIn('kind', RunReport::AI_KINDS)->findOrFail($verification);
+        if ($run->kind === 'hallazgos') {
+            $this->authorizeProject($project, 'sec_view');
+        }
+        if (! in_array($run->status, RunReport::AI_READY, true)) {
+            return response()->json(['message' => 'El PDF sale cuando el análisis termina (o se detiene por el tope).'], 422);
+        }
+        [$pdf, $sha] = $report->ai($run, $request->user());
+        $audit->record('ai.run_report', "Descargó el PDF del análisis con IA #{$run->id} de {$project->key} (SHA-256 {$sha})", $run, null, ['sha256' => $sha]);
+
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"analisis-ia-{$project->key}-{$run->id}.pdf\"", 'X-Report-Sha256' => $sha]);
     }
 
     /** A: confirmar (con nota) o descartar (con motivo) una observación. */

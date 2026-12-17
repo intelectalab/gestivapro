@@ -474,7 +474,8 @@ function ScansTab() {
           {can?.manage && j.status === 'corriendo' && <Button small onClick={() => window.confirm('¿Detener este escaneo ahora? El runner lo corta en menos de un minuto.') && void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/detener`))}>Detener ahora</Button>}
           {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
           {j.scope === 'rama' && j.status === 'terminado' && <Button small onClick={() => setCompare(j)}>Comparación</Button>}
-          {j.log && <Button small aria-expanded={openLog === j.id} onClick={() => setOpenLog(openLog === j.id ? null : j.id)}>Bitácora</Button>}
+          {j.status === 'terminado' && <a className="btn s" href={`/api/proyectos/${project.key}/seguridad/escaneos/${j.id}/informe.pdf`} download aria-label={`Descargar el PDF del escaneo ${j.id}`}>PDF</a>}
+          {j.log &&<Button small aria-expanded={openLog === j.id} onClick={() => setOpenLog(openLog === j.id ? null : j.id)}>Bitácora</Button>}
         </div>
       ),
     },

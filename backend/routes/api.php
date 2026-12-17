@@ -561,6 +561,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 // S47 (KIT-04, KIT-05) · De acuerdo / No de acuerdo e informe del avance del kit
                 Route::post('/verificacion-ia/items/{item}/acuerdo', [AiVerificationController::class, 'agreeItem'])->whereNumber('item')->middleware('throttle:60,1')->name('api.verification.agreement');
                 Route::get('/verificacion-ia/{verification}/informe.{format}', [AiVerificationController::class, 'kitReport'])->whereNumber('verification')->whereIn('format', ['xlsx', 'pdf'])->middleware('throttle:20,1')->name('api.verification.kit_report');
+                // PDF del resultado de un análisis con IA (código, pantallas, ciberseguridad o avance) para mandarlo al encargado
+                Route::get('/verificacion-ia/{verification}/resultado.pdf', [AiVerificationController::class, 'runReport'])->whereNumber('verification')->middleware('throttle:20,1')->name('api.verification.run_report');
                 Route::post('/verificacion-ia/observaciones/{finding}/decision', [AiVerificationController::class, 'decideFinding'])->whereNumber('finding')->name('api.verification.finding');
                 Route::post('/verificacion-ia/observaciones/{finding}/{to}', [AiVerificationController::class, 'convertFinding'])->whereNumber('finding')->whereIn('to', ['incidencia', 'caso'])->name('api.verification.finding.convert');
                 Route::post('/incidencias/{number}/proponer-casos', [AiSupervisorController::class, 'propose'])->whereNumber('number')->middleware('throttle:6,1')->name('api.tests.propose');
@@ -609,6 +611,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                     Route::put('/activos/{asset}/perfil', [SecurityController::class, 'updateProfile'])->whereNumber('asset')->name('api.security.assets.profile');
                     Route::get('/escaneos', [SecurityController::class, 'jobs'])->name('api.security.jobs');
                     Route::get('/escaneos/{job}', [SecurityController::class, 'job'])->whereNumber('job')->name('api.security.jobs.show');
+                    // PDF del resultado de un escaneo terminado, para mandarlo al encargado
+                    Route::get('/escaneos/{job}/informe.pdf', [SecurityController::class, 'report'])->whereNumber('job')->middleware('throttle:20,1')->name('api.security.jobs.report');
                     // S10 · Componentes y licencias
                     Route::get('/componentes', [SbomController::class, 'index'])->name('api.sbom');
                     // S40 · Tecnologías y versiones (fin de soporte de lenguajes y frameworks).

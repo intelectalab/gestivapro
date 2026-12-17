@@ -98,6 +98,13 @@ const n = (v: number) => v.toLocaleString('es-PE')
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '')
 const plural = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`
 
+/** El resultado se baja en PDF cuando terminó o se detuvo por el tope; el avance del kit tiene su propio informe. */
+export function canDownloadRun(r: { kind: Kind; status: string }): boolean {
+  return r.kind !== 'kit' && ['terminado', 'en_tope'].includes(r.status)
+}
+
+export const runPdfUrl = (projectKey: string, id: number) => `/api/proyectos/${projectKey}/verificacion-ia/${id}/resultado.pdf`
+
 /** Nombre del análisis según el tipo de corrida: «Código», «Pantallas», «Ciberseguridad» o «Avance». */
 export function analysisName(r: { kind: Kind; scope?: { focus?: Focus | null } | null }): string {
   if (r.kind === 'avance') return 'Avance'
@@ -209,7 +216,12 @@ export function VerificationPage() {
                           <td>{r.parts_total ? `${r.parts_done} de ${r.parts_total}` : '—'}</td>
                           <td>{n(r.tokens_used)} <span className="muted">/ {n(r.estimate_tokens)} est.</span></td>
                           <td>{r.by ?? '—'}</td>
-                          <td><Button small onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Ocultar' : 'Ver resultado'}</Button></td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <Button small onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Ocultar' : 'Ver resultado'}</Button>
+                              {canDownloadRun(r) && <a className="btn s" href={runPdfUrl(project.key, r.id)} download aria-label={`Descargar el PDF del análisis ${r.id}`}>PDF</a>}
+                            </div>
+                          </td>
                         </tr>
                       )
                     })}

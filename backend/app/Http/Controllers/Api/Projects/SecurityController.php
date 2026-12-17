@@ -15,6 +15,7 @@ use App\Support\Billing\PlanLimits;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Network\PublicAddress;
 use App\Support\Projects\Activities;
+use App\Support\Reports\RunReport;
 use App\Support\Security\Coverage;
 use App\Support\Security\DomainVerifier;
 use App\Support\Security\ScanIngest;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -324,6 +326,20 @@ class SecurityController extends ProjectBaseController
             'asset' => $model->asset?->only(['id', 'name', 'kind', 'branch']),
             'diff' => $model->branch_diff,
         ]]);
+    }
+
+    /** PDF del resultado de un escaneo terminado, para mandarlo al encargado (queda en la bitácora con su huella). */
+    public function report(Request $request, Project $project, int $job, RunReport $report, AuditLogger $audit): Response
+    {
+        $this->authorizeProject($project, 'sec_view');
+        $model = ScanJob::where('project_id', $project->id)->findOrFail($job);
+        if (! in_array($model->status, RunReport::SCAN_READY, true)) {
+            return response()->json(['message' => 'El PDF sale cuando el escaneo termina bien.'], 422);
+        }
+        [$pdf, $sha] = $report->scan($model, $request->user());
+        $audit->record('security.scan_report', "Descargó el PDF del escaneo #{$model->id} de {$project->key} (SHA-256 {$sha})", $model, null, ['sha256' => $sha]);
+
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"escaneo-{$project->key}-{$model->id}.pdf\"", 'X-Report-Sha256' => $sha]);
     }
 
     /** «Escanear ahora»: deja el trabajo en cola para un runner. */
