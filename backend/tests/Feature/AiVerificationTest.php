@@ -282,6 +282,8 @@ class AiVerificationTest extends TestCase
         // Sin pedir tandas, no corre.
         $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId], 'confirm' => true])->assertStatus(422);
 
+        // Las dos tandas juntas (55 partes casi llenas) pasan el tope de fábrica de 1,5 M de tokens: se sube para la prueba.
+        app(OrgContext::class)->runForOrg($this->org->id, fn () => app(OrgSettings::class)->put('ai_budget', ['monthly_tokens' => 3_000_000], 'prueba'));
         $this->aiAnswer = json_encode(['requirements' => [], 'observations' => []]);
         $first = $this->postJson('/api/proyectos/PCL/verificacion-ia', ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId, 'batch' => true, 'note' => 'permisos'], 'confirm' => true])->assertCreated()->json('data');
         $this->assertSame(['index' => 1, 'total' => 2, 'skipped' => 1], $first['batch']);

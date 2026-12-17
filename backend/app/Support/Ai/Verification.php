@@ -128,10 +128,21 @@ class Verification
 
     private const SNIPPET_CHARS = 4000;
 
-    /** Tokens aproximados por carácter (código en español e inglés) y respuesta esperada por consulta. */
-    private const CHARS_PER_TOKEN = 3.5;
+    /**
+     * Caracteres por token (código en español e inglés) y respuesta esperada por consulta. S51: medidos en la revisión de
+     * Tecsur del 17/12/2026 (una parte de 60 KB eran ~25 000 tokens y la respuesta llenaba los 6000 de tope).
+     */
+    private const CHARS_PER_TOKEN = 3.0;
 
-    private const OUTPUT_TOKENS = 1500;
+    private const OUTPUT_TOKENS = 5000;
+
+    /**
+     * S51 · Tope de la respuesta de una parte. En Claude Opus 5.5 lo que la IA razona también cuenta en este tope: con 6000
+     * se cortaban o volvían vacías 9 de 11 respuestas.
+     */
+    public const PART_OUTPUT_TOKENS = 16000;
+
+    public const FINDINGS_OUTPUT_TOKENS = 12000;
 
     public function __construct(private readonly AiClient $client, private readonly AiBudget $budget, private readonly OrgSettings $settings) {}
 
@@ -589,12 +600,15 @@ class Verification
 
                 return;
             }
-            $result = $this->client->complete($provider, $template, $input, 6000);
-            $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
-            [$observations] = app(Supervisor::class)->validate($result['text']);
-            $this->record($provider, $verification, $template, $input, $result, is_array($json) ? 'ok' : 'descartada');
+            $result = $this->client->complete($provider, $template, $input, self::PART_OUTPUT_TOKENS);
+            [$json, $text, $incomplete] = self::readPart($result);
+            [$observations] = is_array($json) ? app(Supervisor::class)->validate($text) : [[]];
+            $this->record($provider, $verification, $template, $input, $result, is_array($json) ? ($incomplete ? 'incompleta' : 'ok') : 'descartada');
             if (! is_array($json)) {
-                throw new RuntimeException("La respuesta de la IA para la parte {$index} no tenía el formato pedido: se descartó.");
+                throw new RuntimeException("La respuesta de la IA para la parte {$index} ".self::discardReason($result));
+            }
+            if ($incomplete) {
+                $this->partError($verification, "Parte {$index}: la respuesta de la IA llegó incompleta; se guardaron las ".count($observations ?? []).' observaciones completas.');
             }
             if (! $screens) {
                 $this->applyRequirements($verification, $requirements, (array) ($json['requirements'] ?? []));
@@ -642,7 +656,7 @@ class Verification
 
                 return;
             }
-            $result = $this->client->complete($provider, $template, $input, 5000);
+            $result = $this->client->complete($provider, $template, $input, self::FINDINGS_OUTPUT_TOKENS);
             $parsed = $this->parseFindings($result['text'], $findings);
             $this->record($provider, $verification, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
             if ($parsed === null) {
@@ -781,12 +795,15 @@ class Verification
                 CrossReview::assertReady($p);
                 $this->budget->assertAvailable($verification->project_id);
                 $this->assertWithinEstimate($verification);
-                $result = $this->client->complete($p['provider'], $template, $input, 6000);
-                $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
-                [$observations] = app(Supervisor::class)->validate($result['text']);
-                $this->record($p['provider'], $verification, $template, $input, $result, is_array($json) ? 'ok' : 'descartada');
+                $result = $this->client->complete($p['provider'], $template, $input, self::PART_OUTPUT_TOKENS);
+                [$json, $text, $incomplete] = self::readPart($result);
+                [$observations] = is_array($json) ? app(Supervisor::class)->validate($text) : [[]];
+                $this->record($p['provider'], $verification, $template, $input, $result, is_array($json) ? ($incomplete ? 'incompleta' : 'ok') : 'descartada');
                 if (! is_array($json)) {
-                    throw new RuntimeException('la respuesta no tenía el formato pedido: se descartó.');
+                    throw new RuntimeException('la respuesta '.self::discardReason($result));
+                }
+                if ($incomplete) {
+                    $this->partError($verification, "{$where} («".Str::limit($p['label']['name'], 60).'»): la respuesta llegó incompleta; se guardaron las '.count($observations ?? []).' observaciones completas.');
                 }
                 if (! $screens) {
                     $this->applyRequirements($verification, $requirements, (array) ($json['requirements'] ?? []));
@@ -871,7 +888,7 @@ class Verification
                 CrossReview::assertReady($p);
                 $this->budget->assertAvailable($verification->project_id);
                 $this->assertWithinEstimate($verification);
-                $result = $this->client->complete($p['provider'], $template, $input, 5000);
+                $result = $this->client->complete($p['provider'], $template, $input, self::FINDINGS_OUTPUT_TOKENS);
                 $parsed = $this->parseFindings($result['text'], $findings);
                 $this->record($p['provider'], $verification, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
                 if ($parsed === null) {
@@ -1555,6 +1572,96 @@ class Verification
         }
 
         return $parts;
+    }
+
+    /**
+     * S51 · Lee la respuesta de una parte. Si llegó cortada (tope de salida), rescata los requisitos y las observaciones
+     * que alcanzaron a llegar completas en vez de descartar toda la parte.
+     *
+     * @param  array{text: string, truncated?: bool}  $result
+     * @return array{0: array<string, mixed>|null, 1: string, 2: bool} [JSON, texto para validar, ¿incompleta?]
+     */
+    public static function readPart(array $result): array
+    {
+        $text = (string) $result['text'];
+        $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $text) ?? $text), true);
+        if (is_array($json)) {
+            return [$json, $text, false];
+        }
+        $repaired = self::repairTruncated($text);
+        if ($repaired === null) {
+            return [null, $text, (bool) ($result['truncated'] ?? false)];
+        }
+
+        return [$repaired, (string) json_encode($repaired, JSON_UNESCAPED_UNICODE), true];
+    }
+
+    /**
+     * Arma de nuevo un JSON cortado: de cada lista conocida («requirements», «observations») toma solo los objetos que
+     * llegaron completos. null si no hay nada que rescatar.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function repairTruncated(string $text): ?array
+    {
+        $out = [];
+        foreach (['requirements', 'observations'] as $key) {
+            if (! preg_match('/"'.$key.'"\s*:\s*\[/', $text, $m, PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+            $items = [];
+            $depth = 0;
+            $start = null;
+            $inString = false;
+            $escaped = false;
+            $length = strlen($text);
+            for ($i = $m[0][1] + strlen($m[0][0]); $i < $length; $i++) {
+                $c = $text[$i];
+                if ($inString) {
+                    if ($escaped) {
+                        $escaped = false;
+                    } elseif ($c === '\\') {
+                        $escaped = true;
+                    } elseif ($c === '"') {
+                        $inString = false;
+                    }
+
+                    continue;
+                }
+                if ($c === '"') {
+                    $inString = true;
+                } elseif ($c === '{') {
+                    if ($depth === 0) {
+                        $start = $i;
+                    }
+                    $depth++;
+                } elseif ($c === '}') {
+                    $depth--;
+                    if ($depth === 0 && $start !== null) {
+                        $item = json_decode(substr($text, $start, $i - $start + 1), true);
+                        if (is_array($item)) {
+                            $items[] = $item;
+                        }
+                        $start = null;
+                    }
+                } elseif ($c === ']' && $depth === 0) {
+                    break; // la lista terminó entera
+                }
+            }
+            $out[$key] = $items;
+        }
+
+        return array_sum(array_map('count', $out)) > 0 ? $out + ['requirements' => [], 'observations' => []] : null;
+    }
+
+    /** Por qué se descartó una respuesta, en palabras de la pantalla. */
+    private static function discardReason(array $result): string
+    {
+        if (($result['truncated'] ?? false) && trim((string) $result['text']) === '') {
+            return 'se descartó: la IA usó todo su espacio de respuesta razonando y no alcanzó a escribir.';
+        }
+
+        return ($result['truncated'] ?? false) ? 'se cortó antes de terminar y no traía nada completo: se descartó.' : 'no tenía el formato pedido: se descartó.';
     }
 
     public static function clean(string $text): string

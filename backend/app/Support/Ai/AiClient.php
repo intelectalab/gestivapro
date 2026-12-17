@@ -41,13 +41,17 @@ class AiClient
         }
     }
 
-    /** @return array{text: string, input_tokens: int, output_tokens: int, ms: int} */
+    /**
+     * «truncated»: la respuesta se cortó en el tope de salida (S51: en Claude Opus 5.5 lo que razona también cuenta ahí).
+     *
+     * @return array{text: string, input_tokens: int, output_tokens: int, ms: int, truncated: bool}
+     */
     private function completeOnce(AiProvider $provider, string $system, string $user, int $maxTokens): array
     {
         $key = $provider->api_key_encrypted ? Crypt::decryptString($provider->api_key_encrypted) : '';
         $started = hrtime(true);
         try {
-            [$text, $in, $out] = match ($provider->provider) {
+            [$text, $in, $out, $truncated] = match ($provider->provider) {
                 'anthropic' => $this->anthropic($key, (string) $provider->model, $system, $user, $maxTokens),
                 'google' => $this->google($key, (string) $provider->model, $system, $user),
                 default => $this->openAiCompatible($key, (string) $provider->model, $system, $user, Providers::baseUrl((string) $provider->provider, $provider->base_url), $provider->provider === 'compatible' && $provider->is_local),
@@ -58,7 +62,7 @@ class AiClient
             throw new RuntimeException('El proveedor de IA no respondió. Intenta de nuevo en un momento.');
         }
 
-        return ['text' => trim($text), 'input_tokens' => $in, 'output_tokens' => $out, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)];
+        return ['text' => trim($text), 'input_tokens' => $in, 'output_tokens' => $out, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000), 'truncated' => $truncated];
     }
 
     /**
@@ -122,7 +126,7 @@ class AiClient
         }
     }
 
-    /** @return array{0: string, 1: int, 2: int} */
+    /** @return array{0: string, 1: int, 2: int, 3: bool} */
     private function anthropic(string $key, string $model, string $system, string $user, int $maxTokens): array
     {
         $r = Http::timeout(180)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'anthropic-beta' => 'server-side-fallback-2026-07-01'])
@@ -135,10 +139,10 @@ class AiClient
             throw new RuntimeException('El proveedor de IA no quiso responder.');
         }
 
-        return [collect($r->json('content') ?? [])->where('type', 'text')->pluck('text')->implode("\n"), (int) $r->json('usage.input_tokens', 0), (int) $r->json('usage.output_tokens', 0)];
+        return [collect($r->json('content') ?? [])->where('type', 'text')->pluck('text')->implode("\n"), (int) $r->json('usage.input_tokens', 0), (int) $r->json('usage.output_tokens', 0), $r->json('stop_reason') === 'max_tokens'];
     }
 
-    /** @return array{0: string, 1: int, 2: int} */
+    /** @return array{0: string, 1: int, 2: int, 3: bool} */
     private function openAiCompatible(string $key, string $model, string $system, string $user, string $base, bool $local): array
     {
         $this->assertAddress($base, $local);
@@ -149,10 +153,10 @@ class AiClient
         $r = $http->post(rtrim($base, '/').'/v1/chat/completions', ['model' => $model, 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $user]]]);
         $this->failOn($r);
 
-        return [(string) $r->json('choices.0.message.content'), (int) $r->json('usage.prompt_tokens', 0), (int) $r->json('usage.completion_tokens', 0)];
+        return [(string) $r->json('choices.0.message.content'), (int) $r->json('usage.prompt_tokens', 0), (int) $r->json('usage.completion_tokens', 0), $r->json('choices.0.finish_reason') === 'length'];
     }
 
-    /** @return array{0: string, 1: int, 2: int} */
+    /** @return array{0: string, 1: int, 2: int, 3: bool} */
     private function google(string $key, string $model, string $system, string $user): array
     {
         $r = Http::timeout(180)->withHeaders(['x-goog-api-key' => $key])
@@ -162,7 +166,7 @@ class AiClient
             ]);
         $this->failOn($r);
 
-        return [collect($r->json('candidates.0.content.parts') ?? [])->pluck('text')->implode("\n"), (int) $r->json('usageMetadata.promptTokenCount', 0), (int) $r->json('usageMetadata.candidatesTokenCount', 0)];
+        return [collect($r->json('candidates.0.content.parts') ?? [])->pluck('text')->implode("\n"), (int) $r->json('usageMetadata.promptTokenCount', 0), (int) $r->json('usageMetadata.candidatesTokenCount', 0), $r->json('candidates.0.finishReason') === 'MAX_TOKENS'];
     }
 
     private function failOn(Response $r): void
