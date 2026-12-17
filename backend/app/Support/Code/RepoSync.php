@@ -14,10 +14,13 @@ use App\Models\RepoPullRequest;
 use App\Models\RepoRelease;
 use App\Models\Repository;
 use App\Models\WorkflowState;
+use App\Support\Ai\Independence;
+use App\Support\Ai\Providers;
 use App\Support\Delivery\Deliveries;
 use App\Support\Delivery\DeliveryGate;
 use App\Support\Delivery\DeploymentRegistry;
 use App\Support\Integrations\Webhooks;
+use App\Support\Notify\Notifier;
 use App\Support\Projects\Activities;
 use App\Support\Projects\IssueService;
 use Illuminate\Support\Carbon;
@@ -95,6 +98,8 @@ class RepoSync
                 'author_login' => $c['author']['login'] ?? null,
                 'committed_at' => Carbon::parse($c['commit']['author']['date'] ?? $c['commit']['committer']['date'] ?? now()),
                 'url' => Str::limit((string) ($c['html_url'] ?? ''), 255, '') ?: null,
+                // S47 (IAJ-01): la IA que firma el commit como coautora (el mensaje completo no se guarda).
+                'ai_coauthors' => CoAuthors::detect((string) ($c['commit']['message'] ?? '')) ?: null,
             ])->save();
             $this->link($repo->project, $commit->message, fn (int $issueId) => ['issue_id' => $issueId, 'commit_id' => $commit->id]);
         }
@@ -103,6 +108,10 @@ class RepoSync
         RepoCommit::where('repository_id', $repo->id)->where('committed_at', '<', now()->subDays(self::DAYS))->delete();
         $keep = RepoCommit::where('repository_id', $repo->id)->orderByDesc('committed_at')->limit(self::MAX_COMMITS)->pluck('id');
         RepoCommit::where('repository_id', $repo->id)->whereNotIn('id', $keep)->delete();
+
+        if ($new > 0) {
+            $this->warnUnregisteredAi($repo);
+        }
 
         return $new;
     }
@@ -308,6 +317,26 @@ class RepoSync
 
         return $environments->first(fn (Environment $e) => Str::lower(Str::ascii($e->name)) === $n)
             ?? ($kind ? $environments->firstWhere('kind', $kind) : null);
+    }
+
+    /**
+     * S47 (IAJ-01): si los commits de los últimos 7 días los firma como coautora una IA que no está entre las del
+     * programador, se avisa al líder del proyecto (una vez por semana y por IA) para que la agregue.
+     */
+    private function warnUnregisteredAi(Repository $repo): void
+    {
+        $project = $repo->project;
+        if (! $project || ! $project->lead_id) {
+            return;
+        }
+        $seen = RepoCommit::where('repository_id', $repo->id)->where('committed_at', '>=', now()->subDays(7))->whereNotNull('ai_coauthors')
+            ->pluck('ai_coauthors')->flatten()->unique()->values()->all();
+        $missing = array_values(array_diff($seen, Independence::generators($project->id)));
+        foreach ($missing as $provider) {
+            $label = Providers::LIST[$provider]['label'] ?? $provider;
+            app(Notifier::class)->send([$project->lead_id], 'ai_generator', "Los commits de {$project->key} los firma {$label} como coautora, pero no está entre las IA del programador",
+                "/proyectos/{$project->key}/entregas?ia={$provider}", $project, false, "ia-coautora:{$project->id}:{$provider}:".now()->format('o-W'));
+        }
     }
 
     /**

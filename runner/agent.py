@@ -41,7 +41,7 @@ import urllib.request
 import uuid
 import zipfile
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 URL = os.environ.get("TFA_URL", "").rstrip("/")
 TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
@@ -876,6 +876,106 @@ def review_with_ai(job, target, commit):
     api("POST", f"/runner/trabajos/{job.id}/revision-ia/fin", {"parts": len(parts), "commit": commit})
 
 
+# S47 (KIT-04): evidencia del «Avance del kit». Por cada historia, los archivos que citan su código (ENT-01) y los que
+# tienen las palabras más específicas de sus criterios; se mandan solo los trozos alrededor de lo encontrado, con número
+# de línea, hasta el tope de archivos y caracteres por historia. La IA la llama GestivaPro, no el runner.
+def kit_files(target, max_bytes):
+    files = {}
+    for root, dirs, names in os.walk(target):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        for name in sorted(names):
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, target).replace(os.sep, "/")
+            if os.path.islink(full) or REVIEW_SKIP.search(rel):
+                continue
+            size = os.path.getsize(full)
+            if size == 0 or size > max_bytes:
+                continue
+            try:
+                with open(full, "rb") as fh:
+                    raw = fh.read()
+            except OSError:
+                continue
+            if b"\x00" in raw[:4096]:
+                continue  # binario
+            files[rel] = raw.decode("utf-8", errors="replace")
+    return files
+
+
+def kit_excerpt(content, patterns, limit):
+    lines = content.split("\n")
+    hits = [i for i, line in enumerate(lines) if any(p.search(line) for p in patterns)]
+    keep = set()
+    for h in hits[:20]:
+        keep.update(range(max(0, h - 25), min(len(lines), h + 26)))
+    if not keep:
+        keep = set(range(min(len(lines), 120)))
+    out, prev = [], -2
+    for i in sorted(keep):
+        if i != prev + 1 and out:
+            out.append("…")
+        out.append(f"{i + 1}: {lines[i]}")
+        prev = i
+    return "\n".join(out)[:limit]
+
+
+def kit_evidence(job, target, commit):
+    kit = job.source.get("kit") or {}
+    stories = kit.get("stories") or []
+    max_files = int(kit.get("max_files", 10))
+    max_chars = int(kit.get("max_chars", 30000))
+    per_post = int(kit.get("per_post", 10))
+    if not target:
+        raise RuntimeError("no hay código para revisar")
+    files = kit_files(target, int(kit.get("max_file_bytes", 200000)))
+    job.log(f"Avance del kit: {len(stories)} historias para buscar en {len(files)} archivos")
+
+    def post(batch):
+        try:
+            _, body = api("POST", f"/runner/trabajos/{job.id}/kit-ia", {"stories": batch}, timeout=120)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise RuntimeError(f"GestivaPro rechazó la evidencia: {detail}")
+        if (body or {}).get("data", {}).get("stop"):
+            raise Stopped()
+
+    batch, sent = [], 0
+    for story in stories:
+        code_re = re.compile(r"(?<![A-Za-z0-9])" + re.escape(str(story.get("code", ""))) + r"(?!\d)", re.I)
+        terms = [str(t) for t in (story.get("terms") or []) if len(str(t)) >= 4][:12]
+        term_res = [re.compile(re.escape(t), re.I) for t in terms]
+        by_code = [p for p, c in files.items() if code_re.search(c)]
+        scored = []
+        if term_res:
+            need = 2 if len(term_res) >= 3 else 1
+            for p, c in files.items():
+                if p in by_code:
+                    continue
+                n = sum(1 for r in term_res if r.search(c) or r.search(p))
+                if n >= need:
+                    scored.append((-n, p))
+        chosen = [(p, "codigo") for p in by_code[:max_files]]
+        chosen += [(p, "palabras") for _, p in sorted(scored)[: max(0, max_files - len(chosen))]]
+        budget, out = max_chars, []
+        per_file = max(2000, max_chars // max(1, len(chosen)))
+        for p, source in chosen:
+            if budget <= 0:
+                break
+            patterns = [code_re] + term_res if source == "codigo" else term_res
+            text = kit_excerpt(files[p], patterns, min(per_file, budget))
+            budget -= len(text)
+            out.append({"path": p, "content": text, "source": source})
+        batch.append({"item_id": story.get("item_id"), "files": out})
+        if len(batch) >= per_post:
+            post(batch)
+            sent += len(batch)
+            job.log(f"Evidencia de {sent} de {len(stories)} historias entregada")
+            batch = []
+    if batch:
+        post(batch)
+    api("POST", f"/runner/trabajos/{job.id}/kit-ia/fin", {"commit": commit})
+
+
 def handle(data, config):
     job = Job(data)
     work = tempfile.mkdtemp(prefix=f"tfa-{job.id}-")
@@ -891,6 +991,12 @@ def handle(data, config):
             files, commit = scan_llm(job, work), None
         elif KIND == "dast":
             files, commit = scan_web(job, work), None
+        elif "kit_ia" in job.engines:
+            target, commit = prepare(job, work, config)
+            kit_evidence(job, target, commit)
+            job.flush()
+            print(f"[trabajo {job.id}] evidencia del kit entregada", flush=True)
+            return
         elif "revision_ia" in job.engines:
             target, commit = prepare(job, work, config)
             review_with_ai(job, target, commit)

@@ -51,3 +51,34 @@
 /* S45-2 · revisión en varias corridas */
 .vf-batches { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; background: var(--surface-alt); }
 .vf-batches ol { margin: 0; padding-left: 20px; }
+
+/* S47 (IAJ-01): otra IA del mismo proveedor que la del programador: se ve, pero no se elige. */
+.vf-reviewers label.vf-excluded { opacity: 0.75; flex-wrap: wrap; }
+.vf-excluded-why { flex-basis: 100%; font-size: 12px; color: var(--muted); padding-left: 24px; }
+
+/* S47 (KIT-04, KIT-05): resultado del avance del kit. */
+.kit-result { display: grid; gap: 12px; }
+.kit-head { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.kit-pct { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; border: 6px solid var(--brand); }
+.kit-pct b { font-family: var(--font-title); font-size: 24px; line-height: 1; }
+.kit-pct span { font-size: 12px; color: var(--muted); }
+.kit-counts { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; flex: 1 1 320px; }
+.kit-counts > .muted { flex-basis: 100%; font-size: 13px; }
+.kit-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kit-hash { margin: 0; font-size: 12px; }
+.kit-table-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kit-table-head .vf-sub { margin: 0; }
+.kit-bar { display: inline-block; width: 70px; height: 7px; border-radius: 4px; background: var(--line); vertical-align: middle; overflow: hidden; }
+.kit-bar i { display: block; height: 100%; background: var(--ok, #16794c); }
+.kit-compare { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; font-size: 13px; }
+.kit-up { color: var(--ok, #16794c); }
+.kit-down { color: #b42318; }
+.kit-where { display: block; font-size: 12.5px; }
+.kit-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.kit-missing { margin: 6px 0; font-size: 13.5px; }
+.kit-votes { display: block; font-size: 12px; }
+.kit-files { font-size: 13px; margin: 4px 0; }
+.kit-files ul { margin: 4px 0 0; padding-left: 18px; }
+.kit-disagree { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; width: 100%; }
+.kit-disagree textarea { flex: 1 1 260px; }
+.kit-md pre { white-space: pre-wrap; font-size: 12.5px; background: var(--surface-alt); padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; }

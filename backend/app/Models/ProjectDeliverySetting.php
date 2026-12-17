@@ -12,10 +12,10 @@ class ProjectDeliverySetting extends Model
 
     public const LEVELS = ['bajo' => 'Bajo', 'medio' => 'Medio', 'alto' => 'Alto', 'critico' => 'Crítico'];
 
-    protected $fillable = ['project_id', 'gate_enabled', 'risk_level', 'sensitive_paths', 'generator_ai', 'base_suite', 'updated_by'];
+    protected $fillable = ['project_id', 'gate_enabled', 'risk_level', 'sensitive_paths', 'generator_ai', 'generator_providers', 'generator_note', 'base_suite', 'updated_by'];
 
     protected function casts(): array
     {
-        return ['gate_enabled' => 'boolean', 'sensitive_paths' => 'array'];
+        return ['gate_enabled' => 'boolean', 'sensitive_paths' => 'array', 'generator_providers' => 'array'];
     }
 }

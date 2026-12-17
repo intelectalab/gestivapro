@@ -22,6 +22,7 @@ use App\Models\ScanJob;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Code\GitHubClient;
+use App\Support\Kits\KitProgress;
 use App\Support\Organizations\OrgSettings;
 use App\Support\Projects\Activities;
 use App\Support\Security\ResultParser;
@@ -59,7 +60,7 @@ class Verification
     public const USAGE = 'verificacion';
 
     /** Nombre de cada modo para la actividad del proyecto. */
-    public const LABELS = ['avance' => 'Verificación del avance con IA', 'completa' => 'Análisis del código con IA', 'hallazgos' => 'Análisis de ciberseguridad con IA'];
+    public const LABELS = ['avance' => 'Verificación del avance con IA', 'completa' => 'Análisis del código con IA', 'hallazgos' => 'Análisis de ciberseguridad con IA', 'kit' => 'Avance del kit con IA'];
 
     /** Nombre del análisis según su tipo y enfoque (S39-3: «pantallas» es la revisión completa enfocada en el frontend). */
     public static function label(string $kind, array $scope = []): string
@@ -234,7 +235,19 @@ class Verification
     public function start(Project $project, string $kind, array $scope, User $user): AiVerification
     {
         $provider = Supervisor::provider('supervisor');
-        $reviewers = $kind === 'avance' ? collect() : self::reviewers((array) ($scope['reviewers'] ?? []));
+        $chosen = $kind === 'avance' ? collect() : self::reviewers((array) ($scope['reviewers'] ?? []));
+        // S47 (IAJ-01, RN-233): nunca revisa la IA con la que programa el equipo.
+        $generators = Independence::generators($project->id);
+        if ($bad = $chosen->first(fn (AiReviewer $r) => Independence::excludes($generators, (string) $r->provider, $r->model))) {
+            throw new RuntimeException("«{$bad->name}» no puede revisar: ".Independence::reason((string) $bad->provider, $bad->model));
+        }
+        $who = Independence::resolve($provider, $chosen, $generators);
+        $provider = $who['main'];
+        $reviewers = $who['reviewers'];
+        $scope['main_reviewer_id'] = $who['main_reviewer']?->id;
+        $scope['main_label'] = $who['main_reviewer']?->label();
+        $scope['independent'] = $who['independent'];
+        $scope['generators'] = $generators;
         $scope['reviewers'] = $reviewers->pluck('id')->all();
         $scope['cross'] = $reviewers->isNotEmpty();
         // S42-2: «en paralelo» necesita al menos otra IA; sin otras, es la revisión de siempre.
@@ -281,6 +294,13 @@ class Verification
             if ($estimate['findings'] === 0) {
                 throw new RuntimeException('No hay hallazgos abiertos con esas severidades.');
             }
+        } elseif ($kind === 'kit') {
+            $estimate = app(KitProgress::class)->estimate($project, $scope, $reviewers, $provider);
+            if ($estimate['stories'] === 0) {
+                throw new RuntimeException('No hay historias vigentes del kit en esas versiones: importa el kit en Proyecto › Importar kit.');
+            }
+            $scope['evidence'] = $estimate['evidence'];
+            $scope['asset_id'] = $estimate['asset_id'];
         } else {
             $estimate = $this->estimateProgress($project, $scope);
             if ($estimate['issues'] === 0) {
@@ -295,7 +315,9 @@ class Verification
         $verification = new AiVerification([
             'project_id' => $project->id, 'kind' => $kind, 'status' => 'en_cola', 'scope' => $scope, 'requested_by' => $user->id,
             'estimate_tokens' => $estimate['tokens'], 'estimate_usd' => $estimate['usd'], 'parts_total' => $estimate['parts'],
-            'summary' => ['provider' => $provider->provider, 'model' => $provider->model, 'mode' => $scope['mode'] ?? 'revision', 'reviewers' => $reviewers->map(fn (AiReviewer $r) => $r->label())->values()->all(), 'by_ai' => $estimate['by_ai'] ?? []],
+            'summary' => ['provider' => $provider->provider, 'model' => $provider->model, 'mode' => $scope['mode'] ?? 'revision', 'reviewers' => $reviewers->map(fn (AiReviewer $r) => $r->label())->values()->all(), 'by_ai' => $estimate['by_ai'] ?? [],
+                // S47 (IAJ-01): quién hizo el trabajo principal y si la revisión fue independiente (RN-233).
+                'independent' => $scope['independent'], 'main' => $scope['main_label'] ?? null, 'generators' => $scope['generators'] ?? []],
         ]);
         $verification->org_id = $project->org_id;
         $verification->save();
@@ -304,6 +326,8 @@ class Verification
             $this->queueRunnerJob($verification, $asset, $user);
         } elseif ($kind === 'hallazgos') {
             $this->queueFindings($verification, $project, $scope);
+        } elseif ($kind === 'kit') {
+            app(KitProgress::class)->queue($verification, $project, $scope, $user);
         } else {
             $this->queueProgress($verification, $project, $scope);
         }
@@ -370,7 +394,7 @@ class Verification
         }
         $issue = Issue::with('project')->find($item->issue_id);
         try {
-            $provider = Supervisor::provider('supervisor');
+            $provider = $this->mainProvider($verification);
             $this->budget->assertAvailable();
             $this->assertWithinEstimate($verification);
             if (! $issue) {
@@ -393,7 +417,7 @@ class Verification
     }
 
     /** @return list<array{name: string, patch: string}> */
-    private function issueFiles(Issue $issue): array
+    public function issueFiles(Issue $issue): array
     {
         $repo = Repository::where('project_id', $issue->project_id)->first();
         if (! $repo || ! $repo->token_encrypted) {
@@ -533,7 +557,7 @@ class Verification
             return;
         }
         try {
-            $provider = Supervisor::provider('supervisor');
+            $provider = $this->mainProvider($verification);
             $this->budget->assertAvailable();
             $this->assertWithinEstimate($verification);
             $screens = ($verification->scope['focus'] ?? null) === 'pantallas';
@@ -580,7 +604,7 @@ class Verification
             return;
         }
         try {
-            $provider = Supervisor::provider('supervisor');
+            $provider = $this->mainProvider($verification);
             $this->budget->assertAvailable();
             $this->assertWithinEstimate($verification);
             $findings = Finding::where('project_id', $verification->project_id)->whereIn('id', $findingIds)->orderBy('id')->get()->keyBy('id');
@@ -685,7 +709,7 @@ class Verification
         $opinions = array_fill(0, count($rows), []);
         $cross = app(CrossReview::class);
 
-        foreach (CrossReview::participants(Supervisor::provider('supervisor'), $reviewers) as $p) {
+        foreach (CrossReview::participants($this->mainProvider($verification), $reviewers) as $p) {
             if (! $p['reviewer']) {
                 continue;
             }
@@ -858,7 +882,25 @@ class Verification
     }
 
     /** @return Collection<int, AiReviewer> las otras IA elegidas para la corrida (de la organización). */
-    private function scopeReviewers(AiVerification $verification): Collection
+    /**
+     * S47 (IAJ-01): la IA que hace el trabajo principal de la corrida. Si la del supervisor es del mismo proveedor que la del
+     * programador, la corrida guardó qué «otra IA» independiente la reemplaza.
+     */
+    public function mainProvider(AiVerification $verification): AiProvider
+    {
+        $id = (int) ($verification->scope['main_reviewer_id'] ?? 0);
+        if ($id === 0) {
+            return Supervisor::provider('supervisor');
+        }
+        $reviewer = AiReviewer::find($id);
+        if (! $reviewer?->ready()) {
+            throw new RuntimeException('La otra IA que hacía el trabajo principal (por ser independiente) se apagó o perdió su clave: revisa Configuración › IA › Otras IA.');
+        }
+
+        return $reviewer->asProvider();
+    }
+
+    public function scopeReviewers(AiVerification $verification): Collection
     {
         $ids = array_map('intval', (array) ($verification->scope['reviewers'] ?? []));
 
@@ -872,9 +914,9 @@ class Verification
      * @param  Collection<int, AiReviewer>  $reviewers
      * @return array{tokens: int, mode: string, by_ai: list<array<string, mixed>>}
      */
-    private function spread(Collection $reviewers, string $mode, int $in, int $out, int $parts): array
+    public function spread(Collection $reviewers, string $mode, int $in, int $out, int $parts, ?AiProvider $main = null): array
     {
-        $main = AiProvider::where('usage', 'supervisor')->first();
+        $main ??= AiProvider::where('usage', 'supervisor')->first();
         $people = [['name' => 'IA principal', 'provider' => $main?->provider, 'model' => $main?->model,
             'price' => $main ? Providers::price((string) $main->provider, $main->model, $main->price_in, $main->price_out) : null]];
         foreach ($reviewers as $r) {
@@ -922,6 +964,13 @@ class Verification
         if (! $run) {
             return;
         }
+        if ($run->kind === 'kit') {
+            // S47: lo ya entregado se sigue revisando; las historias sin evidencia quedan así y la corrida dice por qué.
+            $run->forceFill(['error' => Str::limit($reason, 490)])->save();
+            app(KitProgress::class)->runnerFinished($run, null);
+
+            return;
+        }
         if (count((array) ($run->parts_received ?? [])) > 0) {
             // Lo ya entregado se sigue revisando; la revisión termina con lo que llegó.
             $run->forceFill(['runner_done' => true, 'parts_total' => count((array) $run->parts_received), 'error' => Str::limit($reason, 490)])->save();
@@ -959,9 +1008,15 @@ class Verification
 
     // ———————————————————————————————————————————— cierre
 
-    private function partDone(AiVerification $verification): void
+    public function partDone(AiVerification $verification): void
     {
         AiVerification::whereKey($verification->id)->increment('parts_done');
+        $this->maybeFinish($verification->fresh());
+    }
+
+    /** S47: revisa si la corrida ya terminó (por ejemplo, cuando el runner avisa que no entrega más). */
+    public function finishIfDone(AiVerification $verification): void
+    {
         $this->maybeFinish($verification->fresh());
     }
 
@@ -970,7 +1025,7 @@ class Verification
         if ($verification->status !== 'corriendo' || $verification->parts_done < $verification->parts_total) {
             return;
         }
-        if ($verification->kind === 'completa' && ! $verification->runner_done) {
+        if (($verification->kind === 'completa' || ($verification->kind === 'kit' && ($verification->scope['evidence'] ?? null) === 'runner')) && ! $verification->runner_done) {
             return;
         }
         if ($verification->kind === 'completa') {
@@ -1136,7 +1191,7 @@ class Verification
     // ———————————————————————————————————————————— apoyo
 
     /** Mensaje para mostrar: el de nuestras excepciones, nunca el de un error de base (lleva el SQL). */
-    private static function safeMessage(Throwable $e): ?string
+    public static function safeMessage(Throwable $e): ?string
     {
         if ($e instanceof QueryException || $e instanceof \PDOException) {
             report($e);
@@ -1148,12 +1203,12 @@ class Verification
     }
 
     /** Conexión para despachar: la propia «ia», salvo cuando la cola general es síncrona (pruebas). */
-    private static function connection(): string
+    public static function connection(): string
     {
         return config('queue.default') === 'sync' ? 'sync' : self::QUEUE;
     }
 
-    private function assertWithinEstimate(AiVerification $verification): void
+    public function assertWithinEstimate(AiVerification $verification): void
     {
         $used = (int) AiVerification::whereKey($verification->id)->value('tokens_used');
         if ($verification->estimate_tokens > 0 && $used > $verification->estimate_tokens * self::MAX_OVERSPEND) {
@@ -1246,7 +1301,7 @@ class Verification
         }
     }
 
-    private function record(AiProvider $provider, AiVerification $verification, string $template, string $input, array $result, string $status): void
+    public function record(AiProvider $provider, AiVerification $verification, string $template, string $input, array $result, string $status): void
     {
         $this->budget->record($provider, self::USAGE, ['project_id' => $verification->project_id, 'prompt_hash' => hash('sha256', $template), 'input_tokens' => $result['input_tokens'],
             'output_tokens' => $result['output_tokens'], 'duration_ms' => $result['ms'], 'status' => $status, 'input' => $input, 'output' => ['raw' => Str::limit($result['text'], 30_000, '')], 'user_id' => $verification->requested_by]);
@@ -1254,7 +1309,7 @@ class Verification
     }
 
     /** @param  array<string, mixed>  $estimate */
-    private function withCost(array $estimate): array
+    public function withCost(array $estimate): array
     {
         $price = (float) ($this->settings->get('ai_budget')['usd_per_million'] ?? 0);
         $cap = $this->budget->cap();

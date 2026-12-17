@@ -13,11 +13,11 @@ class RepoCommit extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['repository_id', 'sha', 'message', 'author_name', 'author_login', 'committed_at', 'url'];
+    protected $fillable = ['repository_id', 'sha', 'message', 'author_name', 'author_login', 'committed_at', 'url', 'ai_coauthors'];
 
     protected function casts(): array
     {
-        return ['committed_at' => 'datetime'];
+        return ['committed_at' => 'datetime', 'ai_coauthors' => 'array'];
     }
 
     public function repository(): BelongsTo

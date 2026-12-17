@@ -282,6 +282,32 @@ class CodeAndLifecycleTest extends TestCase
         $this->assertSame([['ENT-01', 'pr'], ['PRU-01', 'commit']], $links());
     }
 
+    /** S47 (IAJ-01): la IA que firma los commits como coautora se guarda y, si no está registrada, se avisa al líder una vez por semana. */
+    public function test_commit_coauthor_ai_is_stored_and_the_leader_is_warned_once_a_week(): void
+    {
+        $t0 = Carbon::parse('2026-12-14 10:00:00');
+        Carbon::setTestNow($t0);
+        $this->putJson('/api/proyectos/PCL/entregas/politica', ['gate_enabled' => false, 'risk_level' => 'medio', 'generator_providers' => ['openai']])->assertOk();
+        $this->connect();
+        Carbon::setTestNow($t0->copy()->addMinutes(10));
+        $this->gh['commits'] = [
+            $this->ghCommit("Arregla el ingreso\n\nCo-Authored-By: Claude <noreply@anthropic.com>", $t0->copy()->addMinutes(1)),
+            $this->ghCommit("Otro cambio\n\nCo-authored-by: Codex <codex@openai.com>", $t0->copy()->addMinutes(2)),
+        ];
+        $this->postJson('/api/proyectos/PCL/codigo/sincronizar')->assertOk();
+
+        $this->assertEqualsCanonicalizing([['anthropic'], ['openai']], $this->asSystem(fn () => DB::table('repo_commits')->pluck('ai_coauthors')->map(fn ($v) => json_decode($v, true))->all()));
+        $notices = fn () => $this->asSystem(fn () => DB::table('notices')->where('kind', 'ai_generator')->get());
+        $this->assertCount(1, $notices(), 'solo Anthropic: OpenAI ya está registrada');
+        $this->assertStringContainsString('Anthropic', $notices()->first()->title);
+        $this->assertSame($this->leader->id, $notices()->first()->user_id);
+
+        Carbon::setTestNow($t0->copy()->addMinutes(30));
+        $this->gh['commits'][] = $this->ghCommit("Más\n\nCo-Authored-By: Claude <noreply@anthropic.com>", $t0->copy()->addMinutes(20));
+        $this->postJson('/api/proyectos/PCL/codigo/sincronizar')->assertOk();
+        $this->assertCount(1, $notices(), 'una vez por semana');
+    }
+
     public function test_releases_link_to_the_project_version_by_name(): void
     {
         $this->postJson('/api/proyectos/PCL/versiones', ['name' => '2.3', 'status' => 'en_curso'])->assertCreated();

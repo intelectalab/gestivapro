@@ -11,11 +11,11 @@ class AiVerificationItem extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['verification_id', 'issue_id', 'verdict', 'criteria', 'note', 'review', 'reviewed_by', 'reviewed_at'];
+    protected $fillable = ['verification_id', 'issue_id', 'verdict', 'criteria', 'note', 'review', 'reviewed_by', 'reviewed_at', 'agreement', 'agreement_note', 'agreement_by', 'agreement_at', 'evidence_hash', 'evidence_files', 'missing', 'reused'];
 
     protected function casts(): array
     {
-        return ['criteria' => 'array', 'reviewed_at' => 'datetime'];
+        return ['criteria' => 'array', 'reviewed_at' => 'datetime', 'agreement_at' => 'datetime', 'evidence_files' => 'array', 'reused' => 'boolean'];
     }
 
     public function verification(): BelongsTo

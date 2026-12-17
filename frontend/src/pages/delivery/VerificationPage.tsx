@@ -8,14 +8,16 @@ import { useProject } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { MODE_LABEL, type CrossMode } from '../ai/modelCost'
 import { ProjectShell } from '../projects/ProjectRoute'
+import { KitCard, KitResult, type KitSummary } from './KitProgressPanel'
 import './verification.css'
 
-type Kind = 'avance' | 'completa' | 'hallazgos'
+type Kind = 'avance' | 'completa' | 'hallazgos' | 'kit'
 type Focus = 'codigo' | 'pantallas'
 type Opinion = 'real' | 'falso_positivo' | 'dudoso'
 type Consensus = 'confirmada' | 'rechazada' | 'empate' | 'sin_revisar'
 type Verdict = 'confirma' | 'rechaza' | 'no_se_puede'
-type Reviewer = { id: number; name: string; provider: string | null; model: string | null }
+/** S47 (IAJ-01): «excluded» = misma IA que la del programador (no se puede elegir) y su motivo. */
+type Reviewer = { id: number; name: string; provider: string | null; model: string | null; excluded?: boolean; reason?: string | null }
 type AiRef = { name: string; provider: string | null; model: string | null }
 /** S42: tokens y costo de cada IA en la estimación (y en el resumen de la corrida). */
 type ByAi = AiRef & { input_tokens: number; output_tokens: number; tokens: number; price_in: number | null; price_out: number | null; usd: number | null }
@@ -25,6 +27,10 @@ export type Run = {
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
   scope?: { focus?: Focus | null } | null
+  /** S47 (IAJ-01, RN-233): si fue independiente y qué otra IA hizo el trabajo principal. S47 (KIT-04): de dónde salió la evidencia. */
+  independent?: boolean | null
+  main?: Reviewer | null
+  evidence?: 'runner' | 'enlaces' | null
   summary: {
     verdicts: Record<string, number>; findings: Record<string, number>; part_errors: string[]; provider: string | null; model: string | null
     opinions?: Partial<Record<Opinion, number>>; consensus?: Partial<Record<Consensus, number>>; reviewers?: Reviewer[]
@@ -44,13 +50,14 @@ type Finding = {
   votes?: Partial<Record<Verdict, number>>; consensus?: Consensus | null
   finding?: { id: number; title: string; status: string; severity: string } | null
 }
-type Detail = Run & { items: Item[]; findings: Finding[]; job: { id: number; status: string; error: string | null; log: string[] } | null }
+type Detail = Run & { items: Item[]; findings: Finding[]; job: { id: number; status: string; error: string | null; log: string[] } | null; kit?: KitSummary | null }
 export type Data = {
   runs: Run[]
   versions: { id: number; name: string; status: string }[]
   sprints: { id: number; name: string; status: string }[]
   assets: { id: number; name: string; kind: string }[]
-  ai: { ready: boolean; provider: string | null; model: string | null; reviewers?: Reviewer[] }
+  ai: { ready: boolean; provider: string | null; model: string | null; reviewers?: Reviewer[]; generators?: string[]; main_excluded?: boolean }
+  kit?: { stories: number; versions: string[]; runner: boolean }
   open_findings?: Partial<Record<Severity, number>>
   can: { progress: boolean; full: boolean; findings?: boolean; triage?: boolean }
 }
@@ -58,19 +65,19 @@ type Severity = 'critica' | 'alta' | 'media' | 'baja'
 type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; batches?: Batches | null; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
 /** S45-2: cómo se repartiría en varias corridas lo que pasa de 40 partes. */
 type Batches = { count: number; parts: number[]; folders: string[][]; skipped: number; too_big: string[] }
-type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance'
+type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance' | 'kit'
 export type Started = (message: string, id: number) => Promise<void>
 
 const MAX_REVIEWERS = 6
 const VERDICT: Record<string, [string, ChipTone]> = {
   cumple: ['Cumple', 'ok'], parcial: ['Cumple en parte', 'media'], no_visto: ['No se ve en el código', 'crit'], sin_codigo: ['Sin código vinculado', 'gris'],
-  error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
+  sin_evidencia: ['Sin evidencia', 'gris'], error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
 }
 export const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
 const SEVERITY: Record<string, ChipTone> = { critica: 'crit', alta: 'alta', media: 'media', baja: 'baja' }
 const SEVERITIES: [Severity, string][] = [['critica', 'Crítica'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]
 const SEV_LABEL: Record<string, string> = Object.fromEntries(SEVERITIES)
-const TABS: { key: Tab; label: string }[] = [{ key: 'codigo', label: 'Código' }, { key: 'ciberseguridad', label: 'Ciberseguridad' }, { key: 'pantallas', label: 'Pantallas' }, { key: 'avance', label: 'Avance' }]
+const TABS: { key: Tab; label: string }[] = [{ key: 'codigo', label: 'Código' }, { key: 'ciberseguridad', label: 'Ciberseguridad' }, { key: 'pantallas', label: 'Pantallas' }, { key: 'avance', label: 'Avance' }, { key: 'kit', label: 'Avance del kit' }]
 const OPINION: Record<Opinion, [string, ChipTone]> = { real: ['Real', 'alta'], falso_positivo: ['Falso positivo', 'gris'], dudoso: ['Dudoso', 'media'] }
 const OPINION_COUNT: [Opinion, string, string][] = [['real', 'real', 'reales'], ['falso_positivo', 'falso positivo', 'falsos positivos'], ['dudoso', 'dudoso', 'dudosos']]
 const VOTE: Record<Verdict, [string, ChipTone]> = { confirma: ['Confirma', 'lila'], rechaza: ['Rechaza', 'gris'], no_se_puede: ['No se puede saber', 'gris'] }
@@ -90,6 +97,7 @@ const plural = (c: number, one: string, many: string) => `${c} ${c === 1 ? one :
 /** Nombre del análisis según el tipo de corrida: «Código», «Pantallas», «Ciberseguridad» o «Avance». */
 export function analysisName(r: { kind: Kind; scope?: { focus?: Focus | null } | null }): string {
   if (r.kind === 'avance') return 'Avance'
+  if (r.kind === 'kit') return 'Avance del kit'
   if (r.kind === 'hallazgos') return 'Ciberseguridad'
   return r.scope?.focus === 'pantallas' ? 'Pantallas' : 'Código'
 }
@@ -133,6 +141,7 @@ export function VerificationPage() {
   const { project, can } = useProject()
   const page = useApi<Data>(`/proyectos/${project.key}/verificacion-ia`)
   const [params, setParams] = useSearchParams()
+  const asked = params.get('tab') as Tab | null
   const [open, setOpen] = useState<number | null>(() => Number(params.get('corrida')) || null)
   const [toast, setToast] = useState<string | null>(null)
   const d = page.data
@@ -149,9 +158,8 @@ export function VerificationPage() {
     return <ProjectShell title="Análisis con IA"><EmptyState title="Tu rol no ve el código del proyecto">El análisis con IA cita código: lo ven quienes tienen «Ver código y ciclo».</EmptyState></ProjectShell>
   }
 
-  const tabs = TABS.filter((t) => t.key !== 'ciberseguridad' || d?.can.findings)
+  const tabs = TABS.filter((t) => (t.key !== 'ciberseguridad' || d?.can.findings) && (t.key !== 'kit' || (d?.kit?.stories ?? 0) > 0 || asked === 'kit'))
   const fallback: Tab = d?.can.full ? 'codigo' : d?.can.findings ? 'ciberseguridad' : d?.can.progress ? 'avance' : 'codigo'
-  const asked = params.get('tab') as Tab | null
   const tab: Tab = asked && tabs.some((t) => t.key === asked) ? asked : fallback
   const started: Started = async (m, id) => { setToast(m); await page.reload(); setOpen(id) }
 
@@ -161,6 +169,9 @@ export function VerificationPage() {
       <LoadState loading={!d && !page.error} error={page.error} onRetry={() => void page.reload()} />
       {d && (
         <>
+          {d.ai.main_excluded && (
+            <Notice tone="info">La IA del supervisor es del mismo proveedor que la IA con la que programa el equipo: en los análisis, la primera «otra IA» independiente hace el trabajo principal. Si no hay ninguna, el resultado dirá «Revisión no independiente».</Notice>
+          )}
           {!d.ai.ready && (
             <Notice tone="info">La IA del supervisor no está activa o falta aceptar su política de datos. La activa el Administrador en <Link to="/configuracion/asistente-ia">Configuración › IA</Link>.</Notice>
           )}
@@ -169,6 +180,7 @@ export function VerificationPage() {
             {tab === 'pantallas' && <FullCard key="pantallas" focus="pantallas" data={d} onStarted={started} />}
             {tab === 'ciberseguridad' && <FindingsCard data={d} onStarted={started} />}
             {tab === 'avance' && <ProgressCard data={d} onStarted={started} />}
+            {tab === 'kit' && <KitCard data={d} onStarted={started} picker={(p) => <ReviewerPicker {...p} mode="paralelo" onMode={() => undefined} parallelOnly />} estimateBox={(e, what) => <EstimateBox e={e} what={what} />} />}
           </div>
           <Card title="Corridas">
             {d.runs.length === 0 ? <p className="muted">Todavía no se corrió ningún análisis.</p> : (
@@ -241,7 +253,7 @@ function EstimateBox({ e, what }: { e: Estimate; what: string }) {
 }
 
 /** S39 y S42: las otras IA que se usan en este análisis (hasta 6) y cómo trabajan: revisión o en paralelo. */
-function ReviewerPicker({ reviewers, selected, onChange, mode, onMode }: { reviewers: Reviewer[]; selected: number[]; onChange: (ids: number[]) => void; mode: CrossMode; onMode: (m: CrossMode) => void }) {
+function ReviewerPicker({ reviewers, selected, onChange, mode, onMode, parallelOnly }: { reviewers: Reviewer[]; selected: number[]; onChange: (ids: number[]) => void; mode: CrossMode; onMode: (m: CrossMode) => void; parallelOnly?: boolean }) {
   const full = selected.length >= MAX_REVIEWERS
   const parallel = mode === 'paralelo' && selected.length > 0
   return (
@@ -252,13 +264,14 @@ function ReviewerPicker({ reviewers, selected, onChange, mode, onMode }: { revie
           {reviewers.map((r) => {
             const on = selected.includes(r.id)
             return (
-              <label key={r.id}>
-                <input type="checkbox" checked={on} disabled={!on && full} onChange={() => onChange(on ? selected.filter((x) => x !== r.id) : [...selected, r.id])} /> {r.name}
+              <label key={r.id} className={r.excluded ? 'vf-excluded' : undefined}>
+                <input type="checkbox" checked={on && !r.excluded} disabled={r.excluded || (!on && full)} onChange={() => onChange(on ? selected.filter((x) => x !== r.id) : [...selected, r.id])} /> {r.name}
                 {r.model || r.provider ? <span className="muted">({[r.provider, r.model].filter(Boolean).join(' · ')})</span> : null}
+                {r.excluded && r.reason && <span className="vf-excluded-why">{r.reason}</span>}
               </label>
             )
           })}
-          {selected.length > 0 && (
+          {selected.length > 0 && !parallelOnly && (
             <div className="vf-mode vf-full" role="radiogroup" aria-label="Cómo trabajan las IA">
               {(['revision', 'paralelo'] as CrossMode[]).map((k) => (
                 <label key={k}><input type="radio" name="vf-cross-mode" checked={mode === k} onChange={() => onMode(k)} /> {MODE_LABEL[k]}</label>
@@ -266,7 +279,9 @@ function ReviewerPicker({ reviewers, selected, onChange, mode, onMode }: { revie
             </div>
           )}
           <span className="muted vf-help vf-full">
-            {parallel
+            {parallelOnly
+              ? 'Cada IA evalúa cada historia por su cuenta y un criterio queda cumplido si lo ve la mayoría.'
+              : parallel
               ? 'En paralelo, cada IA analiza el mismo material por su cuenta; lo repetido se junta y cada IA vota lo que encontraron las demás.'
               : 'Cada IA mira lo que encontró la IA principal con el mismo material y dice si lo confirma o lo rechaza.'}
             {' '}Gasta más tokens: el cálculo ya lo incluye.{full ? ` Máximo ${MAX_REVIEWERS} por análisis.` : ''}
@@ -524,7 +539,7 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
 
   if (!d) return <Card title="Resultado"><LoadState loading={!page.error} error={page.error} onRetry={() => void page.reload()} /></Card>
   // En la revisión de hallazgos decide quien clasifica hallazgos; en la completa, quien la puede pedir.
-  const canManage = d.kind === 'avance' ? can.progress : d.kind === 'hallazgos' ? !!can.triage : can.full
+  const canManage = d.kind === 'avance' || d.kind === 'kit' ? can.progress : d.kind === 'hallazgos' ? !!can.triage : can.full
   const counts = Object.entries(d.summary.verdicts ?? {})
   const opinions = Object.entries(d.summary.opinions ?? {}).filter(([, c]) => c) as [Opinion, number][]
   const consensus = Object.entries(d.summary.consensus ?? {}).filter(([, c]) => c) as [Consensus, number][]
@@ -536,11 +551,12 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
     <Card title={`Resultado · ${analysisName(d)} del ${when(d.created_at)}`}>
       <div className="vf-summary">
         <Chip tone={STATUS[d.status]?.[1] ?? 'gris'}>{STATUS[d.status]?.[0] ?? d.status}</Chip>
-        {counts.map(([v, c]) => <Chip key={v} tone={VERDICT[v]?.[1] ?? 'gris'}>{c} · {VERDICT[v]?.[0] ?? v}</Chip>)}
+        {d.kind !== 'kit' && counts.map(([v, c]) => <Chip key={v} tone={VERDICT[v]?.[1] ?? 'gris'}>{c} · {VERDICT[v]?.[0] ?? v}</Chip>)}
         {opinions.map(([k, c]) => <Chip key={k} tone={OPINION[k]?.[1] ?? 'gris'}>{c} · {OPINION[k]?.[0] ?? k}</Chip>)}
         {consensus.map(([k, c]) => <Chip key={k} tone={CONSENSUS_TONE[k] ?? 'gris'}>{plural(c, CONSENSUS_COUNT[k]?.[0] ?? k, CONSENSUS_COUNT[k]?.[1] ?? k)}</Chip>)}
         {d.kind !== 'hallazgos' && d.findings.length > 0 && <Chip tone="alta">{d.findings.length} observaciones</Chip>}
-        <span className="muted">{d.summary.provider ? `IA principal: ${d.summary.provider} ${d.summary.model ?? ''}` : ''}{reviewers ? ` · otras IA${d.summary.mode === 'paralelo' ? ' (en paralelo)' : ''}: ${reviewers}` : ''}{d.commit ? ` · commit ${d.commit}` : ''} · {n(d.tokens_used)} tokens</span>
+        {d.independent === false && <Chip tone="alta">Revisión no independiente</Chip>}
+        <span className="muted">{d.summary.provider ? `IA principal: ${d.main ? `${d.main.name} (otra IA independiente) · ` : ''}${d.summary.provider} ${d.summary.model ?? ''}` : ''}{reviewers ? ` · otras IA${d.summary.mode === 'paralelo' ? ' (en paralelo)' : ''}: ${reviewers}` : ''}{d.commit ? ` · commit ${d.commit}` : ''} · {n(d.tokens_used)} tokens</span>
         {live && canManage && <Button small onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/detener`)}>Detener</Button>}
       </div>
       {d.kind === 'hallazgos' ? (
@@ -551,11 +567,14 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
       {d.error && <Notice>{d.error}</Notice>}
       {d.summary.part_errors.length > 0 && <Notice tone="info">{d.summary.part_errors.join(' · ')}</Notice>}
       {error && <Notice>{error}</Notice>}
+      {d.independent === false && <Notice tone="info">Ninguna IA de un proveedor distinto al del programador estaba disponible: la revisó una IA del mismo proveedor que la que escribió el código (RN-233). Conviene que una persona revise el resultado con más cuidado.</Notice>}
       {live && d.kind !== 'avance' && d.job && (
         <details className="vf-log"><summary>Registro del runner (trabajo {d.job.id}, {d.job.status})</summary><pre>{d.job.log.join('\n')}</pre></details>
       )}
 
-      {d.kind === 'avance' ? (
+      {d.kind === 'kit' ? (
+        <KitResult d={d} canManage={canManage} onAct={(url, body) => act(url, body)} />
+      ) : d.kind === 'avance' ? (
         <div className="vf-items">
           {d.items.map((i) => (
             <article key={i.id} className="vf-item">

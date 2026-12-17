@@ -20,6 +20,11 @@ const HEIGHT = 820
 
 /** Acciones que dejan la pantalla lista antes de la captura (nunca muestran claves). */
 const PREPARE = {
+  // S47 (KIT-04): abre el resultado del avance del kit de la demostración (CRM).
+  async kitResult(page) {
+    await page.getByRole('button', { name: 'Ver resultado' }).first().click()
+    await page.getByText('Copiar pendientes para el programador').waitFor()
+  },
   // S46 (KIT-01): vista previa de la muestra del kit (no se importa: la demo queda igual).
   async kitPreview(page) {
     await page.getByLabel('Versión del kit').fill('1.9')

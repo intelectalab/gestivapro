@@ -19,6 +19,7 @@ use App\Support\AiAppSec\AiAppTests;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\PlanLimits;
 use App\Support\Delivery\DeliverySettings;
+use App\Support\Kits\KitProgress;
 use App\Support\Network\PublicAddress;
 use App\Support\Pentest\DastPolicies;
 use App\Support\Projects\Activities;
@@ -132,6 +133,8 @@ class Scanning
                     ->when($runner->kind === 'dast', fn ($q) => $q->whereJsonDoesntContain('engines', 'llm_probe'))
                     // S37 (A): la revisión completa con IA solo la toma un runner de código 1.1.0 o más nuevo (los viejos no la conocen).
                     ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, '1.1.0', '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'revision_ia'))
+                    // S47 (KIT-04): la evidencia del avance del kit solo la busca un runner de código 1.2.0 o más nuevo.
+                    ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, KitProgress::RUNNER_VERSION, '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'kit_ia'))
                     ->orderBy('queued_at')->lock('for update skip locked')->first(); // dos runners no toman el mismo
                 if (! $job) {
                     return null;
@@ -271,6 +274,13 @@ class Scanning
             $run = $this->context->runForOrg($job->org_id, fn () => AiVerification::where('scan_job_id', $job->id)->first());
             $source['review'] = ['folders' => $run?->scope['folders'] ?? [], 'max_parts' => Verification::MAX_PARTS, 'part_chars' => Verification::PART_CHARS, 'max_file_bytes' => Verification::MAX_FILE_BYTES];
             $source['review']['max_parts'] = min(Verification::MAX_PARTS, max(1, (int) ceil(($run?->parts_total ?? 1) * 1.25)));
+        }
+
+        // S47 (KIT-04): qué historias buscar (su código y las palabras de sus criterios) y los límites por historia.
+        if (in_array('kit_ia', $job->engines ?? [], true)) {
+            $run = $this->context->runForOrg($job->org_id, fn () => AiVerification::where('scan_job_id', $job->id)->first());
+            $source['kit'] = ['stories' => array_values((array) ($run?->scope['stories'] ?? [])), 'max_files' => KitProgress::MAX_FILES, 'max_chars' => KitProgress::MAX_CHARS,
+                'max_file_bytes' => Verification::MAX_FILE_BYTES, 'per_post' => KitProgress::STORIES_PER_POST];
         }
 
         return ['id' => $job->id, 'engines' => $job->engines, 'timeout_min' => $job->timeout_min, 'source' => $source];

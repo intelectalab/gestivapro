@@ -18,15 +18,21 @@ use App\Models\Sprint;
 use App\Models\Version;
 use App\Models\WorkflowState;
 use App\Support\Ai\CrossReview;
+use App\Support\Ai\Independence;
+use App\Support\Ai\Supervisor;
 use App\Support\Ai\Verification;
 use App\Support\Audit\AuditLogger;
+use App\Support\Kits\KitProgress;
+use App\Support\Kits\KitReport;
 use App\Support\Projects\IssueService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * S37 · Proyecto › Verificación IA. Ver: «Ver código y ciclo» (el resultado cita código). Verificar avance: líder, QA,
@@ -36,10 +42,11 @@ use RuntimeException;
  */
 class AiVerificationController extends ProjectBaseController
 {
-    public function index(Request $request, Project $project): JsonResponse
+    public function index(Request $request, Project $project, KitProgress $kit): JsonResponse
     {
         $this->authorizeProject($project, 'code_view');
         $user = $request->user();
+        $generators = Independence::generators($project->id);
         $provider = AiProvider::where('usage', 'supervisor')->first();
         $secView = $this->projects->can($user, $project, 'sec_view');
         $runs = AiVerification::with('requester:id,name')->where('project_id', $project->id)
@@ -51,20 +58,30 @@ class AiVerificationController extends ProjectBaseController
             'sprints' => Sprint::where('project_id', $project->id)->orderByDesc('id')->limit(20)->get(['id', 'name', 'status']),
             'assets' => SecAsset::where('project_id', $project->id)->whereIn('kind', ['repo', 'zip'])->where('active', true)->orderBy('name')->get(['id', 'name', 'kind']),
             'ai' => ['ready' => (bool) $provider?->ready() && (bool) $provider?->policy_accepted_at, 'provider' => $provider?->provider, 'model' => $provider?->model,
-                'reviewers' => AiReviewer::orderBy('id')->get()->filter(fn (AiReviewer $r) => $r->ready())->map(fn (AiReviewer $r) => $r->label())->values()],
+                // S47 (IAJ-01): las IA del mismo proveedor que la del programador no se pueden elegir, con su motivo.
+                'generators' => $generators,
+                'main_excluded' => $provider ? Independence::excludes($generators, (string) $provider->provider, $provider->model) : false,
+                'reviewers' => AiReviewer::orderBy('id')->get()->filter(fn (AiReviewer $r) => $r->ready())->map(fn (AiReviewer $r) => $r->label() + [
+                    'excluded' => Independence::excludes($generators, (string) $r->provider, $r->model),
+                    'reason' => Independence::excludes($generators, (string) $r->provider, $r->model) ? Independence::reason((string) $r->provider, $r->model) : null,
+                ])->values()],
+            // S47 (KIT-04): historias vigentes del kit, sus versiones y si hay un runner que busque la evidencia.
+            'kit' => ['stories' => Issue::where('project_id', $project->id)->whereNotNull('kit_code')->where('kit_status', 'vigente')->count(), 'versions' => $kit->versions($project), 'runner' => $kit->runnerAsset($project) !== null],
             'open_findings' => $secView ? Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->selectRaw('severity, count(*) as n')->groupBy('severity')->pluck('n', 'severity')->map(fn ($n) => (int) $n) : [],
             'can' => ['progress' => $this->canProgress($project), 'full' => ! $project->isArchived() && $this->projects->can($user, $project, 'manage'),
                 'findings' => $this->canFindings($project), 'triage' => ! $project->isArchived() && $this->projects->can($user, $project, 'sec_triage')],
         ]]);
     }
 
-    public function estimate(Request $request, Project $project, Verification $verification): JsonResponse
+    public function estimate(Request $request, Project $project, Verification $verification, KitProgress $kit): JsonResponse
     {
         $kind = $this->kind($request, $project);
         try {
+            $this->assertIndependent($project, Verification::reviewers($this->reviewerIds($request)));
             $data = match ($kind) {
                 'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), Verification::reviewers($this->reviewerIds($request)), $this->mode($request)),
                 'hallazgos' => $verification->estimateFindings($project, $this->findingsScope($request)),
+                'kit' => $this->estimateKit($project, $request, $kit),
                 default => $verification->estimateProgress($project, $this->progressScope($request, $project)),
             };
         } catch (RuntimeException $e) {
@@ -84,6 +101,7 @@ class AiVerificationController extends ProjectBaseController
                 'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request),
                 'note' => trim((string) $request->input('scope.note', '')) ?: null, 'batch' => $request->boolean('scope.batch')],
             'hallazgos' => $this->findingsScope($request),
+            'kit' => $this->kitScope($request),
             default => $this->progressScope($request, $project),
         };
         try {
@@ -95,18 +113,22 @@ class AiVerificationController extends ProjectBaseController
         return response()->json(['data' => $this->runRow($run), 'message' => match ($kind) {
             'completa' => 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.',
             'hallazgos' => 'Revisión de hallazgos en curso: cada grupo se revisa en segundo plano. Puedes cerrar esta pantalla.',
+            'kit' => ($run->scope['evidence'] ?? null) === 'runner'
+                ? 'Avance del kit en cola: un runner de código busca la evidencia de cada historia y la IA las revisa en segundo plano.'
+                : 'Avance del kit en curso con los commits y PR vinculados: cada historia se revisa en segundo plano.',
             default => 'Verificación en curso: cada incidencia se revisa en segundo plano. Puedes cerrar esta pantalla.',
         }], 201);
     }
 
-    public function show(Project $project, int $verification): JsonResponse
+    public function show(Project $project, int $verification, KitReport $report): JsonResponse
     {
         $this->authorizeProject($project, 'code_view');
         $run = AiVerification::with('requester:id,name')->where('project_id', $project->id)->findOrFail($verification);
+        $kitInfo = $run->kind === 'kit' ? $report->issueInfo($project) : [];
         if ($run->kind === 'hallazgos') {
             $this->authorizeProject($project, 'sec_view');
         }
-        $items = AiVerificationItem::with(['issue:id,number,title,status_id', 'issue.status:id,name,category'])->where('verification_id', $run->id)->orderBy('id')->get();
+        $items = AiVerificationItem::with(['issue:id,number,title,status_id,kit_code,version_id,parent_id,priority', 'issue.status:id,name,category'])->where('verification_id', $run->id)->orderBy('id')->get();
         $findings = AiVerificationFinding::with('finding:id,title,status,severity')->where('verification_id', $run->id)->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('id')->get();
         $job = $run->scan_job_id ? ScanJob::find($run->scan_job_id, ['id', 'status', 'error', 'log']) : null;
 
@@ -114,7 +136,9 @@ class AiVerificationController extends ProjectBaseController
             'items' => $items->map(fn (AiVerificationItem $i) => [
                 'id' => $i->id, 'verdict' => $i->verdict, 'criteria' => $i->criteria ?? [], 'note' => $i->note, 'review' => $i->review,
                 'issue' => $i->issue ? ['number' => $i->issue->number, 'key' => "{$project->key}-{$i->issue->number}", 'title' => $i->issue->title, 'status' => $i->issue->status?->name, 'done' => $i->issue->status?->category === 'terminado'] : null,
-            ])->values(),
+            ] + ($run->kind === 'kit' ? $report->itemExtras($i, $kitInfo) : []))->values(),
+            // S47 (KIT-04): resumen por versión y por épica, y comparación con la corrida anterior.
+            'kit' => $run->kind === 'kit' ? $report->summary($run) : null,
             'findings' => $findings->map(fn (AiVerificationFinding $f) => $f->only(['id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decision_note', 'issue_id', 'case_id', 'finding_id', 'ai_verdict', 'consensus'])
                 + $this->opinions($f)
                 + ['finding' => $f->finding ? ['id' => $f->finding->id, 'title' => $f->finding->title, 'status' => $f->finding->status, 'severity' => $f->finding->severity] : null])->values(),
@@ -148,7 +172,7 @@ class AiVerificationController extends ProjectBaseController
     public function reviewItem(Request $request, Project $project, int $item, IssueService $issues, AuditLogger $audit): JsonResponse
     {
         $this->authorizeProgressRun($project);
-        $row = AiVerificationItem::whereHas('verification', fn ($q) => $q->where('project_id', $project->id)->where('kind', 'avance'))->findOrFail($item);
+        $row = AiVerificationItem::whereHas('verification', fn ($q) => $q->where('project_id', $project->id)->whereIn('kind', ['avance', 'kit']))->findOrFail($item);
         $data = $request->validate(['action' => ['required', Rule::in(['revisado', 'reabrir'])], 'note' => ['nullable', 'string', 'max:2000']]);
         if ($data['action'] === 'reabrir') {
             $issue = Issue::with('project')->where('project_id', $project->id)->findOrFail($row->issue_id);
@@ -169,6 +193,48 @@ class AiVerificationController extends ProjectBaseController
         $audit->record('ai.verification_review', ($data['action'] === 'reabrir' ? 'Reabrió' : 'Marcó como revisada')." una incidencia tras la verificación con IA en {$project->key}", $row);
 
         return response()->json(['message' => $data['action'] === 'reabrir' ? 'Incidencia reabierta.' : 'Marcada como revisada.']);
+    }
+
+    /**
+     * S47 (KIT-04, RN-232): la persona dice si está «De acuerdo» o «No de acuerdo» con el veredicto de la IA sobre una
+     * historia del kit. «No de acuerdo» pide una nota. El estado de la incidencia no cambia.
+     */
+    public function agreeItem(Request $request, Project $project, int $item, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeProgressRun($project);
+        $row = AiVerificationItem::with('issue:id,kit_code')->whereHas('verification', fn ($q) => $q->where('project_id', $project->id)->where('kind', 'kit'))->findOrFail($item);
+        if (! in_array($row->verdict, ['cumple', 'parcial', 'no_visto', 'sin_evidencia'], true)) {
+            return response()->json(['message' => 'Esta historia todavía no tiene un veredicto de la IA.'], 422);
+        }
+        $data = $request->validate([
+            'agreement' => ['required', Rule::in(['de_acuerdo', 'desacuerdo'])],
+            'note' => ['nullable', 'required_if:agreement,desacuerdo', 'string', 'min:5', 'max:2000'],
+        ], ['note.required_if' => 'Escribe por qué no estás de acuerdo (por ejemplo, dónde está lo que la IA no vio).', 'note.min' => 'La nota debe tener al menos 5 caracteres.']);
+        $row->forceFill(['agreement' => $data['agreement'], 'agreement_note' => $data['note'] ?? null, 'agreement_by' => $request->user()->id, 'agreement_at' => now()])->save();
+        $audit->record('ai.kit_agreement', ($data['agreement'] === 'de_acuerdo' ? 'De acuerdo' : 'No de acuerdo')." con el avance del kit de {$row->issue?->kit_code} en {$project->key}", $row, null, ['note' => $data['note'] ?? null]);
+
+        return response()->json(['message' => $data['agreement'] === 'de_acuerdo' ? 'Marcada «De acuerdo».' : 'Marcada «No de acuerdo» con tu nota.']);
+    }
+
+    /** S47 (KIT-05): informe del avance del kit en Excel o PDF (queda en la bitácora). */
+    public function kitReport(Request $request, Project $project, int $verification, string $format, KitReport $report, AuditLogger $audit): Response
+    {
+        $this->authorizeProject($project, 'code_view');
+        $run = AiVerification::where('project_id', $project->id)->where('kind', 'kit')->findOrFail($verification);
+        if ($run->status !== 'terminado') {
+            return response()->json(['message' => 'El informe sale cuando el avance del kit termina.'], 422);
+        }
+        $name = "avance-kit-{$project->key}-{$run->id}";
+        if ($format === 'xlsx') {
+            $data = $report->xlsx($run);
+            $audit->record('ai.kit_report', "Descargó el informe de avance del kit de {$project->key} (Excel)", $run);
+
+            return response($data, 200, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition' => "attachment; filename=\"{$name}.xlsx\""]);
+        }
+        [$pdf, $sha] = $report->pdf($run, $request->user());
+        $audit->record('ai.kit_report', "Descargó el informe de avance del kit de {$project->key} (PDF, SHA-256 {$sha})", $run, null, ['sha256' => $sha]);
+
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"{$name}.pdf\"", 'X-Report-Sha256' => $sha]);
     }
 
     /** A: confirmar (con nota) o descartar (con motivo) una observación. */
@@ -281,6 +347,33 @@ class AiVerificationController extends ProjectBaseController
         return ['version_id' => $sprint ? null : $version?->id, 'sprint_id' => $sprint?->id];
     }
 
+    /** S47 (KIT-04): versiones del kit elegidas (vacío = todas) y otras IA. @return array<string, mixed> */
+    private function kitScope(Request $request): array
+    {
+        $data = $request->validate(['scope.versions' => ['nullable', 'array', 'max:50'], 'scope.versions.*' => ['string', 'max:40']]);
+        $versions = array_values(array_unique(array_map('strval', (array) ($data['scope']['versions'] ?? []))));
+
+        return ['versions' => $versions === [] ? null : $versions, 'reviewers' => $this->reviewerIds($request), 'mode' => 'paralelo'];
+    }
+
+    /** @return array<string, mixed> */
+    private function estimateKit(Project $project, Request $request, KitProgress $kit): array
+    {
+        $scope = $this->kitScope($request);
+        $who = Independence::resolve(Supervisor::provider('supervisor'), Verification::reviewers($scope['reviewers']), Independence::generators($project->id));
+
+        return $kit->estimate($project, $scope, $who['reviewers'], $who['main']) + ['independent' => $who['independent'], 'main' => $who['main_reviewer']?->label()];
+    }
+
+    /** S47 (IAJ-01): una IA del mismo proveedor que la del programador no puede revisar. */
+    private function assertIndependent(Project $project, Collection $reviewers): void
+    {
+        $generators = Independence::generators($project->id);
+        if ($bad = $reviewers->first(fn (AiReviewer $r) => Independence::excludes($generators, (string) $r->provider, $r->model))) {
+            throw new RuntimeException("«{$bad->name}» no puede revisar: ".Independence::reason((string) $bad->provider, $bad->model));
+        }
+    }
+
     /** @return array{severities: list<string>, reviewers: list<int>} */
     private function findingsScope(Request $request): array
     {
@@ -345,12 +438,15 @@ class AiVerificationController extends ProjectBaseController
     private function runRow(AiVerification $v): array
     {
         return [
-            'id' => $v->id, 'kind' => $v->kind, 'status' => $v->status, 'scope' => $v->scope, 'estimate_tokens' => $v->estimate_tokens, 'estimate_usd' => $v->estimate_usd,
+            'id' => $v->id, 'kind' => $v->kind, 'status' => $v->status, 'scope' => array_diff_key((array) $v->scope, ['stories' => true]), 'estimate_tokens' => $v->estimate_tokens, 'estimate_usd' => $v->estimate_usd,
             'parts_total' => $v->parts_total, 'parts_done' => $v->parts_done, 'tokens_used' => $v->tokens_used, 'commit' => $v->commit_sha ? substr($v->commit_sha, 0, 7) : null,
             'summary' => ['verdicts' => $v->summary['verdicts'] ?? [], 'findings' => $v->summary['findings'] ?? [], 'opinions' => $v->summary['opinions'] ?? [], 'consensus' => $v->summary['consensus'] ?? [],
                 'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'reviewers' => $v->summary['reviewers'] ?? (isset($v->summary['second']) ? [$v->summary['second'] + ['id' => null, 'name' => 'Segundo revisor']] : []),
                 'mode' => $v->summary['mode'] ?? 'revision', 'by_ai' => $v->summary['by_ai'] ?? []],
             'cross' => (bool) ($v->scope['cross'] ?? false),
+            // S47 (IAJ-01, RN-233): si la revisión fue independiente y quién hizo el trabajo principal en vez de la IA del supervisor.
+            'independent' => isset($v->scope['independent']) ? (bool) $v->scope['independent'] : null, 'main' => $v->summary['main'] ?? null,
+            'evidence' => $v->scope['evidence'] ?? null,
             // S45-2: tanda de una revisión en varias corridas.
             'batch' => is_array($v->scope['batch'] ?? null) ? ['index' => (int) $v->scope['batch']['index'], 'total' => (int) $v->scope['batch']['total'], 'skipped' => (int) ($v->scope['batch']['skipped'] ?? 0)] : null,
             'error' => $v->error, 'by' => $v->requester?->name, 'created_at' => $v->created_at?->toIso8601String(), 'finished_at' => $v->finished_at?->toIso8601String(),

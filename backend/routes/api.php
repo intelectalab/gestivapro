@@ -136,6 +136,9 @@ Route::prefix('runner')->middleware('throttle:runner')->group(function () {
     // S37 (A): el runner entrega las partes de la revisión completa con IA y avisa cuando terminó.
     Route::post('/trabajos/{job}/revision-ia', [RunnerApiController::class, 'reviewPart'])->whereNumber('job')->name('api.runner.review_part');
     Route::post('/trabajos/{job}/revision-ia/fin', [RunnerApiController::class, 'reviewDone'])->whereNumber('job')->name('api.runner.review_done');
+    // S47 (KIT-04): evidencia del avance del kit (runner de código 1.2.0)
+    Route::post('/trabajos/{job}/kit-ia', [RunnerApiController::class, 'kitEvidence'])->whereNumber('job')->name('api.runner.kit_evidence');
+    Route::post('/trabajos/{job}/kit-ia/fin', [RunnerApiController::class, 'kitDone'])->whereNumber('job')->name('api.runner.kit_done');
 });
 
 /*
@@ -512,6 +515,9 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::get('/verificacion-ia/{verification}', [AiVerificationController::class, 'show'])->whereNumber('verification')->name('api.verification.show');
                 Route::post('/verificacion-ia/{verification}/detener', [AiVerificationController::class, 'cancel'])->whereNumber('verification')->name('api.verification.cancel');
                 Route::post('/verificacion-ia/items/{item}/revision', [AiVerificationController::class, 'reviewItem'])->whereNumber('item')->name('api.verification.item');
+                // S47 (KIT-04, KIT-05) · De acuerdo / No de acuerdo e informe del avance del kit
+                Route::post('/verificacion-ia/items/{item}/acuerdo', [AiVerificationController::class, 'agreeItem'])->whereNumber('item')->middleware('throttle:60,1')->name('api.verification.agreement');
+                Route::get('/verificacion-ia/{verification}/informe.{format}', [AiVerificationController::class, 'kitReport'])->whereNumber('verification')->whereIn('format', ['xlsx', 'pdf'])->middleware('throttle:20,1')->name('api.verification.kit_report');
                 Route::post('/verificacion-ia/observaciones/{finding}/decision', [AiVerificationController::class, 'decideFinding'])->whereNumber('finding')->name('api.verification.finding');
                 Route::post('/verificacion-ia/observaciones/{finding}/{to}', [AiVerificationController::class, 'convertFinding'])->whereNumber('finding')->whereIn('to', ['incidencia', 'caso'])->name('api.verification.finding.convert');
                 Route::post('/incidencias/{number}/proponer-casos', [AiSupervisorController::class, 'propose'])->whereNumber('number')->middleware('throttle:6,1')->name('api.tests.propose');

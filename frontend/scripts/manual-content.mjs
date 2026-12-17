@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S46 · Uso interno: modo de la instalación e importar kits'
+export const VERSION = 'S47 · Uso interno: importar kits, junta de IA y avance del kit'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -88,6 +88,7 @@ export const SCREENS = {
   documentacion: { path: '/proyectos/PCL/documentacion', title: 'Documentación', as: 'lider', wait: 'Manual de despliegue' },
   formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
+  avanceKit: { path: '/proyectos/CRM/verificacion-ia?tab=kit', title: 'Avance del kit con IA', as: 'lider', wait: 'Calcular costo', prepare: 'kitResult' },
   importarKit: { path: '/proyectos/PCL/importar-kit', title: 'Importar kit', as: 'lider', wait: 'Subir el CSV del kit', prepare: 'kitPreview' },
   equipos: { path: '/equipos', title: 'Equipos', as: 'lider', wait: 'Desarrollo SaaS' },
   archivosDev: { path: '/proyectos/PCL/archivos', title: 'Archivos del proyecto', as: 'dev', wait: 'pagos-flujo.pdf' },
@@ -357,6 +358,12 @@ const COLLAB_LEAD = [
     'Cuando llega una versión nueva del mismo kit, se vuelve a importar: cada historia se actualiza por su código (título, descripción, criterios, versión, prioridad, épica y dependencias) sin tocar su estado, responsable, sprint, horas ni comentarios. Las historias que ya no vienen quedan «Retirada del kit» (tachadas, nunca se borran) y las terminadas cuyos criterios cambiaron quedan «Por volver a verificar».',
     'Pide al programador que ponga el código de la historia en la rama, el commit y el título del pull request: así cada commit queda vinculado con su historia.',
   ], 'importarKit'),
+  P('Avance del kit con IA', [
+    'En Análisis con IA › Avance del kit eliges las versiones del kit y ves cuánto costará antes de correr. Un runner de código busca, sin IA, los archivos que citan el código de cada historia y los que tienen las palabras de sus criterios; sin runner se usan los commits y PR vinculados. Una historia sin evidencia no gasta IA, y si sus archivos no cambiaron se reusa el veredicto anterior.',
+    'El resultado da el % hecho por versión y por épica, y cada historia queda «Hecho», «Parcial», «Pendiente» o «Sin evidencia», con cada criterio, qué falta y los archivos revisados. Tú marcas «De acuerdo» o «No de acuerdo» (con una nota): el estado de la incidencia no cambia solo.',
+    'Descarga el informe en Excel o en PDF (con su huella SHA-256 y la comparación con el avance anterior) y usa «Copiar pendientes para el programador» para pasarle lo que falta.',
+    'La IA con la que programa el equipo se marca en Entregas › Política de entregas: esa IA nunca revisa el código del proyecto. Si no queda ninguna IA independiente, el resultado dice «Revisión no independiente».',
+  ], 'avanceKit'),
   P('Equipos', ['Agrupa a las personas en equipos para invitar a todo un equipo a un proyecto de una vez. Si un proyecto tiene visibilidad «Equipo», los equipos que elijas pueden verlo (solo ver). Desde cada nombre se abre la ficha de la persona: sus tareas, proyectos y actividad, solo de lo que tú puedes ver.'], 'equipos'),
 ]
 const S7B_S10 = [

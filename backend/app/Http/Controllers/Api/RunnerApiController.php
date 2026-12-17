@@ -11,6 +11,7 @@ use App\Models\SecAsset;
 use App\Models\ZapAuthProfile;
 use App\Support\Ai\Verification;
 use App\Support\Defects\Defects;
+use App\Support\Kits\KitProgress;
 use App\Support\Network\PublicAddress;
 use App\Support\Security\DomainVerifier;
 use App\Support\Security\IntelSync;
@@ -22,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -195,7 +197,7 @@ class RunnerApiController extends Controller
             if ($request->input('status') === 'fallo' && $files === []) {
                 $model->appendLog('Falló: '.($request->input('error') ?: 'sin detalle'));
                 $model->forceFill(['status' => 'fallo', 'error' => Str::limit((string) ($request->input('error') ?: 'El runner no pudo terminar.'), 490), 'finished_at' => now()])->save();
-                if (in_array('revision_ia', $model->engines ?? [], true)) {
+                if (array_intersect(['revision_ia', 'kit_ia'], $model->engines ?? []) !== []) {
                     app(Verification::class)->failForJob($model, 'El runner falló: '.Str::limit((string) ($request->input('error') ?: 'sin detalle'), 300));
                 }
 
@@ -266,6 +268,53 @@ class RunnerApiController extends Controller
         });
     }
 
+    /** S47 (KIT-04): el runner entrega la evidencia de algunas historias del kit. Responde si hay que detenerse. */
+    public function kitEvidence(Request $request, int $job, KitProgress $kit): JsonResponse
+    {
+        $model = $this->ownKitJob($request, $job);
+        $data = Validator::make($request->all(), [
+            'stories' => ['required', 'array', 'min:1', 'max:'.KitProgress::STORIES_PER_POST],
+            'stories.*.item_id' => ['required', 'integer'],
+            'stories.*.files' => ['present', 'array', 'max:'.KitProgress::MAX_FILES],
+            'stories.*.files.*.path' => ['required', 'string', 'max:500'],
+            'stories.*.files.*.content' => ['present', 'nullable', 'string', 'max:'.KitProgress::MAX_CHARS],
+            'stories.*.files.*.source' => ['required', Rule::in(['codigo', 'palabras'])],
+        ]);
+        if ($data->fails()) {
+            return response()->json(['message' => $data->errors()->first()], 422);
+        }
+
+        return $this->context->runForOrg($model->org_id, function () use ($request, $model, $kit): JsonResponse {
+            $run = AiVerification::where('scan_job_id', $model->id)->first();
+            if (! $run || $run->status !== 'corriendo' || $model->stop_requested_at) {
+                return response()->json(['data' => ['stop' => true]]);
+            }
+            $stories = array_map(fn ($s) => ['item_id' => (int) $s['item_id'], 'files' => array_map(fn ($f) => ['path' => (string) $f['path'], 'content' => (string) ($f['content'] ?? ''), 'source' => (string) $f['source']], (array) $s['files'])], (array) $request->input('stories'));
+            $queued = $kit->receiveEvidence($run, $stories);
+            $model->appendLog('Evidencia de '.count($stories)." historias entregada ({$queued} van a la IA).");
+            $model->save();
+
+            return response()->json(['data' => ['stop' => false]]);
+        });
+    }
+
+    /** S47 (KIT-04): el runner terminó de buscar la evidencia. */
+    public function kitDone(Request $request, int $job, KitProgress $kit): JsonResponse
+    {
+        $model = $this->ownKitJob($request, $job);
+        $data = $request->validate(['commit' => ['nullable', 'string', 'regex:/^[0-9a-fA-F]{7,40}$/']]);
+
+        return $this->context->runForOrg($model->org_id, function () use ($model, $data, $kit): JsonResponse {
+            $model->appendLog('Avance del kit: evidencia entregada; la IA revisa las historias en segundo plano.');
+            $model->forceFill(['status' => 'terminado', 'commit_sha' => isset($data['commit']) ? strtolower($data['commit']) : null, 'finished_at' => now()])->save();
+            if (($run = AiVerification::where('scan_job_id', $model->id)->first()) && $run->isOpen()) {
+                $kit->runnerFinished($run, isset($data['commit']) ? strtolower($data['commit']) : null);
+            }
+
+            return response()->json(['message' => 'Recibido.']);
+        });
+    }
+
     /**
      * S31 (PEN-02): el runner pregunta cada 30 s durante un escaneo dinámico si debe seguir. Si alguien pulsó
      * «Detener ahora», responde stop y el runner corta ZAP y cierra el trabajo como cancelado.
@@ -303,6 +352,17 @@ class RunnerApiController extends Controller
         $model = $this->ownJob($request, $job);
         if (! in_array('revision_ia', $model->engines ?? [], true)) {
             abort(response()->json(['message' => 'Ese trabajo no es una revisión con IA.'], 404));
+        }
+
+        return $model;
+    }
+
+    /** S47: solo un trabajo del avance del kit acepta evidencia. */
+    private function ownKitJob(Request $request, int $job): ScanJob
+    {
+        $model = $this->ownJob($request, $job);
+        if (! in_array('kit_ia', $model->engines ?? [], true)) {
+            abort(response()->json(['message' => 'Ese trabajo no es un avance del kit.'], 404));
         }
 
         return $model;

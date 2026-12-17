@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Card, Chip, Table, type ChipTone, type Column } from '../../components/ui'
@@ -50,7 +50,10 @@ export function stateTone(state: string): ChipTone {
 export function ProjectDeliveriesPage() {
   const { project } = useProject()
   const list = useApi<{ deliveries: DeliveryRow[]; policy: { gate_enabled: boolean; risk_level: string }; states: Record<string, string>; can: { policy: boolean } }>(`/proyectos/${project.key}/entregas`)
-  const [policyOpen, setPolicyOpen] = useState(false)
+  // S47 (IAJ-01): el aviso «una IA no registrada firma los commits» llega con ?ia=proveedor y abre la política.
+  const [params] = useSearchParams()
+  const suggested = params.get('ia')
+  const [policyOpen, setPolicyOpen] = useState(!!suggested)
   const [toast, setToast] = useState<string | null>(null)
 
   const cols: Column<DeliveryRow>[] = [
@@ -79,20 +82,24 @@ export function ProjectDeliveriesPage() {
       <Card title="Expedientes">
         <Table columns={cols} rows={list.data?.deliveries ?? []} rowKey={(d) => d.id} empty="Todavía no hay expedientes: llegan con el CI de los pull requests (Seguridad › Conectar CI)." state={list} />
       </Card>
-      {policyOpen && <PolicyModal canEdit={!!list.data?.can.policy} onClose={() => setPolicyOpen(false)} onDone={(m) => { setPolicyOpen(false); setToast(m); void list.reload() }} />}
+      {policyOpen && <PolicyModal canEdit={!!list.data?.can.policy} suggested={suggested} onClose={() => setPolicyOpen(false)} onDone={(m) => { setPolicyOpen(false); setToast(m); void list.reload() }} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </ProjectShell>
   )
 }
 
-function PolicyModal({ canEdit, onClose, onDone }: { canEdit: boolean; onClose: () => void; onDone: (m: string) => void }) {
+type Policy = { gate_enabled: boolean; risk_level: string; generator_providers: string[] }
+
+function PolicyModal({ canEdit, suggested, onClose, onDone }: { canEdit: boolean; suggested?: string | null; onClose: () => void; onDone: (m: string) => void }) {
   const { project } = useProject()
-  const { data } = useApi<{ gate_enabled: boolean; risk_level: string; generator_ai: string | null; sensitive_paths: { id: number; path_glob: string; reason: string }[]; levels: Record<string, string>; controls: { control: string; label: string; automatic: boolean; levels: string[] }[] }>(`/proyectos/${project.key}/entregas/politica`)
+  const { data } = useApi<{ gate_enabled: boolean; risk_level: string; generator_providers: string[]; generator_note: string | null; providers: { key: string; label: string }[]; sensitive_paths: { id: number; path_glob: string; reason: string }[]; levels: Record<string, string>; controls: { control: string; label: string; automatic: boolean; levels: string[] }[] }>(`/proyectos/${project.key}/entregas/politica`)
   const [paths, setPaths] = useState<{ path_glob: string; reason: string }[] | null>(null)
   const curPaths = paths ?? data?.sensitive_paths.map((p) => ({ path_glob: p.path_glob, reason: p.reason })) ?? []
-  const [v, setV] = useState<{ gate_enabled: boolean; risk_level: string; generator_ai: string } | null>(null)
+  const [v, setV] = useState<Policy | null>(null)
   const form = useSubmit()
-  const cur = v ?? (data ? { gate_enabled: data.gate_enabled, risk_level: data.risk_level, generator_ai: data.generator_ai ?? '' } : null)
+  const cur = v ?? (data ? { gate_enabled: data.gate_enabled, risk_level: data.risk_level, generator_providers: data.generator_providers } : null)
+  const suggestedLabel = suggested ? data?.providers.find((p) => p.key === suggested)?.label : undefined
+  const toggleAi = (key: string, on: boolean) => cur && setV({ ...cur, generator_providers: on ? [...cur.generator_providers, key] : cur.generator_providers.filter((k) => k !== key) })
 
   return (
     <Modal title="Política de entregas" open onClose={onClose} footer={<><Button onClick={onClose}>Cerrar</Button>{canEdit && cur && <Button variant="primary" disabled={form.busy} onClick={() => void form.run(async () => { const m = (await api.put<{ message: string }>(`/proyectos/${project.key}/entregas/politica`, cur)).data.message; if (paths) await api.put(`/proyectos/${project.key}/entregas/rutas-sensibles`, { paths: paths.filter((p) => p.path_glob.trim()) }); onDone(m); return m })}>Guardar</Button>}</>}>
@@ -105,7 +112,24 @@ function PolicyModal({ canEdit, onClose, onDone }: { canEdit: boolean; onClose: 
           <SelectField label="Nivel de riesgo del proyecto" disabled={!canEdit} value={cur.risk_level} onChange={(e) => setV({ ...cur, risk_level: e.target.value })}>
             {Object.entries(data.levels).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </SelectField>
-          <TextField label="Con qué IA programa el equipo (opcional)" disabled={!canEdit} placeholder="por ejemplo: Claude, Codex, Gemini" value={cur.generator_ai} onChange={(e) => setV({ ...cur, generator_ai: e.target.value })} hint="Si el supervisor usa la misma IA, su revisión se marca «no independiente» y necesita una revisión humana." />
+          <fieldset className="ai-generators" style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+            <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Con qué IA programa el equipo</legend>
+            <span className="muted" style={{ fontSize: 12.5 }}>Esas IA nunca revisan el código de este proyecto: ni el supervisor de pull requests ni los análisis con IA. Si no queda ninguna independiente, el resultado dice «Revisión no independiente».</span>
+            {data.generator_note && <Notice tone="info">Antes estaba escrito «{data.generator_note}» y no se reconoció ningún proveedor: marca a mano los que correspondan.</Notice>}
+            {suggestedLabel && !cur.generator_providers.includes(suggested!) && (
+              <Notice tone="info">
+                Los commits de este proyecto los firma {suggestedLabel} como coautora, pero no está marcada.{' '}
+                {canEdit && <Button small onClick={() => toggleAi(suggested!, true)}>Agregar {suggestedLabel}</Button>}
+              </Notice>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 4 }}>
+              {data.providers.map((p) => (
+                <label key={p.key} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13.5 }}>
+                  <input type="checkbox" disabled={!canEdit} checked={cur.generator_providers.includes(p.key)} onChange={(e) => toggleAi(p.key, e.target.checked)} /> {p.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="t-wrap">
             <table className="t">
               <thead><tr><th scope="col">Control</th>{Object.entries(data.levels).map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr></thead>

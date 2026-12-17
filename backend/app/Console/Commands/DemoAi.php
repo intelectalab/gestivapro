@@ -14,6 +14,7 @@ use App\Models\SbomComponent;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Ai\SuspiciousDeps;
+use App\Support\Kits\KitImporter;
 
 /**
  * S12 · Datos de demostración del riesgo IA en PCL (solo local): seis meses de PR y commits, algunos
@@ -51,6 +52,54 @@ class DemoAi
             app(SuspiciousDeps::class)->open($component, 'nombre casi igual a «lodash»');
         }
         $this->verification($project);
+        $this->kit();
+    }
+
+    /**
+     * S47 (KIT-04): el kit de muestra en CRM (6 historias de la «Base técnica») y un avance del kit ya terminado, sin llamar
+     * a la IA, para ver la pantalla y el manual con datos. CRM no lo usan las pruebas del navegador.
+     */
+    private function kit(): void
+    {
+        $project = Project::where('key', 'CRM')->first();
+        $file = base_path('tests/fixtures/kits/kit-jira-muestra.csv');
+        $carla = User::where('email', 'carla@gsc.test')->first();
+        if (! $project || ! $carla || ! is_file($file) || Issue::where('project_id', $project->id)->whereNotNull('kit_code')->exists()) {
+            return;
+        }
+        $importer = app(KitImporter::class);
+        $parsed = $importer->parse((string) file_get_contents($file));
+        $importer->apply($project, $importer->plan($project, $parsed['items']), $carla, ['file_name' => 'GestivaPro_Jira_Importacion_muestra.csv', 'sha256' => hash_file('sha256', $file), 'kit_version' => '1.9']);
+
+        $run = AiVerification::create(['project_id' => $project->id, 'kind' => 'kit', 'status' => 'terminado',
+            'scope' => ['versions' => null, 'reviewers' => [], 'mode' => 'revision', 'independent' => true, 'generators' => ['anthropic'], 'evidence' => 'runner'],
+            'estimate_tokens' => 21000, 'estimate_usd' => 0.42, 'parts_total' => 5, 'parts_done' => 5, 'tokens_used' => 14300, 'runner_done' => true, 'requested_by' => $carla->id,
+            'summary' => ['provider' => 'openai', 'model' => 'gpt-5', 'mode' => 'revision', 'reviewers' => [], 'independent' => true, 'generators' => ['anthropic']],
+            'started_at' => now()->subHours(3), 'finished_at' => now()->subHours(3)->addMinutes(6)]);
+        // [código, veredicto, cuántos criterios cumplidos (null = todos), qué falta, archivos]
+        $examples = [
+            ['TEC-01', 'cumple', null, null, ['database/migrations/2026_11_01_000000_base.php', 'app/Support/Tenancy/Rls.php']],
+            ['TEC-02', 'parcial', 3, 'Falta el ajuste de «modo sin internet» por organización y su prueba.', ['app/Support/Organizations/OrgSettings.php']],
+            ['TEC-03', 'cumple', null, null, ['app/Support/Organizations/ProvisionOrganization.php', 'config/permissions.php']],
+            ['TEC-04', 'no_visto', 0, 'No se ve el registro de runners con su token: falta la pantalla y el comando.', ['app/Models/ScanRunner.php']],
+            ['TEC-06', 'sin_evidencia', 0, 'No se encontró código de esta historia.', []],
+        ];
+        foreach ($examples as [$code, $verdict, $met, $missing, $files]) {
+            $issue = Issue::where('project_id', $project->id)->where('kit_code', $code)->first();
+            if (! $issue) {
+                continue;
+            }
+            $criteria = $verdict === 'sin_evidencia' ? collect() : AcceptanceCriterion::where('issue_id', $issue->id)->whereNull('retired_at')->orderBy('position')->get();
+            $list = $criteria->values()->map(fn ($c, $k) => ['id' => $c->id, 'text' => $c->text, 'met' => $met === null || $k < $met,
+                'evidence' => $met === null || $k < $met ? 'Se ve en '.($files[$k % max(1, count($files))] ?? 'el código').'.' : 'No se ve en los archivos revisados.',
+                'file' => $met === null || $k < $met ? ($files[$k % max(1, count($files))] ?? null) : null, 'line' => $met === null || $k < $met ? 12 + 7 * $k : null])->all();
+            AiVerificationItem::create(['verification_id' => $run->id, 'issue_id' => $issue->id, 'verdict' => $verdict, 'criteria' => $list, 'missing' => $missing,
+                'note' => $verdict === 'sin_evidencia' ? 'No se encontró en el repositorio ningún archivo que cite su código ni las palabras de sus criterios.' : null,
+                'evidence_files' => array_map(fn ($f) => ['path' => $f, 'source' => 'codigo'], $files), 'evidence_hash' => hash('sha256', $code.implode(',', $files)),
+                'agreement' => $code === 'TEC-01' ? 'de_acuerdo' : null, 'agreement_by' => $code === 'TEC-01' ? $carla->id : null, 'agreement_at' => $code === 'TEC-01' ? now()->subHours(2) : null]);
+        }
+        $counts = AiVerificationItem::where('verification_id', $run->id)->selectRaw('verdict, count(*) as n')->groupBy('verdict')->pluck('n', 'verdict')->map(fn ($n) => (int) $n)->all();
+        $run->forceFill(['summary' => ['verdicts' => $counts, 'findings' => []] + $run->summary])->save();
     }
 
     /** S37 · Una verificación del avance ya terminada (sin llamar a la IA), para ver la pantalla y el manual con datos. */

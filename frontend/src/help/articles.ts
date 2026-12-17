@@ -178,6 +178,38 @@ export const ARTICLES: HelpArticle[] = [
     ],
     fail: 'los mensajes de fallo se guardan sin claves ni datos personales (se enmascaran al recibirlos).',
   },
+  // ——— S47 · Junta de IA y avance del kit ———
+  {
+    slug: 'avance-del-kit',
+    title: 'Avance del kit con IA',
+    cat: STD,
+    aud: 'líderes, QA y Seguridad',
+    goto: '/proyectos/:key/verificacion-ia',
+    intro: 'Dice, historia por historia, cuánto del kit está programado. La IA solo observa: el estado de cada incidencia lo cambia una persona.',
+    steps: [
+      'Abre Análisis con IA › Avance del kit. Marca las versiones del kit que quieres revisar y, si quieres, otras IA: cada una evalúa por su cuenta y un criterio queda cumplido si lo ve la mayoría.',
+      'Pulsa «Calcular costo». Primero se busca la evidencia sin IA: con un runner de código 1.2.0, los archivos que citan el código de la historia (ENT-01) y los que tienen las palabras de sus criterios; sin runner, los commits y PR vinculados a la historia. Una historia sin evidencia no gasta IA, y si sus archivos no cambiaron desde el avance anterior se reusa su veredicto.',
+      'Cada historia queda «Hecho», «Parcial», «Pendiente» o «Sin evidencia», con cada criterio (✓ o ✗), qué falta y los archivos revisados.',
+      'Marca «De acuerdo» o «No de acuerdo» (con una nota que diga por qué). «Reabrir la incidencia» la vuelve a un estado en curso, si está terminada y la IA no la ve hecha.',
+      'Descarga el informe en Excel (hojas Resumen e Historias) o en PDF (con su huella SHA-256 y la comparación con el avance anterior). «Copiar pendientes para el programador» copia las historias no hechas listas para pegar en Claude Code.',
+    ],
+    fail: 'si todas salen «Sin evidencia», el programador no está poniendo el código de la historia en sus commits, ramas o PR, o falta un runner de código 1.2.0 que busque en el repositorio.',
+  },
+  {
+    slug: 'junta-de-ia',
+    title: 'Junta de IA: la IA que revisa no es la que programó',
+    cat: STD,
+    aud: 'líderes',
+    goto: '/proyectos/:key/entregas',
+    intro: 'Una IA no debe revisar el código que ella misma escribió (RN-233). Cada proyecto registra con qué IA programa el equipo y todos los análisis la dejan fuera.',
+    steps: [
+      'En Entregas › Política de entregas marca con qué IA programa el equipo (por ejemplo «Anthropic (Claude)» si usa Claude Code). Se pueden marcar varias.',
+      'El supervisor de pull requests y todos los análisis con IA excluyen esas IA: en «Otras IA» se ven deshabilitadas, con el motivo.',
+      'Si la IA del supervisor es de ese mismo proveedor, la primera «otra IA» independiente hace el trabajo principal. Si no hay ninguna, el análisis corre igual y el resultado dice «Revisión no independiente».',
+      'GestivaPro lee las líneas «Co-Authored-By» de los commits: si una IA no registrada firma commits del proyecto, avisa al líder una vez por semana con un botón para agregarla.',
+    ],
+    fail: 'si el resultado dice «Revisión no independiente», pide al Administrador que agregue en Configuración › IA › Otras IA una IA de otro proveedor.',
+  },
   // ——— S37 · Verificación con IA (S39: Análisis con IA) ———
   {
     slug: 'verificacion-ia',
@@ -192,6 +224,8 @@ export const ARTICLES: HelpArticle[] = [
       'Ciberseguridad: marca las prioridades de los hallazgos abiertos (de fábrica, crítica y alta). La IA lee el código donde aparece cada uno y dice si es «Real», «Falso positivo» o «Dudoso», y cómo corregirlo. El hallazgo no cambia: se decide en Hallazgos.',
       'Pantallas (solo el líder): la IA revisa el código de las pantallas: botones que se ven sin permiso, datos que se muestran sin autorización, XSS, formularios sin validación, errores que exponen datos internos y accesibilidad básica. Se proponen las carpetas típicas del frontend; puedes cambiarlas.',
       'Avance: elige una versión o un sprint. Cada incidencia terminada queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado». Pulsa «Revisado, está bien» o «Reabrir».',
+      'Avance del kit (si el proyecto importó un kit): revisa cada historia del kit contra el código y da el % hecho por versión y por épica, con informe en Excel y PDF. Ver «Avance del kit con IA».',
+      'Las IA del mismo proveedor que la IA con la que programa el equipo se ven deshabilitadas, con el motivo: nunca revisan su propio código. Ver «Junta de IA: la IA que revisa no es la que programó».',
       'Otras IA (opcional, en Código, Ciberseguridad y Pantallas): marca hasta 6 y elige cómo trabajan. «Revisión»: la principal busca y las demás confirman o rechazan lo que encontró. «En paralelo»: todas analizan el mismo material por su cuenta, lo repetido se junta y cada IA vota lo que encontraron las demás (cuesta más). Cada observación muestra quién la encontró, las opiniones y el resultado: «La mayoría confirma», «La mayoría rechaza», «Empate» o «Sin opinión de las otras IA».',
       'El cálculo del costo suma todas las IA y, si hay más de una, muestra una tabla con los tokens y el costo de cada una (o «sin precio» si a ese modelo le falta su precio).',
       'Enfoque (opcional, en Código y Pantallas): escribe en pocas palabras qué revisar con más atención, por ejemplo «flujo de pagos y permisos». Hasta 300 caracteres; se limpia de claves antes de enviarlo.',

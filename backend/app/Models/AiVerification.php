@@ -12,7 +12,7 @@ class AiVerification extends Model
 {
     use BelongsToOrg;
 
-    public const KINDS = ['avance', 'completa', 'hallazgos'];
+    public const KINDS = ['avance', 'completa', 'hallazgos', 'kit'];
 
     protected $fillable = ['project_id', 'kind', 'status', 'scope', 'scan_job_id', 'estimate_tokens', 'estimate_usd', 'parts_total', 'parts_done', 'tokens_used', 'parts_received', 'runner_done', 'commit_sha', 'summary', 'error', 'requested_by', 'started_at', 'finished_at'];
 

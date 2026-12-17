@@ -14,6 +14,7 @@ use App\Models\DeliveryTask;
 use App\Models\Issue;
 use App\Models\QaTestCase;
 use App\Models\User;
+use App\Support\Code\CoAuthors;
 use App\Support\Code\GitHubClient;
 use App\Support\Delivery\DeliveryGate;
 use App\Support\Projects\Activities;
@@ -129,7 +130,10 @@ class Supervisor
         if (! $main || $main->status !== 'ok' || $main->head_sha !== $delivery->head_sha || ! $main->input || $cfg['reviewers'] === []) {
             return; // ya hay un commit más nuevo, o la entrada se borró por antigüedad
         }
-        $reviewers = AiReviewer::whereIn('id', $cfg['reviewers'])->orderBy('id')->get()->filter(fn (AiReviewer $r) => $r->ready())->take(AiReviewer::MAX_PER_PR)->values();
+        // S47 (IAJ-01, RN-233): las otras IA del mismo proveedor que la del programador no revisan.
+        $generators = Independence::generators($delivery->project_id);
+        $reviewers = AiReviewer::whereIn('id', $cfg['reviewers'])->orderBy('id')->get()
+            ->filter(fn (AiReviewer $r) => $r->ready() && ! Independence::excludes($generators, (string) $r->provider, $r->model))->take(AiReviewer::MAX_PER_PR)->values();
         if ($reviewers->isEmpty()) {
             return;
         }
@@ -285,18 +289,19 @@ class Supervisor
         return [$ok, $discarded];
     }
 
-    /** RN-171: ¿el supervisor es distinto de la IA con que se programó? */
+    /**
+     * RN-171 y S47 (IAJ-01, RN-233): ¿el supervisor es distinto de la IA con que se programó? No lo es si su proveedor
+     * está entre los del programador o si los commits del PR la firman como coautora (Co-Authored-By).
+     */
     public function independent(Delivery $delivery, AiProvider $provider, array $commits): bool
     {
-        $generator = strtolower((string) DeliveryGate::settings($delivery->project_id)->generator_ai);
-        $mine = [strtolower((string) $provider->provider), strtolower((string) $provider->model)];
-        if ($generator !== '' && collect($mine)->contains(fn ($m) => $m !== '' && str_contains($generator, $m))) {
+        $family = Independence::family((string) $provider->provider, $provider->model);
+        if (in_array($family, Independence::generators($delivery->project_id), true)) {
             return false;
         }
-        $trailers = collect($commits)->map(fn ($c) => strtolower((string) ($c['commit']['message'] ?? '')))->filter(fn ($m) => str_contains($m, 'co-authored-by'))->implode("\n");
-        $names = ['anthropic' => ['claude', 'anthropic'], 'openai' => ['openai', 'chatgpt', 'gpt', 'codex'], 'google' => ['gemini', 'google']];
+        $coauthors = collect($commits)->flatMap(fn ($c) => CoAuthors::detect((string) ($c['commit']['message'] ?? '')))->unique()->all();
 
-        return ! collect($names[$provider->provider] ?? [])->contains(fn ($n) => str_contains($trailers, $n));
+        return ! in_array($family, $coauthors, true);
     }
 
     /** PRU-03: propone casos de prueba para una incidencia; quedan en borrador. */

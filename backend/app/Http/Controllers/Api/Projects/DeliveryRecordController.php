@@ -21,6 +21,8 @@ use App\Models\SecAsset;
 use App\Models\SensitivePath;
 use App\Models\TestResult;
 use App\Models\TestRun;
+use App\Support\Ai\Independence;
+use App\Support\Ai\Providers;
 use App\Support\Audit\AuditLogger;
 use App\Support\Delivery\DeliveryApprovals;
 use App\Support\Delivery\DeliveryGate;
@@ -281,6 +283,10 @@ class DeliveryRecordController extends ProjectBaseController
             'gate_enabled' => $settings->gate_enabled,
             'risk_level' => $settings->risk_level,
             'generator_ai' => $settings->generator_ai,
+            // S47 (IAJ-01): proveedores con los que programa el equipo y lo que no se reconoció del texto de antes.
+            'generator_providers' => Independence::normalize((array) ($settings->generator_providers ?? [])),
+            'generator_note' => $settings->generator_note,
+            'providers' => collect(Providers::LIST)->except('compatible')->map(fn ($p, $key) => ['key' => $key, 'label' => $p['label']])->values(),
             'sensitive_paths' => SensitivePath::where('project_id', $project->id)->orderBy('path_glob')->get(['id', 'path_glob', 'reason'])->values(),
             'levels' => ProjectDeliverySetting::LEVELS,
             'controls' => collect(DeliveryGate::CONTROLS)->map(fn ($c, $key) => ['control' => $key, 'label' => $c[0], 'automatic' => $c[1], 'levels' => array_values(array_filter(array_keys(ProjectDeliverySetting::LEVELS), fn ($l) => in_array($key, DeliveryGate::required($l), true)))])->values(),
@@ -341,13 +347,29 @@ class DeliveryRecordController extends ProjectBaseController
     public function updatePolicy(Request $request, Project $project, AuditLogger $audit): JsonResponse
     {
         $this->authorizeChange($project, 'delivery_policy');
-        $data = $request->validate(['gate_enabled' => ['required', 'boolean'], 'risk_level' => ['required', Rule::in(array_keys(ProjectDeliverySetting::LEVELS))], 'generator_ai' => ['sometimes', 'nullable', 'string', 'max:120']]);
+        $data = $request->validate([
+            'gate_enabled' => ['required', 'boolean'], 'risk_level' => ['required', Rule::in(array_keys(ProjectDeliverySetting::LEVELS))],
+            'generator_providers' => ['sometimes', 'array', 'max:11'], 'generator_providers.*' => ['string', Rule::in(array_keys(Providers::LIST))],
+            'generator_ai' => ['sometimes', 'nullable', 'string', 'max:120'],
+        ]);
+        // Compatibilidad (S30): el texto libre de antes se convierte a proveedores.
+        if (! array_key_exists('generator_providers', $data) && array_key_exists('generator_ai', $data)) {
+            $parsed = Independence::fromText($data['generator_ai']);
+            $data['generator_providers'] = $parsed['providers'];
+            $data['generator_note_text'] = $parsed['unknown'] !== '' ? $data['generator_ai'] : null;
+        }
         $settings = DeliveryGate::settings($project->id);
-        $before = $settings->exists ? $settings->only(['gate_enabled', 'risk_level']) : null;
+        $before = $settings->exists ? $settings->only(['gate_enabled', 'risk_level', 'generator_providers']) : null;
+        if (array_key_exists('generator_providers', $data)) {
+            // S47 (IAJ-01): al elegir con las casillas, el texto de antes ya no se usa.
+            $data['generator_providers'] = Independence::normalize($data['generator_providers']);
+            $data['generator_note'] = isset($data['generator_note_text']) ? mb_substr((string) $data['generator_note_text'], 0, 120) : null;
+            unset($data['generator_note_text']);
+        }
         $settings->fill($data + ['updated_by' => $request->user()->id]);
         $settings->org_id = $project->org_id;
         $settings->save();
-        $audit->record('delivery.policy', "Cambió la política de entregas de {$project->key}: compuerta ".($data['gate_enabled'] ? 'encendida' : 'apagada').", nivel {$data['risk_level']}", $project, $before, $settings->only(['gate_enabled', 'risk_level']));
+        $audit->record('delivery.policy', "Cambió la política de entregas de {$project->key}: compuerta ".($data['gate_enabled'] ? 'encendida' : 'apagada').", nivel {$data['risk_level']}", $project, $before, $settings->only(['gate_enabled', 'risk_level', 'generator_providers']));
 
         return response()->json(['message' => $data['gate_enabled'] ? 'Compuerta encendida: los controles obligatorios del nivel '.ProjectDeliverySetting::LEVELS[$data['risk_level']].' bloquean cada entrega hasta pasar.' : 'Compuerta apagada: los expedientes se siguen registrando, pero no bloquean.']);
     }
