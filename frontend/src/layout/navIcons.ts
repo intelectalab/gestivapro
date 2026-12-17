@@ -11,6 +11,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   'menu.hoja_de_ruta': Map,
   'menu.objetivos': Target,
   'menu.portafolios': Briefcase,
+  'menu.cartera': LayoutGrid,
   'menu.ciclo_de_vida': Workflow,
   'menu.equipos': UsersRound,
   'menu.carga': BarChart3,

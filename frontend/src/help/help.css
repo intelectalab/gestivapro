@@ -20,3 +20,20 @@
   .help-art h2 { font-size: 22px; }
   .help-wrap.has-art .help-art { order: -1; }
 }
+
+/* S48 (AYU-03): consultas a una persona. */
+.hq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.hq-list li { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.hq-list a { color: var(--text); text-decoration: none; }
+.hq-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+.hq-thread { display: grid; gap: 10px; margin: 12px 0; }
+.hq-msg { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.hq-msg.respuesta { border-left: 3px solid var(--ok, #16794c); }
+.hq-msg.ayuda { background: var(--surface-alt); }
+.hq-msg header { font-size: 13px; margin-bottom: 4px; }
+.hq-pre { white-space: pre-wrap; font: inherit; font-size: 13px; margin: 0; }
+.hq-reply { display: grid; gap: 8px; }
+.hq-check { font-size: 13.5px; display: flex; gap: 6px; align-items: center; }
+.hq-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.hq-picker { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; font-size: 13.5px; }
+.help-otra { margin-top: 4px; }

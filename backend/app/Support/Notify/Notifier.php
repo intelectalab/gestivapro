@@ -50,6 +50,7 @@ class Notifier
         'audit_update' => ['Cambios en auditorías donde participo', true],
         'ai_risk_high' => ['Riesgo alto de código hecho con IA', true],
         'ai_generator' => ['Una IA no registrada firma commits del proyecto', false],
+        'help_query' => ['Consultas a una persona y sus respuestas', true],
         'domain_check' => ['Verificación del dominio de un sitio a escanear', true],
         'billing' => ['Plan y pagos: prueba, cobros, límites y solo lectura', false],
         'account_locked' => ['Tu cuenta se bloqueó por intentos fallidos', false],

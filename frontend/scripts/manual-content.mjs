@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S47 · Uso interno: importar kits, junta de IA y avance del kit'
+export const VERSION = 'S48 · Uso interno: cartera, consultas y tope de IA por proyecto'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -88,6 +88,9 @@ export const SCREENS = {
   documentacion: { path: '/proyectos/PCL/documentacion', title: 'Documentación', as: 'lider', wait: 'Manual de despliegue' },
   formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
+  cartera: { path: '/cartera', title: 'Cartera', as: 'lider', wait: 'Avance del kit' },
+  consultas: { path: '/', title: 'Consultas', as: 'dev', wait: 'Mis incidencias abiertas', prepare: 'helpDrawer' },
+  consumoIa: { path: '/configuracion/asistente-ia', title: 'Consumo de IA por proyecto', as: 'superadmin', wait: 'Consumo por proyecto', prepare: 'usageCard' },
   avanceKit: { path: '/proyectos/CRM/verificacion-ia?tab=kit', title: 'Avance del kit con IA', as: 'lider', wait: 'Calcular costo', prepare: 'kitResult' },
   importarKit: { path: '/proyectos/PCL/importar-kit', title: 'Importar kit', as: 'lider', wait: 'Subir el CSV del kit', prepare: 'kitPreview' },
   equipos: { path: '/equipos', title: 'Equipos', as: 'lider', wait: 'Desarrollo SaaS' },
@@ -180,6 +183,11 @@ export const COMMON = [
     'La campana de arriba muestra cuántos avisos tienes sin leer: hallazgos críticos, plazos de corrección por vencer, entregas en rojo, entregas forzadas y avisos de tu cuenta.',
     'Lo urgente (un hallazgo crítico nuevo, tu cuenta bloqueada, un ingreso desde un equipo nuevo) también llega por correo al momento; lo demás llega en un resumen a las 8:00. En Notificaciones eliges qué tipos no quieres por correo; los avisos de tu cuenta no se pueden apagar.',
   ], 'notificaciones'),
+  P('Consultas', [
+    'El botón «Consultas» de la barra superior resuelve dudas en tres niveles. Escribe tu duda y pulsa «Buscar en la ayuda»: salen los 3 artículos del Centro de ayuda que más se parecen, aunque la IA esté apagada.',
+    'Si la organización activó la IA del asistente, «Preguntar a la ayuda» responde solo con esos artículos, en pasos, y dice de qué artículo sale; si no está en la ayuda, lo dice. Nunca hace acciones por ti.',
+    '«Preguntar a una persona» envía tu duda a los responsables de consultas (de fábrica, los administradores). Te avisan por la campana y por correo cuando responden, y en «Mis consultas» ves la respuesta y puedes repreguntar.',
+  ], 'consultas'),
   P('Centro de ayuda', [
     'El botón «?» de cada pantalla abre el artículo que la explica. En el Centro de ayuda también puedes buscar: cada artículo dice qué hacer paso a paso y qué revisar si algo falla.',
   ], 'ayuda'),
@@ -364,6 +372,10 @@ const COLLAB_LEAD = [
     'Descarga el informe en Excel o en PDF (con su huella SHA-256 y la comparación con el avance anterior) y usa «Copiar pendientes para el programador» para pasarle lo que falta.',
     'La IA con la que programa el equipo se marca en Entregas › Política de entregas: esa IA nunca revisa el código del proyecto. Si no queda ninguna IA independiente, el resultado dice «Revisión no independiente».',
   ], 'avanceKit'),
+  P('Cartera', [
+    'En «Cartera» ves todos tus proyectos en un tablero, con el de más riesgo arriba: Estándar mínimo en rojo, más hallazgos críticos y más días sin commits. Cada fila muestra el sello, el % del kit hecho, los hallazgos críticos y altos, las entregas por aprobar, la IA del mes y el último commit; cada cifra lleva a su pantalla.',
+    'Filtra por portafolio o busca por nombre. El Dashboard muestra los 5 proyectos de más riesgo.',
+  ], 'cartera'),
   P('Equipos', ['Agrupa a las personas en equipos para invitar a todo un equipo a un proyecto de una vez. Si un proyecto tiene visibilidad «Equipo», los equipos que elijas pueden verlo (solo ver). Desde cada nombre se abre la ficha de la persona: sus tareas, proyectos y actividad, solo de lo que tú puedes ver.'], 'equipos'),
 ]
 const S7B_S10 = [
@@ -492,6 +504,10 @@ export const ROLES = [
         '«Probar y guardar» pide tu código del segundo factor y primero envía un correo de prueba a tu dirección con esos mismos datos: si no sale, no se guarda nada. La clave se guarda cifrada y no se vuelve a mostrar. Arriba ves si se usa este correo o el del archivo del servidor, el último envío correcto y el último error. «Quitar» vuelve al correo del archivo del servidor.',
         'Cada organización elige en Configuración › Correo: usar este correo (sus correos salen desde la dirección de la plataforma con el nombre de la organización), poner su propio servidor o solo registrar los correos sin enviarlos.',
       ], 'correoPlataforma'),
+      P('Consumo de IA por proyecto', [
+        'En Configuración › IA › Consumo por proyecto ves cuánta IA usó cada proyecto en el mes, en tokens y en dólares estimados, y por cada IA. Cada proyecto puede tener su propio tope, siempre dentro del de la organización.',
+        'Al 80 % del tope se avisa al líder del proyecto; al 100 % se detienen solo los análisis de ese proyecto, que quedan «Detenida por tope» y se reanudan con «Reanudar» después de subir el tope.',
+      ], 'consumoIa'),
       P('Modo de la instalación', [
         'En Plataforma › General eliges cómo se usa la instalación. En «Uso interno» la empresa supervisa sus propios proyectos: se ocultan el registro público, la prueba gratuita, Plan y pagos, Negocio y planes, Cobros y facturación y los textos legales del registro, y sus direcciones responden «no existe». Los cobros programados dejan de correr y ninguna cuenta queda en solo lectura, salvo las que su cliente cerró.',
         'El cambio pide tu código del segundo factor y queda en la bitácora. No se borra nada: al pasar de nuevo a SaaS los planes, pagos y comprobantes aparecen igual que antes.',

@@ -15,6 +15,7 @@ import { CONFIG_TABS } from './pages/config/configTabs'
 import { FiltersPage, SearchPage, TrashPage } from './pages/search/SearchPages'
 import { NoAccessPage, PendingPage } from './pages/PendingPage'
 import { HelpPage } from './help/HelpPage'
+import { QueriesPage, QueryPage } from './help/QueriesPages'
 import { BacklogPage } from './pages/projects/BacklogPage'
 import { BoardPage } from './pages/projects/BoardPage'
 import { IssuePage } from './pages/projects/IssuePage'
@@ -58,6 +59,7 @@ const QualityCenterPage = lazyPage(() => import('./pages/delivery/QualityCenterP
 const TestingPage = lazyPage(() => import('./pages/delivery/TestingPages'), (m) => m.TestingPage)
 const DeliveryRecordPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.DeliveryRecordPage)
 const OrgDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.OrgDeliveriesPage)
+const PortfolioBoardPage = lazyPage(() => import('./pages/delivery/PortfolioBoardPage'), (m) => m.PortfolioBoardPage)
 const ProjectDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.ProjectDeliveriesPage)
 const ObjectivesPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.ObjectivesPage)
 const PortfoliosPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.PortfoliosPage)
@@ -225,6 +227,7 @@ export default function App() {
 
             <Route path="/" element={<Protected><HomeDashboard /></Protected>} />
             <Route path="/entregas" element={<Protected><OrgDeliveriesPage /></Protected>} />
+            <Route path="/cartera" element={<Protected><PortfolioBoardPage /></Protected>} />
             <Route path="/estandar-entrega" element={<Protected><SemaphorePage /></Protected>} />
             <Route path="/calidad" element={<Protected><QualityCenterPage /></Protected>} />
             <Route path="/errores-recurrentes" element={<Protected><DefectsPage /></Protected>} />
@@ -256,6 +259,8 @@ export default function App() {
             <Route path="/plataforma/:tab" element={<Protected><PlatformRoute /></Protected>} />
             <Route path="/componentes" element={<Protected><ComponentsPage /></Protected>} />
             <Route path="/ayuda" element={<Protected><HelpPage /></Protected>} />
+            <Route path="/consultas" element={<Protected><QueriesPage /></Protected>} />
+            <Route path="/consultas/:id" element={<Protected><QueryPage /></Protected>} />
             <Route path="/ayuda/:slug" element={<Protected><HelpPage /></Protected>} />
             <Route path="/mi-trabajo" element={<Protected><MyWorkPage /></Protected>} />
             <Route path="/proyectos" element={<Protected><ProjectsPage /></Protected>} />

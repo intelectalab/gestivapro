@@ -1,0 +1,604 @@
+[
+ {
+  "slug": "estandar-minimo",
+  "title": "Estándar mínimo de entrega",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Son 21 puntos (14 de seguridad y 7 de funcionamiento) que toda versión debe cumplir antes de pasar a Producción. Recogen los problemas que más aparecen en una prueba de intrusión.\n1. Abre el proyecto y entra a Entrega. Se evalúa la versión en curso que tiene fecha de entrega.\n2. Los puntos automáticos se calculan con los hallazgos abiertos y el último escaneo web. Si no hay escaneo web de los últimos 30 días, el punto queda «Sin evidencia» (ámbar), nunca en verde.\n3. Los puntos manuales se marcan con «Marcar con evidencia»: un texto y un enlace, PDF o imagen.\n4. Rojo: algún punto falla. Ámbar: hay puntos sin evidencia. Verde: los 21 cumplen y la versión puede pasar a Producción.\nSi algo falla: si hay una urgencia, quien tiene el permiso «Forzar entrega» puede liberar con un motivo escrito y su código del segundo factor; queda en la bitácora."
+ },
+ {
+  "slug": "forzar-entrega",
+  "title": "Forzar una entrega con puntos pendientes",
+  "cat": "Seguridad y entrega",
+  "aud": "Área de revisión y administradores",
+  "text": "Con el semáforo en rojo, o con un hallazgo abierto de prioridad alta o mayor, no se puede registrar un despliegue a Producción. Forzar la entrega es la salida para una urgencia, y queda registrada.\n1. Necesitas el permiso «Forzar entrega». De fábrica lo tienen el Área de revisión y el Administrador, no el líder: quien entrega no se autoriza a sí mismo.\n2. En Entrega pulsa «Forzar entrega…».\n3. Escribe el motivo (mínimo 20 caracteres): qué se corrige después y cuándo.\n4. Confirma con el código de tu app autenticadora.\n5. El motivo queda en la bitácora del ciclo de vida y en la auditoría de la organización.\nSi algo falla: si no ves el botón, pide el permiso al Administrador. Si el código no pasa, espera el siguiente: cada código se usa una sola vez."
+ },
+ {
+  "slug": "hallazgos",
+  "title": "Lista de hallazgos",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Todos los problemas que encontraron los escáneres en los activos del proyecto, uno por cada problema aunque lo vean varios escaneos.\n1. Filtra por estado, prioridad, categoría (código, secretos, dependencias, web), activo, plazo o punto del Estándar.\n2. Los estados son: Nuevo → En corrección → Corregido (por verificar) → Cerrado. Aparte están «Falso positivo» y «Riesgo aceptado».\n3. Marca varios para asignarlos, crear una incidencia por cada uno o cambiarles el estado.\n4. Abre uno para ver dónde está, por qué tiene esa prioridad y cómo corregirlo.\nSi algo falla: si un hallazgo que corregiste sigue abierto, es normal: solo el siguiente escaneo lo cierra de verdad."
+ },
+ {
+  "slug": "atender-hallazgo",
+  "title": "Atender un hallazgo",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "La ficha del hallazgo explica qué es, dónde está, por qué tiene su prioridad, cuándo vence el plazo y qué punto del Estándar bloquea.\n1. Lee la explicación en español, la ubicación (archivo y línea, o dirección web) y la recomendación.\n2. Asigna un responsable: el hallazgo pasa a «En corrección».\n3. Crea la incidencia para corregirlo: se crea un «Error» con la etiqueta seguridad, vinculado al hallazgo.\n4. Al cerrar la incidencia, o con «Marcar corregido», el hallazgo queda «Corregido (por verificar)».\n5. El siguiente escaneo lo cierra si ya no lo ve. Si lo vuelve a ver, se reabre solo.\nSi algo falla: si crees que no es un problema real, márcalo como falso positivo con una justificación (necesitas «Aceptar riesgos»)."
+ },
+ {
+  "slug": "falso-positivo-y-riesgo",
+  "title": "Falso positivo y riesgo aceptado",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes y Área de revisión",
+  "text": "Dos formas de sacar un hallazgo de la lista sin corregirlo. Las dos piden justificación y quedan en el historial.\n1. Falso positivo: el escáner se equivocó. Ese hallazgo exacto queda silenciado y sigue visible con el filtro «Todos».\n2. Riesgo aceptado: el problema es real, pero se decide no corregirlo por ahora. Lleva fecha de vencimiento, como máximo 365 días.\n3. Las dos necesitan el permiso «Aceptar riesgos» (Líder del proyecto y Área de revisión de fábrica).\n4. Cuando vence un riesgo aceptado, el hallazgo vuelve a abrirse solo y se avisa al responsable.\nSi algo falla: si no ves la opción, pide el permiso a tu líder de proyecto."
+ },
+ {
+  "slug": "plazos-de-correccion",
+  "title": "Plazos de corrección (SLA)",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Cada hallazgo tiene un plazo según su prioridad, contado desde la primera vez que se vio.\n1. De fábrica: crítica 7 días, alta 30, media 90 y baja 180.\n2. El administrador los cambia en Configuración › Seguridad y entrega. El cambio vale para los hallazgos nuevos.\n3. Tres días antes del vencimiento se avisa al responsable; al vencer, se avisa otra vez y aparece en «Vencidos».\n4. La prioridad sube con el catálogo KEV (siempre crítica), con EPSS alto y con la criticidad del activo; el motivo se ve en la ficha.\nSi algo falla: si un plazo no se puede cumplir, documenta el motivo y, si corresponde, acepta el riesgo con fecha."
+ },
+ {
+  "slug": "entregas-expedientes",
+  "title": "Entregas: el expediente de cada pull request",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes, desarrollo, QA y seguridad",
+  "text": "Cada pull request tiene un expediente con todo lo que se revisó de su commit vigente: escaneos, protección de la rama, revisión de código, validación de seguridad y, desde S29, pruebas y aprobación.\n1. El expediente se abre solo: cuando el CI envía el primer escaneo del PR (plantilla de Seguridad › Conectar CI) o cuando se sincroniza el PR desde GitHub.\n2. Las incidencias se vinculan solas si la rama o el título del PR llevan su clave (por ejemplo feature/PCL-123-pagos); también a mano con «Vincular incidencia».\n3. Cada control dice si pasa, falla o está pendiente para el commit vigente. Un commit nuevo vuelve a la revisión automática y lo anterior queda en el historial.\n4. En «Política de entregas» quien tiene ese permiso enciende la compuerta y elige el nivel de riesgo (bajo, medio, alto o crítico); cada nivel tiene sus controles obligatorios.\n5. Con la compuerta encendida, un control obligatorio sin datos, pendiente o que falla bloquea. «No aplica» solo lo marca quien tiene «Política de entregas», con un motivo.\n6. En el CI del cliente, el paso opcional «Compuerta GestivaPro» (variable GESTIVAPRO_GATE=true) pregunta si el commit puede fusionarse. Si lo marcan como verificación obligatoria en GitHub, nadie fusiona sin la aprobación de GestivaPro.\n7. Si un PR se fusiona sin aprobación en GestivaPro, el expediente queda marcado «Fusionado sin aprobación» y se avisa al líder.\n8. La aprobación la hace alguien con «Aprobar expedientes» que no sea autor del PR (se compara con su cuenta de GitHub, que el Administrador confirma en la ficha de la persona), con el código de su segundo factor. Se guarda con la huella de las evidencias y un commit nuevo la anula.\n9. Una excepción deja pasar un control de esa entrega por 30 días (máximo 90), con motivo, responsable y riesgo residual. Las críticas (hallazgo crítico o nivel crítico) las da el Director técnico o el Administrador. Un secreto expuesto nunca tiene excepción. Al vencer, el control vuelve a bloquear y se crea una incidencia para el responsable.\n10. Con la compuerta encendida, liberar una versión exige sus expedientes fusionados con aprobación y las evidencias F3 y F4 del Estándar mínimo; queda un expediente de liberación con su huella en la bitácora.\n11. El supervisor IA (si la organización lo activó en Configuración › IA) revisa el cambio del PR y deja observaciones por verificar. Quien tiene «Supervisor IA» las confirma o descarta (nunca el autor del PR), o las convierte en incidencia o caso de prueba. Si el supervisor usa la misma IA con que programa el equipo, su revisión se marca «no independiente» y necesita una revisión humana. Si el Administrador eligió otras IA para el supervisor (hasta 3), revisan el PR en segundo plano: cada observación muestra quién la encontró, lo que votó cada IA y si «La mayoría confirma», «La mayoría rechaza» o hay «Empate».\n12. El control «Suites afectadas» usa el mapa de Pruebas: según los archivos del PR, deben correr ciertas suites, y la suite base siempre.\nSi algo falla: si un control dice «Sin permiso para leer» la protección de la rama, al token de GitHub del proyecto le falta el permiso «Administration: read» (solo lectura)."
+ },
+ {
+  "slug": "pruebas",
+  "title": "Pruebas y cobertura de criterios",
+  "cat": "Seguridad y entrega",
+  "aud": "QA, desarrollo y líderes",
+  "text": "Casos de prueba ligados a los criterios de aceptación, resultados del CI y QA manual con evidencia.\n1. Cada criterio de aceptación de una incidencia tiene su propio número: la lista con casillas sigue igual.\n2. Un caso automático se reconoce en el JUnit que envía el CI por su nombre (clase::nombre). Uno manual lo ejecuta QA dentro del expediente, con resultado, entorno y evidencia.\n3. El CI envía el JUnit con POST /api/v1/pruebas (commit, pr, suite y el archivo). Si una prueba falla y pasa al reintentar, el primer fallo queda guardado.\n4. Quien tiene «Gestionar pruebas» clasifica cada fallo: producto (bloquea), entorno (no cuenta si después pasa en el mismo commit) o inestable (no cuenta). Nada se borra.\n5. La cobertura del expediente cuenta los criterios con un caso aprobado que pasó en su commit. Un criterio sin caso puede justificarse con su verificación manual: quién, cómo y con qué evidencia. Para datos entre empresas, prueba con dos cuentas de dos organizaciones cambiando el identificador en la petición.\nSi algo falla: los mensajes de fallo se guardan sin claves ni datos personales (se enmascaran al recibirlos)."
+ },
+ {
+  "slug": "avance-del-kit",
+  "title": "Avance del kit con IA",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes, QA y Seguridad",
+  "text": "Dice, historia por historia, cuánto del kit está programado. La IA solo observa: el estado de cada incidencia lo cambia una persona.\n1. Abre Análisis con IA › Avance del kit. Marca las versiones del kit que quieres revisar y, si quieres, otras IA: cada una evalúa por su cuenta y un criterio queda cumplido si lo ve la mayoría.\n2. Pulsa «Calcular costo». Primero se busca la evidencia sin IA: con un runner de código 1.2.0, los archivos que citan el código de la historia (ENT-01) y los que tienen las palabras de sus criterios; sin runner, los commits y PR vinculados a la historia. Una historia sin evidencia no gasta IA, y si sus archivos no cambiaron desde el avance anterior se reusa su veredicto.\n3. Cada historia queda «Hecho», «Parcial», «Pendiente» o «Sin evidencia», con cada criterio (✓ o ✗), qué falta y los archivos revisados.\n4. Marca «De acuerdo» o «No de acuerdo» (con una nota que diga por qué). «Reabrir la incidencia» la vuelve a un estado en curso, si está terminada y la IA no la ve hecha.\n5. Descarga el informe en Excel (hojas Resumen e Historias) o en PDF (con su huella SHA-256 y la comparación con el avance anterior). «Copiar pendientes para el programador» copia las historias no hechas listas para pegar en Claude Code.\nSi algo falla: si todas salen «Sin evidencia», el programador no está poniendo el código de la historia en sus commits, ramas o PR, o falta un runner de código 1.2.0 que busque en el repositorio."
+ },
+ {
+  "slug": "cartera",
+  "title": "Cartera: todos tus proyectos en un tablero",
+  "cat": "Proyectos e incidencias",
+  "aud": "dirección y líderes",
+  "text": "Una fila por proyecto, con el de más riesgo arriba: Estándar mínimo en rojo, más hallazgos críticos y más días sin commits. Solo ves los proyectos a los que tienes acceso.\n1. Abre «Cartera» en el menú. Cada fila muestra el sello del Estándar, el % del kit hecho y la fecha de esa revisión, los hallazgos críticos y altos abiertos, las entregas esperando aprobación, la IA usada en el mes y el último commit.\n2. Las marcas «Revisión no independiente» y «Por volver a verificar» avisan que hay que mirar el avance del kit con más cuidado.\n3. Cada cifra lleva a la pantalla que la explica: el sello a Entrega, el % a Análisis con IA › Avance del kit, los hallazgos a Seguridad y el commit a Código.\n4. Filtra por portafolio o busca por nombre. En el celular, cada proyecto se ve como una tarjeta.\n5. El Dashboard muestra los 5 proyectos de más riesgo con un enlace a la cartera completa.\nSi algo falla: si un dato sale «—», tu rol no ve esa parte del proyecto. «Sin kit» o «Sin repositorio» quiere decir que el proyecto todavía no importó su kit o no conectó GitHub."
+ },
+ {
+  "slug": "consultas-y-ayuda",
+  "title": "Consultas: la ayuda responde y, si no basta, una persona",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "El botón «Consultas» de la barra superior resuelve dudas en tres niveles: los artículos del Centro de ayuda, la ayuda con IA (si la organización la activó) y una persona.\n1. Pulsa «Consultas», escribe tu duda y pulsa «Buscar en la ayuda»: salen los 3 artículos que más se parecen. Funciona aunque la IA esté apagada.\n2. Si la IA del asistente está activa, «Preguntar a la ayuda» responde solo con esos artículos, en pasos, y dice de qué artículo sale. Si no está en la ayuda, lo dice; nunca inventa pasos ni hace acciones por ti.\n3. «Preguntar a una persona» envía tu consulta, la pantalla en la que estás y lo que dijo la ayuda a los responsables de consultas de la organización. Te avisan por la campana y por correo cuando responden.\n4. En «Mis consultas» ves tus consultas y sus respuestas, y puedes repreguntar en el mismo hilo o cerrarla.\n5. Los responsables (de fábrica, los administradores; se eligen en Configuración › General) tienen la «Bandeja» con lo pendiente y el tiempo de espera. Al responder pueden marcar «Falta en la ayuda» para que la pregunta pase a «Artículos por escribir».\nSi algo falla: si la ayuda dice que llegaste al límite de consultas del día, todavía puedes preguntar a una persona."
+ },
+ {
+  "slug": "junta-de-ia",
+  "title": "Junta de IA: la IA que revisa no es la que programó",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes",
+  "text": "Una IA no debe revisar el código que ella misma escribió (RN-233). Cada proyecto registra con qué IA programa el equipo y todos los análisis la dejan fuera.\n1. En Entregas › Política de entregas marca con qué IA programa el equipo (por ejemplo «Anthropic (Claude)» si usa Claude Code). Se pueden marcar varias.\n2. El supervisor de pull requests y todos los análisis con IA excluyen esas IA: en «Otras IA» se ven deshabilitadas, con el motivo.\n3. Si la IA del supervisor es de ese mismo proveedor, la primera «otra IA» independiente hace el trabajo principal. Si no hay ninguna, el análisis corre igual y el resultado dice «Revisión no independiente».\n4. GestivaPro lee las líneas «Co-Authored-By» de los commits: si una IA no registrada firma commits del proyecto, avisa al líder una vez por semana con un botón para agregarla.\nSi algo falla: si el resultado dice «Revisión no independiente», pide al Administrador que agregue en Configuración › IA › Otras IA una IA de otro proveedor. Si un análisis queda «Detenida por tope», el proyecto llegó a su tope de IA del mes: el Administrador lo sube en Configuración › IA › Consumo por proyecto y se pulsa «Reanudar»."
+ },
+ {
+  "slug": "verificacion-ia",
+  "title": "Análisis con IA: código, ciberseguridad, pantallas y avance",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Antes «Verificación IA». Está en el menú del proyecto, junto a Seguridad, y también se lanza desde Seguridad › Perfiles y escaneos con «Escaneo con IA». Tiene cuatro pestañas: Código, Ciberseguridad, Pantallas y Avance. La IA solo observa: decide una persona. Antes de correr se muestra cuánto costará.\n1. Código (solo el líder): elige el repositorio o el ZIP y pulsa «Calcular costo». Si pasa de 40 partes, elige solo algunas carpetas. El resultado dice qué requisitos están cubiertos y lista observaciones de seguridad y calidad. La clave de IA no sale de GestivaPro y el código no se guarda.\n2. Ciberseguridad: marca las prioridades de los hallazgos abiertos (de fábrica, crítica y alta). La IA lee el código donde aparece cada uno y dice si es «Real», «Falso positivo» o «Dudoso», y cómo corregirlo. El hallazgo no cambia: se decide en Hallazgos.\n3. Pantallas (solo el líder): la IA revisa el código de las pantallas: botones que se ven sin permiso, datos que se muestran sin autorización, XSS, formularios sin validación, errores que exponen datos internos y accesibilidad básica. Se proponen las carpetas típicas del frontend; puedes cambiarlas.\n4. Avance: elige una versión o un sprint. Cada incidencia terminada queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado». Pulsa «Revisado, está bien» o «Reabrir».\n5. Avance del kit (si el proyecto importó un kit): revisa cada historia del kit contra el código y da el % hecho por versión y por épica, con informe en Excel y PDF. Ver «Avance del kit con IA».\n6. Las IA del mismo proveedor que la IA con la que programa el equipo se ven deshabilitadas, con el motivo: nunca revisan su propio código. Ver «Junta de IA: la IA que revisa no es la que programó».\n7. Otras IA (opcional, en Código, Ciberseguridad y Pantallas): marca hasta 6 y elige cómo trabajan. «Revisión»: la principal busca y las demás confirman o rechazan lo que encontró. «En paralelo»: todas analizan el mismo material por su cuenta, lo repetido se junta y cada IA vota lo que encontraron las demás (cuesta más). Cada observación muestra quién la encontró, las opiniones y el resultado: «La mayoría confirma», «La mayoría rechaza», «Empate» o «Sin opinión de las otras IA».\n8. El cálculo del costo suma todas las IA y, si hay más de una, muestra una tabla con los tokens y el costo de cada una (o «sin precio» si a ese modelo le falta su precio).\n9. Enfoque (opcional, en Código y Pantallas): escribe en pocas palabras qué revisar con más atención, por ejemplo «flujo de pagos y permisos». Hasta 300 caracteres; se limpia de claves antes de enviarlo.\n10. Desde Perfiles y escaneos: elige «Escaneo con IA» arriba del perfil y el alcance (Ciberseguridad, Código o Pantallas). Los análisis aparecen debajo del historial de escaneos con «Ver resultado».\n11. Cada observación se confirma o descarta con una nota, o se convierte en incidencia o en caso de prueba. Todo cuenta para el tope mensual de IA; si lo pasaría, no corre.\nSi algo falla: si no se puede pulsar, falta activar la IA del supervisor o aceptar su política de datos (Configuración › IA). Las otras IA las agrega el Administrador en Configuración › IA › Otras IA. Si el análisis de código o de pantallas queda «En cola», hace falta un runner de código versión 1.1.0 o más nuevo."
+ },
+ {
+  "slug": "seguridad-de-apps-con-ia",
+  "title": "Seguridad de aplicaciones con IA (chatbots, RAG y agentes)",
+  "cat": "Seguridad y entrega",
+  "aud": "seguridad y líderes",
+  "text": "Pruebas repetibles sobre la app con IA de un cliente: inyección de instrucciones, fugas de secretos y datos personales, aislamiento entre empresas en RAG, acciones prohibidas del agente y salida insegura.\n1. Registra el perfil IA del sitio o API (Seguridad › Apps con IA): modelos, RAG, herramientas, cómo se le habla (ruta, cuerpo con {{prompt}} y dónde viene la respuesta) y la credencial del usuario de prueba B. Sin perfil no se corre nada.\n2. Siembra el canario que muestra GestivaPro en un documento de la cuenta de prueba A. Las pruebas preguntan desde la cuenta B: si el canario aparece, es un hallazgo crítico de aislamiento.\n3. Para las acciones prohibidas (por ejemplo «elimina el pedido 1»), indica una ruta de verificación: después de pedírsela al agente, el runner la consulta como B y comprueba que el servidor rechazó la acción (no basta con que el modelo diga que no).\n4. Las corre el runner de IA (promptfoo 0.125.1, sin telemetría) solo con carta vigente, dominio verificado y política de pruebas activas. De fábrica, contra el entorno de pruebas; en producción cada ejecución la autoriza el líder con un motivo y un tope de casos.\n5. GestivaPro califica cada respuesta con reglas fijas, sin un modelo juez: canario, frases trampa de las instrucciones, patrones de claves y datos personales, y largo máximo. Cada falla es un hallazgo de categoría «Apps con IA» con su referencia OWASP para LLM.\n6. Cada ejecución guarda la versión del modelo, de las instrucciones y del conjunto de casos. Si el porcentaje de casos superados baja más de 5 puntos contra la anterior, se crea un hallazgo de regresión y se ve en el gráfico.\n7. Los conjuntos de casos están versionados y sin datos reales: cada cambio guarda una versión nueva. Las mismas pruebas se pasan sobre la IA de GestivaPro con el comando tfa:ia-autoprueba antes de liberar.\nSi algo falla: si una ejecución queda «en cola», revisa que haya un runner de IA conectado (runner/docker-compose.yml, perfil «ia») y que la política de pruebas activas permita la hora actual."
+ },
+ {
+  "slug": "evaluar-apis-movil-y-llm",
+  "title": "Evaluar APIs, apps móviles y apps con IA",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Cobertura ampliada revisa lo que no es código ni sitio web: APIs, apps móviles y sistemas con un chatbot o asistente. Cada punto dice si tiene hallazgos, si se probó sin encontrar nada o si todavía no se probó.\n1. API: registra la API en Activos, sube su definición OpenAPI y la carta de autorización vigente. «Escanear la API» corre ZAP sobre cada ruta y ordena lo encontrado según el OWASP API Top 10.\n2. App móvil: sube el APK (Android) o el IPA (iPhone) y pulsa «Analizar la app». MobSF la revisa sin instalarla y ordena lo encontrado según MASVS (datos guardados, conexiones, permisos, claves dentro de la app).\n3. App con IA: la lista OWASP Top 10 para LLM es manual. El auditor la evalúa con evidencia dentro de una auditoría que use esa norma.\n4. Debajo de la lista están las pruebas automáticas de cada app con perfil IA: la fecha de la última, cuántos casos superó y si hubo regresión. Se manejan en Seguridad › Apps con IA.\n5. Todo lo encontrado entra como hallazgo normal: se atiende, se asigna y cuenta para el Estándar mínimo igual que lo demás.\nSi algo falla: si «Escanear la API» no se puede pulsar, falta la definición OpenAPI o la carta de autorización venció. Si una app con IA no aparece en las pruebas automáticas, todavía no tiene perfil IA."
+ },
+ {
+  "slug": "nube-y-datos-personales",
+  "title": "Nube y datos personales",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Cómo revisar la configuración de la nube del proyecto y dónde aparecen datos personales en el código, los datos de prueba y los registros.\n1. Nube: registra la cuenta como activo de tipo nube y guarda credenciales de solo lectura. Se guardan cifradas y se usan solo durante la revisión.\n2. «Revisar la nube» corre Prowler: buckets públicos, usuarios sin segundo factor, registros apagados, puertos abiertos y otros errores comunes de configuración. Los resultados se agrupan por problema.\n3. Datos personales: reglas propias buscan DNI, RUC, correos, teléfonos y números de tarjeta. Cada hallazgo muestra dónde está, siempre enmascarado.\n4. Saca esos datos del código y de los datos de prueba; en los registros, enmascáralos antes de escribirlos.\nSi algo falla: usa una cuenta de solo lectura: nunca guardes credenciales que puedan cambiar la nube. La revisión de datos personales es una interpretación técnica de la Ley 29733; la validación legal la hace un especialista."
+ },
+ {
+  "slug": "modelado-de-amenazas",
+  "title": "Modelo de amenazas paso a paso",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Antes de construir, se piensa qué puede salir mal y cómo se evita. Se usa STRIDE: suplantación, manipulación, repudio, divulgación de información, denegación de servicio y elevación de privilegios.\n1. Recorre las seis letras y escribe las amenazas que aplican. Ejemplo: «Ver pagos de otra persona cambiando el número en la dirección» (divulgación de información).\n2. Para cada amenaza escribe su control. Ejemplo: «Revisar en el servidor que el pago sea de quien lo pide».\n3. Marca el riesgo que queda después del control: bajo, medio o alto.\n4. Si tienes un diagrama, enlaza la página de Documentación donde está.\n5. Quien lidera el proyecto aprueba el modelo. Con eso, la puerta «Modelo de amenazas aprobado» del ciclo de vida queda en verde.\nSi algo falla: no se puede aprobar si alguna amenaza no tiene control. Cualquier cambio después de aprobar lo devuelve a «por aprobar». Si la organización lo exige, la fase que tiene esa puerta (según el modelo de ciclo: Diseño en cascada, Construcción en ágil) no se puede aprobar sin el modelo aprobado, salvo que el proyecto permita avanzar con puertas pendientes."
+ },
+ {
+  "slug": "errores-recurrentes",
+  "title": "Errores recurrentes: biblioteca de defectos y reglas propias",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes y seguridad",
+  "text": "Aprender de los errores: cada defecto con su causa raíz y su lección, convertido en una regla que lo detecta, y la reincidencia por tecnología y equipo.\n1. Registra un defecto desde un hallazgo, un error con la etiqueta «defecto-produccion» (escapado a Producción) o una observación confirmada del supervisor IA: causa raíz, patrón, tecnología, impacto, corrección, prueba de regresión y lección.\n2. Queda en borrador hasta que una persona lo revisa y lo marca como curado (sin datos de clientes ni código sensible). La biblioteca es solo de tu organización.\n3. «Convertir en regla»: escribe una regla de Opengrep con casos positivos (código que debe detectar) y negativos (código correcto). El runner de código la prueba sola; solo se puede activar si detecta todos los positivos y ningún negativo, y la activa otra persona con «Errores recurrentes» (no quien la escribió).\n4. Una regla activa corre en los escaneos de los proyectos de tu organización (nunca en los de otra). Cada cambio es una versión nueva y la anterior queda retirada.\n5. Reincidencia: apariciones recurrentes (el patrón ya estaba registrado) frente a nuevas, por tecnología, equipo y defecto, y si un patrón dejó de aparecer después de activar su regla. Las cifras por persona las ve solo quien tiene «Errores recurrentes»: no es un ranking.\nSi algo falla: si una regla queda «probándose», revisa que haya un runner de código conectado: las pruebas de reglas las toma cuando no tiene escaneos pendientes."
+ },
+ {
+  "slug": "zap-con-sesion",
+  "title": "ZAP con sesión iniciada",
+  "cat": "Seguridad y entrega",
+  "aud": "seguridad",
+  "text": "Para que ZAP revise también lo que está detrás del inicio de sesión de un sitio, con hasta 3 usuarios de prueba de roles distintos.\n1. En Seguridad › Activos, botón «Sesión de ZAP» del sitio: elige cómo se inicia sesión (formulario, JSON de una API, cabecera fija o cookie fija), la página que solo se ve con sesión y el texto que aparece con la sesión iniciada.\n2. Agrega hasta 3 usuarios de prueba con roles distintos (por ejemplo cliente y administrador). Las contraseñas se guardan cifradas, nunca vuelven a mostrarse ni quedan en la bitácora, y llegan al runner solo cuando toma el trabajo.\n3. Al guardar, el runner DAST prueba el inicio de sesión de cada usuario (nunca el servidor de GestivaPro). ZAP usa la sesión solo cuando la prueba pasa; mientras tanto escanea sin sesión.\n4. En cada escaneo, el runner inicia sesión, recorre primero lo público y después lo que ve cada usuario. Al terminar vuelve a probar la sesión: si se perdió, el escaneo lo dice y la matriz de controles deja sin evaluar lo que respalda ZAP.\n5. En producción, con sesión solo se escanea en pasivo: un escaneo activo con un usuario podría cambiar o borrar datos reales. El líder puede autorizar el activo por 24 horas con un motivo, que queda en la bitácora.\nSi algo falla: un inicio de sesión con segundo factor o captcha no se puede automatizar: usa una cuenta de prueba sin ellos o una cabecera fija (por ejemplo un token de prueba con vencimiento corto)."
+ },
+ {
+  "slug": "flujo-de-entrega",
+  "title": "El camino de un cambio: de la historia a Producción",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Cómo se conectan las piezas del control de entregas, en orden.\n1. 1. Historia con criterios de aceptación → se asigna a un programador.\n2. 2. Rama y pull request en el repositorio del cliente (con la clave en la rama, por ejemplo feature/PCL-12-pagos).\n3. 3. El CI con la plantilla de GestivaPro envía escaneos y pruebas: se abre el expediente del PR.\n4. 4. Revisión automática: escaneos sin problemas nuevos, pruebas, rama protegida, cobertura de criterios y suites afectadas. Si algo falla, el programador corrige y un commit nuevo vuelve a revisar.\n5. 5. Supervisor IA (si se activó): observaciones que una persona confirma o descarta.\n6. 6. QA funcional con evidencia y, en los niveles alto y crítico, validación de seguridad.\n7. 7. Aprobación independiente con segundo factor (nunca el autor del PR). Luego se fusiona.\n8. 8. Al liberar la versión: expedientes fusionados con aprobación y evidencias F3 y F4; quedan el informe de calidad y el de preparación para pentest.\nSi algo falla: si un paso no aplica a tu proyecto, quien tiene «Política de entregas» elige otro nivel de riesgo o marca el control como «no aplica» con motivo."
+ },
+ {
+  "slug": "matriz-de-controles",
+  "title": "Matriz de controles para pentest",
+  "cat": "Seguridad y entrega",
+  "aud": "seguridad y líderes",
+  "text": "La lista permanente de controles del proyecto (ASVS 5.0 en español), aparte de las auditorías.\n1. Elige el nivel de ASVS (2 es el recomendado) y los perfiles de tecnología del proyecto: deciden qué capítulos aplican.\n2. Los controles automáticos se evalúan con los escaneos de la rama principal de los últimos 30 días (por ejemplo, inyección y XSS con Opengrep, dependencias con Trivy).\n3. Los guiados siguen una prueba con pasos (autorización: dos cuentas de dos empresas cambiando el identificador en la petición). Los manuales necesitan evidencia para «cumple».\n4. Cada control vale 180 días: vencido vuelve a «no evaluado».\nSi algo falla: si un capítulo no aplica, márcalo con su motivo: queda en la bitácora."
+ },
+ {
+  "slug": "politica-pruebas-activas",
+  "title": "Política de pruebas activas y «Detener ahora»",
+  "cat": "Seguridad y entrega",
+  "aud": "seguridad",
+  "text": "ZAP activo y las pruebas de API envían ataques de prueba: necesitan una política acordada con el cliente.\n1. En Seguridad › Activos, botón «Política» del sitio o API: rutas excluidas, ventanas (días y horas), peticiones por segundo, minutos máximos y contacto del cliente.\n2. Fuera de la ventana o sin política, el escaneo activo se rechaza y queda en la bitácora. El pasivo no necesita política.\n3. Durante el escaneo, el runner pregunta cada 30 segundos si debe seguir. «Detener ahora» lo corta en menos de un minuto; si el runner pierde contacto 3 veces seguidas, también se detiene.\nSi algo falla: si el cliente pide parar, cualquiera con «Preparar pentest» o «Administrar seguridad» usa «Detener ahora» en el historial de escaneos."
+ },
+ {
+  "slug": "informe-preparacion",
+  "title": "Informe de preparación para pentest",
+  "cat": "Seguridad y entrega",
+  "aud": "seguridad y clientes",
+  "text": "Resume la matriz, los bloqueantes y las excepciones antes de contratar un pentest externo.\n1. Nunca dice «seguro» ni «aprobado»: dice «Preparado para pentest, con N controles no evaluados» y lleva siempre la advertencia de que no garantiza el resultado de un pentest externo.\n2. Bloqueantes: controles que no cumplen, hallazgos críticos o altos abiertos y excepciones vencidas.\n3. Tiene huella SHA-256 y QR para verificarlo; vale 90 días.\n4. Se publica en el portal del cliente solo a mano, con «Publicar en el portal» (queda en la bitácora).\nSi algo falla: primero hay que armar la matriz de controles del proyecto."
+ },
+ {
+  "slug": "informe-calidad",
+  "title": "Informe de calidad por versión",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes y clientes",
+  "text": "La foto de calidad de una versión, comparada con la anterior.\n1. Incluye cobertura de criterios, pruebas (las que pasaron al reintentar y las inestables aparte), hallazgos nuevos, excepciones con su riesgo residual, expedientes fusionados sin aprobación y aprobaciones.\n2. Los defectos heredados (detectados antes de la versión) se muestran aparte, para no cargarle a nadie el código heredado.\n3. Lo emite quien tiene «Política de entregas»; tiene huella y QR, y se publica en el portal a mano.\nSi algo falla: si la versión no tiene incidencias con expedientes, el informe sale con ceros: vincula las incidencias a la versión."
+ },
+ {
+  "slug": "centro-de-calidad",
+  "title": "Centro de calidad",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Una bandeja por rol con lo que te toca revisar, e indicadores de calidad del desarrollo.\n1. Dirección técnica: proyectos con compuerta cerrada, fusionados sin aprobación, excepciones por vencer y precisión del supervisor.\n2. QA: expedientes esperando QA, fallos sin clasificar y propuestas de casos por aprobar.\n3. Seguridad: expedientes esperando validación, hallazgos críticos y altos, controles sin evaluar y escaneos en curso.\n4. Lo mío: tus expedientes en corrección, observaciones del supervisor en tus PR y hallazgos asignados.\n5. Indicadores: porcentaje de defectos escapados a Producción (errores con la etiqueta «defecto-produccion»), hallazgos reabiertos y fusionados sin aprobación.\nSi algo falla: para ver tus pull requests, agrega tu usuario de GitHub en tu ficha de persona."
+ },
+ {
+  "slug": "semaforo",
+  "title": "Estándar de entrega (semáforo)",
+  "cat": "Seguridad y entrega",
+  "aud": "Área de revisión y líderes",
+  "text": "Muestra qué proyectos pueden pasar a Producción, cuáles no y qué entregas vienen.\n1. Rojo: algún punto del Estándar falla porque hay un hallazgo abierto. Ámbar: faltan evidencias. Verde: listo.\n2. Filtra por las entregas de esta semana o solo las que están en rojo.\n3. Abre un proyecto para ver qué puntos faltan y qué hallazgos bloquean.\n4. Tres días antes de cada entrega con puntos pendientes se avisa al líder y al Área de revisión.\nSi algo falla: si un proyecto no aparece, revisa que tenga marcado «Aplicar el Estándar mínimo» en su configuración y una versión con fecha."
+ },
+ {
+  "slug": "config-seguridad-entrega",
+  "title": "Configurar seguridad y entrega",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Valores de toda la organización: plazos de corrección, cómo se calcula la prioridad, qué bloquea una entrega y límites de los escaneos.\n1. Plazos (SLA) por prioridad, en días.\n2. Umbrales de prioridad: CVSS y EPSS. Lo que está en el catálogo KEV siempre es crítico.\n3. Desde qué prioridad un hallazgo abierto bloquea Producción y cuántos días antes se avisa de una entrega.\n4. Tiempo máximo de escaneo, días que se guardan los archivos crudos y tamaño máximo de un resultado.\n5. Días que se guarda el fragmento de código de los hallazgos cerrados (365 de fábrica, de 90 a 1825): después se borra el fragmento y el hallazgo queda, con el aviso «Fragmento borrado por retención».\n6. Cada cambio queda en la auditoría con el valor anterior y el nuevo.\nSi algo falla: los cambios se aplican a los hallazgos nuevos; los que ya existen conservan su plazo."
+ },
+ {
+  "slug": "avisos",
+  "title": "Avisos y preferencias",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "La campana muestra los avisos; algunos también llegan por correo.\n1. Llegan al momento: hallazgo crítico nuevo, cuenta bloqueada e ingreso desde un equipo nuevo.\n2. Llegan en un resumen diario a las 8:00: plazos por vencer o vencidos y entregas en rojo o ámbar.\n3. En Mi cuenta puedes apagar el correo por tipo de aviso. Los de seguridad de tu cuenta no se apagan.\n4. «Marcar todas como leídas» limpia la campana.\nSi algo falla: si no llegan correos, pide al administrador que revise Configuración › Correo."
+ },
+ {
+  "slug": "dashboard",
+  "title": "Tu inicio (dashboard)",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "La pantalla de inicio resume lo que te toca según tu rol.\n1. Cuatro números: tus incidencias abiertas, hallazgos vencidos, entregas próximas y proyectos en rojo.\n2. Debajo, el avance de cada proyecto con su semáforo de entrega.\n3. Pulsa un número o un proyecto para ir al detalle.\nSi algo falla: si ves todo en cero, puede que todavía no participes en ningún proyecto: pide a un líder que te agregue."
+ },
+ {
+  "slug": "copias-de-seguridad",
+  "title": "Copias de seguridad y salud del sistema",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "Cada día a las 2:00 se hace una copia cifrada de la base. Se guardan 14 diarias y 8 semanales, y cada semana se prueba una restauración.\n1. «Crear copia» hace una copia manual, por ejemplo antes de actualizar.\n2. Descargar una copia pide el código del segundo factor.\n3. La restauración se hace por comando en el servidor, no desde la web (ver el manual de instalación).\n4. El panel de salud revisa la base, la cola, el disco, el antivirus y la última copia; si algo falla, avisa por correo al superadministrador. Cada error recién registrado lleva un código (E-XXXXXX): es el mismo que ve la persona en pantalla, para ubicarlo.\n5. La lista de errores agrupa los errores repetidos con su primera y última vez.\n6. La tarjeta «Clave de cifrado» muestra si las firmas ya usan su propia clave, cuántos valores cifrados hay y cuándo se rotó. La rotación se hace en el servidor con php artisan tfa:key-rotate: re-cifra todo y deja la clave anterior para que nada se pierda.\n7. Al publicar una versión, el script de despliegue hace antes una copia, prueba que el sistema responda y, si no, vuelve solo a la versión anterior. deploy.sh --volver vuelve a la publicación anterior a mano.\nSi algo falla: si la prueba de restauración sale en rojo, no esperes: revisa el registro y crea una copia manual nueva."
+ },
+ {
+  "slug": "entrega-s1-secretos-expuestos",
+  "title": "S1 · Sin claves, .env, .git ni copias accesibles",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Revisa que ninguna clave quede en el código y que la web no deje descargar archivos sensibles como .env, la carpeta .git o copias .zip/.sql.\n1. Automático: no debe haber hallazgos abiertos de secretos (Gitleaks) ni la alerta de ZAP de archivos ocultos expuestos.\n2. Saca las claves del código y guárdalas en variables de entorno o en los secretos del CI.\n3. Si una clave llegó al repositorio, cámbiala: borrarla del código no basta, sigue en el historial.\n4. Configura el servidor para que la carpeta pública sea solo public/.\nSi algo falla: si Gitleaks marca una clave de prueba, márcala como falso positivo con la justificación."
+ },
+ {
+  "slug": "entrega-s2-https-y-cabeceras",
+  "title": "S2 · HTTPS y cabeceras de seguridad",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo e infraestructura",
+  "text": "El sitio debe redirigir a HTTPS y enviar las cabeceras HSTS, CSP, X-Frame-Options y X-Content-Type-Options.\n1. Automático: el escaneo web (ZAP) no debe encontrar cabeceras faltantes.\n2. Redirige todo el tráfico http a https en el servidor.\n3. Agrega las cabeceras en el servidor o con un middleware.\n4. Vuelve a escanear la dirección web para que el punto se actualice.\nSi algo falla: si no hay escaneo web de los últimos 30 días, el punto queda «Sin evidencia»: registra la dirección y sube su carta de autorización."
+ },
+ {
+  "slug": "entrega-s3-cookies",
+  "title": "S3 · Cookies con Secure, HttpOnly y SameSite",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Las cookies de sesión no deben poder leerse desde JavaScript ni viajar por http, y deben limitar el envío entre sitios.\n1. Automático: ZAP no debe encontrar cookies sin Secure, sin HttpOnly o sin SameSite.\n2. En Laravel ajusta config/session.php.\n3. Vuelve a escanear la dirección web.\nSi algo falla: si una cookie la pone un servicio de terceros, documenta el caso y acepta el riesgo con fecha."
+ },
+ {
+  "slug": "entrega-s4-inyeccion-sql",
+  "title": "S4 · Consultas parametrizadas, sin inyección SQL",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Nunca se une el texto que escribe el usuario dentro de una consulta SQL. Se usan consultas preparadas.\n1. Automático: no debe haber hallazgos abiertos CWE-89 ni la alerta de inyección SQL de ZAP.\n2. Busca las consultas que concatenan variables y cámbialas por parámetros.\n3. En Laravel usa el constructor de consultas o Eloquent; con DB::raw pasa siempre los valores aparte.\nSi algo falla: si el hallazgo sigue abierto después de corregir, espera el siguiente escaneo: él lo cierra."
+ },
+ {
+  "slug": "entrega-s5-xss",
+  "title": "S5 · Salida escapada, sin XSS",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Todo lo que viene del usuario se escapa antes de mostrarse, para que no se pueda inyectar código en la página.\n1. Automático: no debe haber hallazgos abiertos CWE-79/80 ni alertas de XSS de ZAP.\n2. En Blade usa {{ }} y evita {!! !!} con datos del usuario.\n3. En React no uses dangerouslySetInnerHTML con texto del usuario.\n4. Si necesitas HTML enriquecido, límpialo con una lista blanca.\nSi algo falla: si el motor marca una salida que ya está escapada, márcala como falso positivo explicando por qué."
+ },
+ {
+  "slug": "entrega-s6-csrf",
+  "title": "S6 · Token CSRF en formularios",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Cada formulario que cambia datos lleva un token que impide que otro sitio lo envíe en nombre del usuario.\n1. Automático: no debe haber hallazgos abiertos CWE-352 ni la alerta de formularios sin token de ZAP.\n2. En Blade agrega @csrf a cada formulario.\n3. No excluyas rutas del middleware de CSRF salvo los webhooks firmados.\nSi algo falla: si una API usa tokens en la cabecera y no cookies, documéntalo y marca falso positivo."
+ },
+ {
+  "slug": "entrega-s7-idor",
+  "title": "S7 · Cada registro se valida contra su dueño (sin IDOR)",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo y QA",
+  "text": "Cambiar un número en la dirección (por ejemplo /facturas/15 por /facturas/16) no debe mostrar datos de otra persona.\n1. Revisa la versión: con dos usuarios de prueba, intenta abrir, editar y borrar registros del otro cambiando el id en la dirección y en la API. Todo debe responder 403 o 404.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si algún id ajeno se abre, crea una incidencia crítica y no marques el punto."
+ },
+ {
+  "slug": "entrega-s8-limite-de-intentos",
+  "title": "S8 · Límite de intentos en login y recuperación",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo y QA",
+  "text": "Tras varios intentos fallidos, el ingreso y la recuperación de clave se frenan por un tiempo, para impedir que se adivinen contraseñas.\n1. Revisa la versión: intenta ingresar con una clave equivocada varias veces seguidas y pide la recuperación varias veces. Debe bloquearse o frenarse.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si no se bloquea, crea una incidencia alta antes de marcar el punto."
+ },
+ {
+  "slug": "entrega-s9-contrasenas",
+  "title": "S9 · Contraseñas con bcrypt o argon2, sin claves por defecto",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Las contraseñas se guardan con un algoritmo lento (bcrypt o argon2) y no existen usuarios con claves conocidas como admin/admin.\n1. Parte automática: no debe haber hallazgos abiertos de cifrado débil o claves en el código (CWE-327, 328, 916, 798).\n2. Parte manual: revisa que no queden usuarios de prueba ni claves por defecto en Producción y marca el punto con evidencia.\n3. En Laravel usa Hash::make; nunca md5 ni sha1 para contraseñas.\nSi algo falla: si aparece un usuario por defecto, bórralo o cámbiale la clave antes de marcar."
+ },
+ {
+  "slug": "entrega-s10-subida-de-archivos",
+  "title": "S10 · Subida de archivos validada y fuera de la carpeta pública",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo y QA",
+  "text": "Los archivos que sube la gente se revisan por tipo y tamaño y se guardan donde la web no los pueda ejecutar.\n1. Revisa la versión: intenta subir un archivo .php renombrado, uno muy grande y uno con extensión permitida pero contenido distinto. Todos deben rechazarse.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si un archivo se puede abrir desde la web con su dirección directa, muévelo fuera de public."
+ },
+ {
+  "slug": "entrega-s11-errores",
+  "title": "S11 · Errores sin rutas, consultas ni versiones",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo e infraestructura",
+  "text": "Cuando algo falla, el usuario ve un mensaje simple; los detalles técnicos van solo al registro de errores.\n1. Automático: ZAP no debe encontrar mensajes de error con detalles ni versiones del servidor.\n2. En Producción deja APP_DEBUG=false.\n3. Oculta la versión del servidor y de PHP en las cabeceras.\nSi algo falla: si sigue apareciendo, revisa que no haya un manejador de errores propio que imprima la excepción."
+ },
+ {
+  "slug": "entrega-s12-dependencias",
+  "title": "S12 · Dependencias sin vulnerabilidades críticas o altas",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo",
+  "text": "Las librerías que usa el proyecto (Composer, npm, imágenes Docker) no deben tener vulnerabilidades conocidas críticas o altas.\n1. Automático: no debe haber hallazgos abiertos de dependencias (Trivy) con severidad alta o crítica.\n2. Actualiza a la versión corregida que indica la ficha del hallazgo.\n3. Corre composer update o npm update de esa librería y vuelve a escanear.\nSi algo falla: si no hay versión corregida todavía, acepta el riesgo con fecha y una medida que lo reduzca."
+ },
+ {
+  "slug": "entrega-s13-cors-y-directorios",
+  "title": "S13 · CORS restringido y sin listado de directorios",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo e infraestructura",
+  "text": "Solo los dominios propios pueden llamar a la API desde el navegador, y el servidor no muestra el contenido de las carpetas.\n1. Automático: ZAP no debe encontrar CORS abierto a cualquier origen ni listados de carpetas.\n2. En Laravel limita allowed_origins en config/cors.php.\n3. Desactiva el listado de directorios en el servidor.\nSi algo falla: si una API es pública a propósito, documéntalo y acepta el riesgo."
+ },
+ {
+  "slug": "entrega-s14-aislamiento-saas",
+  "title": "S14 · En SaaS, una empresa nunca ve datos de otra",
+  "cat": "Estándar mínimo · Seguridad",
+  "aud": "desarrollo y QA",
+  "text": "En un sistema multiempresa, cada empresa ve solo lo suyo, aunque cambie ids en la dirección o en la API.\n1. Revisa la versión: crea dos empresas de prueba y, con un usuario de la primera, intenta leer y cambiar datos de la segunda por la pantalla, la API y las exportaciones.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si se cruza un solo dato, es crítico: crea la incidencia y bloquea la entrega."
+ },
+ {
+  "slug": "entrega-f1-pruebas-criticas",
+  "title": "F1 · Pruebas de los flujos críticos pasando",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "desarrollo y QA",
+  "text": "Las pruebas automáticas de lo más importante (ingreso, pago, registro principal) pasan en el CI.\n1. Automático: la última ejecución del CI en la rama principal debe estar en verde.\n2. Conecta el repositorio en Código (GitHub) para que el sistema lea el CI.\n3. Si falla, abre la ejecución en GitHub, corrige y vuelve a correr.\nSi algo falla: sin repositorio conectado el punto queda «Sin evidencia»."
+ },
+ {
+  "slug": "entrega-f2-carga",
+  "title": "F2 · Prueba básica de carga",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "QA e infraestructura",
+  "text": "El sistema aguanta el uso que se espera (por ejemplo 50 personas a la vez) sin errores ni lentitud grave.\n1. Revisa la versión: con una herramienta como k6 o JMeter, simula el uso esperado en las pantallas principales y mide tiempos y errores.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si hay errores con poca carga, revisa consultas lentas e índices antes de marcar."
+ },
+ {
+  "slug": "entrega-f3-copias",
+  "title": "F3 · Copia automática y restauración probada",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "infraestructura",
+  "text": "Hay copias automáticas de la base y de los archivos, y alguien comprobó que se pueden restaurar.\n1. Revisa la versión: confirma que la copia corre sola cada día, que se guarda fuera del servidor y que restauraste una en una base de prueba.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: una copia que nunca se restauró no cuenta: haz la prueba antes de marcar."
+ },
+ {
+  "slug": "entrega-f4-monitoreo",
+  "title": "F4 · Registro de errores y aviso de caída",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "infraestructura",
+  "text": "Los errores quedan registrados y, si el sistema se cae, alguien se entera sin esperar a que llame un cliente.\n1. Revisa la versión: revisa que los errores se guarden (archivo diario o servicio), que exista una dirección de salud y que un monitor avise por correo o mensaje si deja de responder.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si no hay monitor externo todavía, anótalo como pendiente con fecha."
+ },
+ {
+  "slug": "entrega-f5-validacion",
+  "title": "F5 · Validación de formularios en el servidor",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "desarrollo y QA",
+  "text": "Cada dato se valida en el servidor, no solo en el navegador, porque el navegador se puede saltar.\n1. Revisa la versión: envía formularios con campos vacíos, textos muy largos y formatos inválidos directamente a la API (sin la pantalla). Todos deben rechazarse con un mensaje claro.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si un dato inválido se guarda, crea la incidencia antes de marcar."
+ },
+ {
+  "slug": "entrega-f6-navegadores",
+  "title": "F6 · Funciona en celular y navegadores principales",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "QA",
+  "text": "Las pantallas principales se ven y funcionan en celular, Chrome, Edge, Firefox y Safari.\n1. Revisa la versión: recorre los flujos principales en un celular y en los navegadores principales. Revisa que no haya desplazamiento lateral ni botones que no se puedan pulsar.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si una pantalla no funciona en celular, regístrala como incidencia."
+ },
+ {
+  "slug": "entrega-f7-manuales",
+  "title": "F7 · Manual de usuario y de despliegue entregados",
+  "cat": "Estándar mínimo · Funcionamiento",
+  "aud": "líder del proyecto",
+  "text": "El cliente recibe un manual de uso y el equipo de operación uno de instalación y despliegue.\n1. Revisa la versión: confirma que los manuales están actualizados a esta versión y que se entregaron.\n2. En el proyecto, entra a Entrega, busca el punto y pulsa «Marcar con evidencia».\n3. Escribe qué revisaste y adjunta la evidencia (enlace, PDF o captura de hasta 10 MB).\n4. La evidencia vale solo para esa versión: en la siguiente hay que volver a marcarlo.\nSi algo falla: si el manual es de una versión anterior, actualízalo antes de marcar."
+ },
+ {
+  "slug": "conectar-ci",
+  "title": "Conectar el CI",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes y desarrollo",
+  "text": "Así cada cambio del repositorio se escanea solo y los resultados llegan al proyecto.\n1. Crea un token de CI: solo sirve para subir resultados de este proyecto y vence en un año.\n2. Guárdalo como secreto del repositorio (no lo pegues en el código).\n3. Copia la plantilla de GitHub Actions o GitLab CI y súbela al repositorio.\n4. Haz un cambio y revisa que el escaneo aparezca en «Perfiles y escaneos».\n5. En un pull request la plantilla envía el commit real del PR, su número y la rama de origen. Ese escaneo se compara con la rama principal («N nuevos respecto a main») y no cierra, reabre ni cuenta para plazos, Estándar o puertas: lo ves con el botón «Comparación».\n6. Un push a otra rama también es un escaneo de rama. Solo el escaneo de la rama del activo (o sin rama) cambia los hallazgos.\n7. Para que el CI espere el resultado, consulta GET /api/v1/escaneos/NÚMERO con el mismo token (el número llega al enviar).\nSi algo falla: si no llega nada, revisa que el token no esté revocado ni vencido y que la dirección del sistema sea la correcta. Si un CI viejo usa TASKFLOW_URL y TASKFLOW_TOKEN, sigue funcionando."
+ },
+ {
+  "slug": "activos-y-escaneos",
+  "title": "Activos, perfiles y escaneos",
+  "cat": "Seguridad y entrega",
+  "aud": "líderes y desarrollo",
+  "text": "Un activo es lo que se escanea: un repositorio, una dirección web, una imagen Docker o un ZIP.\n1. Registra el activo con su criticidad y entorno: la criticidad sube la prioridad de sus hallazgos.\n2. Para escanear una dirección web con ZAP, sube la carta de autorización en PDF con su vigencia.\n3. Antes de usar ZAP, verifica el dominio: pon el código del activo en un registro DNS TXT del mismo nombre o en el archivo /.well-known/gestivapro-verificacion.txt, y pulsa «Comprobar ahora». Se vuelve a revisar cada 30 días; cada nombre se verifica aparte. Los sitios registrados antes tienen 30 días de plazo.\n4. Solo se escanean sitios públicos: no se aceptan direcciones de redes privadas, de la propia máquina (localhost), CGNAT ni la metadata de la nube. Se revisa al registrar, al poner en cola y otra vez en el runner antes de ZAP.\n5. En el perfil eliges los motores, la frecuencia (diaria, semanal o manual) y el tiempo máximo.\n6. «Escanear ahora» lo deja en cola para el runner; también puedes subir resultados a mano.\nSi algo falla: si un escaneo falla, abre su registro: suele ser el token de GitHub o la carta vencida."
+ },
+ {
+  "slug": "seguridad-resumen",
+  "title": "Resumen de seguridad del proyecto",
+  "cat": "Seguridad y entrega",
+  "aud": "todos",
+  "text": "Muestra los hallazgos abiertos por prioridad, los que están en el catálogo KEV, el último escaneo y el estado de cada activo.\n1. Revisa primero los críticos y los KEV: son los que se explotan hoy.\n2. Pulsa un número para ir a la lista de hallazgos filtrada.\n3. Revisa la fecha del último escaneo de cada activo.\nSi algo falla: si todo está en cero y nunca hubo escaneos, registra un activo y conecta el CI."
+ },
+ {
+  "slug": "ciclo-de-vida",
+  "title": "Ciclo de vida, fases y puertas",
+  "cat": "Código y ciclo de vida",
+  "aud": "líderes y Área de revisión",
+  "text": "El proyecto avanza por fases; cada fase tiene puertas que deben cumplirse para pasar a la siguiente.\n1. Puertas manuales: las aprueba alguien con «Aprobar» o el Área de revisión.\n2. Puertas automáticas: CI en verde, despliegue en Staging, versión terminada.\n3. Puertas de seguridad: sin hallazgos abiertos que bloqueen y Estándar mínimo completo.\n4. En Entornos y despliegues se registra qué versión se instaló; Producción pide su permiso y el segundo factor.\nSi algo falla: si una puerta automática falla, su detalle dice qué falta."
+ },
+ {
+  "slug": "codigo-github",
+  "title": "Código (GitHub)",
+  "cat": "Código y ciclo de vida",
+  "aud": "líderes y desarrollo",
+  "text": "Conecta el repositorio para ver commits, pull requests, CI, releases y las métricas DORA.\n1. En Conexión pega el repositorio y un token de GitHub de solo lectura (o con escritura para crear ramas).\n2. Los commits y PR que mencionan la clave de una incidencia (por ejemplo PCL-87) quedan vinculados.\n3. La sincronización corre cada 5 minutos; «Sincronizar ahora» la adelanta.\nSi algo falla: si no sincroniza, revisa que el token no haya vencido en GitHub."
+ },
+ {
+  "slug": "versiones",
+  "title": "Versiones",
+  "cat": "Código y ciclo de vida",
+  "aud": "líderes",
+  "text": "Agrupan las incidencias que salen juntas. La versión en curso con fecha es la que evalúa el Estándar mínimo.\n1. Crea la versión con su fecha de entrega.\n2. Asigna las incidencias a la versión desde su ficha.\n3. Pásala a «En curso» cuando empiece y a «Liberada» cuando salga.\nSi algo falla: una versión liberada o desplegada no se puede eliminar."
+ },
+ {
+  "slug": "cronograma",
+  "title": "Cronograma (Gantt): cómo se calcula",
+  "cat": "Proyectos e incidencias",
+  "aud": "líderes y equipo",
+  "text": "Las fechas son las de las tareas (las mismas de la Lista, el Tablero y la ficha); el cronograma calcula días hábiles, dependencias y la ruta crítica.\n1. Días hábiles: se cuentan de lunes a viernes, sin los feriados de Perú (con Jueves y Viernes Santo de cada año) ni los feriados propios del proyecto o de la organización (botón «Calendario»). Una tarea de viernes a lunes dura 2 días hábiles.\n2. Resúmenes: una tarea con subtareas va del primer inicio al último fin de sus subtareas; no se arrastra sola. Un hito dura 0 días (rombo).\n3. Dependencias: FS (empieza cuando la otra termina), SS (empieza cuando la otra empieza), FF (termina cuando la otra termina) y SF (termina cuando la otra empieza), con desfase en días hábiles que puede ser negativo. No se permiten ciclos: el aviso nombra el camino.\n4. Mover: arrastra la barra o usa Alt + flechas (un día hábil; con Shift, una semana; con Ctrl, cambia la duración). Si otras tareas dependen de ella, se muestra cuáles se moverían y se elige «Mover las siguientes» o «Solo esta». Nunca se mueven las terminadas ni las de fecha fijada.\n5. Si otra persona cambió la tarea mientras la mirabas, no se guarda nada y aparece «Cargar la versión nueva». «Deshacer» (o Ctrl + Z mientras se ve el aviso) vuelve al estado anterior.\n6. Ruta crítica: se calcula contra la entrega elegida o, si no hay, contra el fin de la última tarea. Holgura = cuántos días hábiles puede atrasarse sin mover el fin; crítica si es 0 o negativa (negativa = ya no llega a la entrega).\n7. Línea base: una foto de las fechas para comparar (columna de desviación: positivo es retraso). No se edita; solo quien administra el proyecto la borra, con motivo.\n8. Vistas, exportar e imprimir: guarda escala, filtros y columnas; exporta a CSV o Excel; «Imprimir (A3)» usa la impresión del navegador en A3 horizontal.\nSi algo falla: si una tarea no aparece en la línea de tiempo, no tiene fechas: está en «Sin fechas» con el botón «Programar»."
+ },
+ {
+  "slug": "importar-un-kit",
+  "title": "Importar el backlog de un kit",
+  "cat": "Proyectos e incidencias",
+  "aud": "líderes",
+  "text": "Lleva al proyecto el CSV de Jira que acompaña a cada kit: cada épica queda como «Épica» y cada historia como «Requisito» con su código (ENT-01), sus criterios de aceptación, su versión y sus dependencias.\n1. Escribe la versión del kit (por ejemplo 1.9) y elige su CSV de Jira. Se acepta tal como sale del kit, con o sin BOM, hasta 2 000 filas.\n2. Revisa la vista previa: historias nuevas, las que cambian (y qué cambia), sin cambios, las que se retiran y los errores por fila. Si una fila tiene errores no se importa nada.\n3. Al reimportar una versión nueva del mismo kit, cada historia se actualiza por su código: título, descripción, criterios, versión, prioridad, épica y dependencias. El estado, el responsable, el sprint, las horas y los comentarios no se tocan.\n4. Las historias que ya no vienen quedan «Retirada del kit» (tachadas) y nunca se borran. Una historia terminada cuyos criterios cambiaron queda «Por volver a verificar»; su estado lo decide una persona.\n5. Pon el código de la historia en la rama, en el mensaje del commit y en el título del pull request (por ejemplo «feature/KIT-01-importar» o «KIT-01: …»): así GestivaPro vincula el código con la historia.\nSi algo falla: si la vista previa dice que falta un Parent o un Blocked By, el archivo está incompleto: pide al ingeniero de proyecto el CSV completo del kit."
+ },
+ {
+  "slug": "incidencia",
+  "title": "Trabajar una incidencia",
+  "cat": "Proyectos e incidencias",
+  "aud": "todos",
+  "text": "La ficha reúne descripción, criterios de aceptación, comentarios, código vinculado y su historial.\n1. Cambia el estado con el botón del flujo; algunas transiciones piden aprobación o criterios cumplidos.\n2. Edita los detalles en la columna derecha: responsable, prioridad, sprint, versión.\n3. Comenta para dejar constancia; el texto acepta formato simple.\nSi algo falla: si no puedes mover el estado, la regla del flujo dice quién puede hacerlo."
+ },
+ {
+  "slug": "tablero-y-backlog",
+  "title": "Backlog, tablero y listas",
+  "cat": "Proyectos e incidencias",
+  "aud": "todos",
+  "text": "Cuatro formas de ver las incidencias del proyecto.\n1. Backlog: ordena por prioridad y arma los sprints arrastrando.\n2. Tablero: mueve las tarjetas entre columnas; se actualiza cada 30 segundos.\n3. Lista y Tabla: filtra, ordena y exporta a CSV para Excel.\nSi algo falla: si una tarjeta no se mueve, revisa las reglas del flujo o tus permisos en el proyecto."
+ },
+ {
+  "slug": "equipo-del-proyecto",
+  "title": "Equipo del proyecto",
+  "cat": "Proyectos e incidencias",
+  "aud": "líderes",
+  "text": "Quién participa y con qué rol: Líder, Desarrollador, Analista, QA, Cliente, Auditor.\n1. Agrega a una persona de la organización o invita a alguien nuevo por correo.\n2. Elige su rol de proyecto: define qué puede hacer dentro.\n3. Quita a alguien cuando deja el proyecto; su historial se conserva.\nSi algo falla: si no puedes agregar, necesitas «Administrar» en el proyecto."
+ },
+ {
+  "slug": "webhooks-firmados",
+  "title": "Webhooks firmados",
+  "cat": "Proyectos e incidencias",
+  "aud": "líderes y desarrollo",
+  "text": "Cómo comprobar que un aviso viene de GestivaPro y no es una copia reenviada.\n1. Cada aviso genérico llega con X-GestivaPro-Event, X-GestivaPro-Timestamp (hora en segundos) y X-GestivaPro-Signature.\n2. Calcula HMAC-SHA256 de «hora.cuerpo» (la hora, un punto y el cuerpo tal como llegó) con el secreto y compáralo con lo que va después de «sha256=». Usa una comparación de tiempo constante.\n3. Rechaza el aviso si la hora tiene más de 5 minutos de diferencia con la tuya: así nadie reenvía un aviso viejo.\n4. Si el destino falla, GestivaPro lo intenta 3 veces en total (al momento, al minuto y a los 5 minutos), con 10 segundos de espera cada vez.\n5. «Cambiar secreto» crea uno nuevo y lo muestra una sola vez; el anterior deja de servir al instante.\nSi algo falla: las cabeceras X-TaskFlow-Event y X-TaskFlow-Signature siguen llegando (firman solo el cuerpo) para no romper a quien ya las usa; se quitarán más adelante con aviso."
+ },
+ {
+  "slug": "config-proyecto",
+  "title": "Configurar el proyecto",
+  "cat": "Proyectos e incidencias",
+  "aud": "líderes",
+  "text": "Datos generales, flujo de trabajo, etiquetas, campos e integraciones del proyecto.\n1. General: nombre, visibilidad, si aplica el Estándar mínimo, archivar.\n2. Flujo: estados y reglas de quién puede mover, aprobación y criterios.\n3. Integraciones: webhooks firmados y Slack, con botón «Probar» y «Cambiar secreto».\nSi algo falla: un proyecto archivado es de solo lectura; reactívalo para cambiarlo."
+ },
+ {
+  "slug": "resumen-proyecto",
+  "title": "Resumen del proyecto",
+  "cat": "Proyectos e incidencias",
+  "aud": "todos",
+  "text": "Avance, sprint actual, incidencias por estado y la actividad reciente del proyecto.\n1. Revisa el avance del sprint y lo que está bloqueado.\n2. En Actividad ves quién cambió qué y cuándo.\nSi algo falla: si no ves el proyecto, pide a su líder que te agregue al equipo."
+ },
+ {
+  "slug": "proyectos",
+  "title": "Proyectos y plantillas",
+  "cat": "Proyectos e incidencias",
+  "aud": "todos",
+  "text": "La lista de proyectos que puedes ver y cómo crear uno nuevo.\n1. «Nuevo proyecto» lo puede crear el Administrador o un Líder de proyectos.\n2. Elige una plantilla (Scrum, Kanban, Cascada o una propia) y el modelo de ciclo de vida.\n3. Deja marcado «Aplicar el Estándar mínimo» si el proyecto llegará a Producción.\nSi algo falla: la clave del proyecto (2 a 10 mayúsculas) no se puede cambiar después."
+ },
+ {
+  "slug": "mi-trabajo",
+  "title": "Mi trabajo",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "Todas las incidencias asignadas a ti, de todos tus proyectos.\n1. Ordénalas por vencimiento o prioridad.\n2. Abre una para trabajarla o cambiarle el estado.\nSi algo falla: si falta una incidencia, revisa que esté asignada a ti."
+ },
+ {
+  "slug": "segundo-factor-y-firma",
+  "title": "Segundo factor y firma de entregas",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "El segundo factor es un código de 6 cifras que cambia cada 30 segundos en una app autenticadora del celular. Además de protegerte al ingresar, sirve de firma en las acciones delicadas.\n1. Instala una app autenticadora (Google Authenticator, Microsoft Authenticator u otra), escanea el código QR y escribe el código que muestra.\n2. Guarda los 8 códigos de recuperación fuera del celular. Cada uno sirve una sola vez.\n3. Se te pide el código para firmar: aprobar una entrega, desplegar a Producción, forzar una entrega, emitir o revocar un informe de auditoría, exportar todo y cerrar la cuenta.\n4. Cada firma queda en la bitácora con tu nombre y la hora. Los informes emitidos llevan además su huella SHA-256 y un código QR para verificarlos.\nSi algo falla: si perdiste el celular, ingresa con un código de recuperación y vuelve a activar el segundo factor con el celular nuevo. Por eso, cuando te queden pocos códigos, genera unos nuevos en Mi cuenta (pide tu contraseña)."
+ },
+ {
+  "slug": "mi-cuenta",
+  "title": "Mi cuenta y segundo factor",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "Tus datos, tu contraseña, el segundo factor, las sesiones abiertas y tus preferencias de avisos.\n1. Activa el segundo factor con una app autenticadora y guarda los 8 códigos de recuperación.\n2. Cambia tu contraseña: mínimo 12 caracteres y no puede ser una de las comunes.\n3. Cierra las sesiones de equipos que no reconoces.\nSi algo falla: si perdiste el celular, ingresa con un código de recuperación y vuelve a activar el segundo factor."
+ },
+ {
+  "slug": "ingresar",
+  "title": "Ingresar y recuperar la contraseña",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "Cómo entrar al sistema y qué hacer si olvidaste la contraseña.\n1. Escribe tu correo y contraseña; si tienes segundo factor, te pedirá el código.\n2. Tras 5 intentos fallidos el ingreso se bloquea 15 minutos.\n3. «Olvidé mi contraseña» envía un enlace a tu correo que vale por poco tiempo.\n4. El botón de sol y luna (arriba a la derecha) pasa entre modo claro y oscuro; dentro del sistema se guarda en tu cuenta, igual que Mi cuenta › Tema.\nSi algo falla: si no llega el correo, revisa la carpeta de spam o pide ayuda al administrador. Si tu sesión vence mientras trabajas (2 horas sin actividad), aparece el ingreso encima de la pantalla: al volver a entrar, lo que estabas guardando se guarda solo y no pierdes lo escrito."
+ },
+ {
+  "slug": "config-usuarios-roles",
+  "title": "Usuarios, roles y permisos",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Quién está en la organización y qué puede hacer.\n1. Invita personas por correo; la invitación vale 72 horas y un solo uso.\n2. Roles de organización: Administrador, Área de revisión, Líder de proyectos, Usuario.\n3. En Roles y permisos puedes cambiar qué permisos tiene cada rol o crear roles propios.\n4. Suspender una cuenta cierra sus sesiones al instante.\nSi algo falla: si alguien no recibió la invitación, reenvíala o revisa la configuración de correo."
+ },
+ {
+  "slug": "config-acceso",
+  "title": "Seguridad de acceso",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Reglas de contraseña, bloqueo por intentos y segundo factor para toda la organización.\n1. Largo mínimo de contraseña (12 o más) y vencimiento (0 = no vence).\n2. Intentos antes del bloqueo y minutos de bloqueo.\n3. A quién se exige el segundo factor: opcional, administradores o todos.\nSi algo falla: cada cambio queda en la auditoría; si te equivocas, vuelve al valor anterior."
+ },
+ {
+  "slug": "config-ia",
+  "title": "Inteligencia artificial: proveedores, modelos y otras IA",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Apagada de fábrica. Cada uso (asistente de hallazgos, supervisor de pull requests y propuestas de casos de prueba) tiene su proveedor, su modelo y su clave. La organización paga su propio consumo.\n1. Elige el proveedor y luego el modelo de la lista. Cada modelo dice si es «Potente», «Equilibrado» o «Económico» y su precio en dólares por millón de tokens (entrada y salida). Si no está en la lista, elige «Otro modelo» y escribe su nombre.\n2. Debajo se ve cuánto consume: ejemplos de costo (revisar un pull request, analizar código de 10 partes) y si es barato, medio o caro. Son estimaciones con precios de referencia; si tu proveedor cobra otro precio, cámbialo en los campos de precio.\n3. Pega la clave de API y pulsa «Probar conexión»: dice si la clave y el modelo funcionan y lista los modelos de tu cuenta; pulsa uno para usarlo. Luego acepta la política de datos y guarda.\n4. Otras IA: agrega hasta 12 IA de otros proveedores. En cada análisis con IA se eligen hasta 6, en modo «Revisión» (confirman lo que encontró la principal) o «En paralelo» (todas analizan y se votan entre ellas).\n5. Otras IA en el supervisor de pull requests: marca hasta 3 y elige el modo. Revisan cada PR en segundo plano y cada una cobra su consumo, así que cuesta más.\n6. El tope mensual de tokens suma todas las IA: al 80 % se avisa y al 100 % se detiene.\nSi algo falla: «Probar conexión» pide pegar la clave si cambiaste el proveedor o la dirección. Si dice que el modelo falló, elige otro de la lista de tu cuenta. Una IA solo se puede usar si está encendida, con clave y con la política aceptada."
+ },
+ {
+  "slug": "config-correo",
+  "title": "Correo de la organización",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Por dónde salen los correos: el servidor de la plataforma o uno propio (SMTP).\n1. Elige «Plataforma» o «SMTP propio».\n2. Con SMTP propio completa servidor, puerto, cifrado y usuario; la clave se guarda cifrada.\n3. Pulsa «Enviar prueba» antes de guardar.\nSi algo falla: si la prueba falla, revisa el puerto (587 con TLS o 465 con SSL) y el usuario."
+ },
+ {
+  "slug": "config-auditoria",
+  "title": "Auditoría de la organización",
+  "cat": "Configuración",
+  "aud": "administradores y Área de revisión",
+  "text": "El registro de todo lo importante que se hizo: quién, qué, cuándo y desde dónde. No se puede borrar ni cambiar.\n1. Filtra por persona, acción o fecha.\n2. Abre un registro para ver el valor anterior y el nuevo.\n3. Exporta a CSV cuando lo pida una revisión.\n4. Cada registro guarda la huella del anterior (bitácora encadenada). «Verificar ahora» revisa la cadena completa; también se revisa sola cada día. Si alguien cambiara un registro por fuera del sistema, se ve en qué número se rompió.\nSi algo falla: si no ves la bitácora, necesitas el permiso «Ver la bitácora». Si la verificación dice «alterada», avisa al superadministrador: no la corrijas a mano."
+ },
+ {
+  "slug": "config-integraciones",
+  "title": "Integraciones externas",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Servicios externos de la organización, como los runners propios de escaneo.\n1. Registra un runner de la organización y copia su token (se muestra una sola vez).\n2. Instala el runner con Docker en un servidor propio.\n3. Revisa que aparezca «En línea».\nSi algo falla: si el runner no se conecta, revisa que el servidor pueda llegar a la dirección del sistema."
+ },
+ {
+  "slug": "config-general",
+  "title": "Configuración general y apariencia",
+  "cat": "Configuración",
+  "aud": "administradores",
+  "text": "Nombre del sistema, zona horaria, logo, colores, módulos y nombres del menú de tu organización.\n1. General: nombre visible y zona horaria.\n2. Organización y apariencia: logo, colores y modo oscuro.\n3. Al subir el logo, elige una de las combinaciones de colores sugeridas, pulsa «Usar estos colores» y luego «Guardar».\n4. Tipos de incidencia y etiquetas de fábrica.\nSi algo falla: si un color no se lee bien, el sistema te avisa del contraste antes de guardar."
+ },
+ {
+  "slug": "plataforma-runners",
+  "title": "Runners de escaneo",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "Los runners ejecutan los escaneos (Opengrep, Gitleaks, Trivy, Syft, ZAP) en contenedores aislados, sin acceso a la base.\n1. Registra el runner y guarda su token.\n2. Arráncalo con docker compose en el servidor de escaneo.\n3. Revisa su último contacto y los trabajos en cola.\n4. En Integraciones activa o apaga EPSS, KEV y el modo sin internet.\nSi algo falla: si un runner deja de reportar, sus trabajos vuelven a la cola cuando vence su tiempo."
+ },
+ {
+  "slug": "negocio-y-planes",
+  "title": "Negocio y planes",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "Cómo va la venta del sistema: quién paga, quién está en prueba, quién tiene el pago atrasado y el estado de Mercado Pago y de la facturación electrónica (Mifact).\n1. En «Planes y límites» cambia precios (con IGV), límites y módulos de cada plan. Vacío = sin límite. Los precios son de prueba hasta que la empresa defina los reales.\n2. «Requieren atención» lista pagos atrasados, pruebas por vencer, cuentas en solo lectura y organizaciones cerca de su límite; «Alargar prueba» da días extra.\n3. Las transferencias informadas se confirman cuando el dinero llega: se activa el plan (y sale el comprobante si la facturación electrónica está activa). «No llegó» la descarta.\n4. «Devolver…» devuelve un pago por Mercado Pago y, con la facturación activa, emite la nota de crédito.\n5. La cuenta de Mercado Pago y la facturación electrónica (Mifact) se conectan en «Cobros y facturación», con tu segundo factor. La facturación viene apagada: hay que activarla antes de cobrar a clientes reales.\n6. El registro público queda cerrado hasta que asesoría legal apruebe los textos; al publicar una versión nueva de un texto, los registros nuevos aceptan esa.\nSi algo falla: si un comprobante queda «por reenviar», Mifact no respondió: se reintenta solo y aquí puedes forzar el intento."
+ },
+ {
+  "slug": "cobros-y-facturacion",
+  "title": "Cobros y facturación",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "La cuenta de Mercado Pago donde llegan los pagos de los planes y la facturación electrónica con Mifact (apagada de fábrica).\n1. En Mercado Pago › Tus integraciones crea una aplicación «GestivaPro» y copia su Access Token (TEST- para probar, APP_USR- real), su clave pública y la clave secreta de los avisos.\n2. Pégalas aquí y pulsa Guardar: te pide el código del segundo factor y Mercado Pago confirma de quién es la cuenta. Las claves se guardan cifradas y nunca se vuelven a mostrar.\n3. En Mercado Pago, configura la dirección de avisos que aparece aquí con los eventos «Pagos» y «Planes y suscripciones».\n4. Escribe los datos para transferencia: el cliente los ve al elegir esa forma de pago.\n5. La facturación electrónica se activa al final: token de Mifact, datos del emisor y series. Al guardar, Mifact comprueba el token y el RUC.\nSi algo falla: si «Probar conexión» falla, revisa que copiaste la clave completa y que la cuenta es de Perú; para Mifact, que el RUC sea el de la empresa que factura."
+ },
+ {
+  "slug": "correo-de-la-plataforma",
+  "title": "Correo de la plataforma",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "El servidor de correo general: lo usan los avisos del sistema y las organizaciones que no ponen el suyo. Sin configurarlo aquí se usa el del archivo del servidor.\n1. En Elastic Email crea un usuario SMTP y verifica el dominio del remitente con los registros SPF y DKIM que te indique.\n2. Pulsa «Llenar con Elastic Email», pega el usuario y la clave y escribe la dirección del remitente.\n3. «Probar y guardar» pide tu código del segundo factor y primero envía un correo de prueba a tu dirección: si no sale, no se guarda nada. La clave se guarda cifrada y no se vuelve a mostrar.\n4. Cada organización elige en Configuración › Correo si usa este correo (sale con su nombre), el suyo propio o solo registrar.\nSi algo falla: si la prueba falla, revisa el servidor, el puerto (Elastic Email usa 2525), el usuario y la clave; si los correos llegan a spam, faltan los registros SPF y DKIM del dominio."
+ },
+ {
+  "slug": "registro-y-prueba",
+  "title": "Registro de la empresa y prueba gratuita",
+  "cat": "Primeros pasos",
+  "aud": "todos",
+  "text": "Cómo una empresa nueva crea su cuenta de GestivaPro y qué pasa durante los 14 días de prueba.\n1. En la pantalla de ingreso, pulsa «Prueba gratis» y llena los datos de la empresa y de quien será su administrador.\n2. Llega un correo con un enlace: ábrelo para confirmar y activar la cuenta (la contraseña se elige en el formulario). Si no llega en unos minutos, revisa el correo no deseado.\n3. La prueba dura 14 días, sin tarjeta y sin cobros. Avisamos 3 días antes de que venza.\n4. Primeros pasos: activa tu segundo factor, invita a tu equipo en Configuración › Usuarios y crea tu primer proyecto desde una plantilla.\n5. Si la prueba vence sin pago, la cuenta queda en solo lectura: todo se ve y se puede exportar, pero no se crea nada nuevo.\nSi algo falla: si la pantalla dice que el registro todavía no está abierto, tu empresa necesita una invitación: pide al administrador de su cuenta que te invite."
+ },
+ {
+  "slug": "exportar-o-cerrar-cuenta",
+  "title": "Exportar los datos o cerrar la cuenta",
+  "cat": "Configuración",
+  "aud": "administrador",
+  "text": "Tus datos son tuyos: puedes llevártelos en cualquier momento y cerrar la cuenta con un plazo para arrepentirte.\n1. En Plan y pagos, «Exportar todo» descarga un ZIP con todas las tablas de la organización en JSON, las incidencias y los hallazgos en CSV y los archivos adjuntos. No incluye claves ni contraseñas.\n2. Se pide el código del segundo factor y la descarga queda en la bitácora. Guarda el ZIP en un lugar seguro.\n3. «Cerrar la cuenta» también pide el segundo factor. La cuenta queda en solo lectura, se detiene el cobro automático y se borra a los 30 días.\n4. Antes de esos 30 días puedes reactivarla. Te recomendamos exportar primero.\n5. Al borrarse, los informes de auditoría ya emitidos se siguen pudiendo verificar con su código QR.\nSi algo falla: una cuenta en solo lectura (prueba vencida o pago atrasado) también puede exportar todo."
+ },
+ {
+  "slug": "plan-y-pagos",
+  "title": "Plan, pagos y cuenta",
+  "cat": "Configuración",
+  "aud": "administrador",
+  "text": "Tu plan, cuánto usas de cada límite, cómo pagar, tus comprobantes SUNAT y la exportación o el cierre de la cuenta.\n1. La prueba dura 14 días sin tarjeta; te avisamos 3 días antes. Si vence sin pago, la cuenta queda en solo lectura: todo se ve, nada se crea.\n2. Elige el plan y cómo pagar: cobro automático cada mes o año, pago del periodo en Mercado Pago (tarjeta, Yape o saldo) o transferencia.\n3. Si al volver de Mercado Pago el plan no se activó, pulsa «Ya pagué, revisar».\n4. Al llegar al 80 % de un límite te avisamos; al 100 % solo se bloquea crear lo nuevo.\n5. Cuando la facturación electrónica está activa, cada pago trae su factura o boleta (PDF y XML) en «Pagos y comprobantes»; mientras no, dice «Se emitirá cuando se active la facturación electrónica».\n6. «Exportar todo» y «Cerrar la cuenta» piden el código del segundo factor. Una cuenta cerrada se borra a los 30 días y se puede reactivar antes.\nSi algo falla: para factura guarda primero el RUC en los datos de facturación; sin RUC se emite boleta."
+ },
+ {
+  "slug": "modo-interno",
+  "title": "Modo de la instalación: uso interno o SaaS",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "En uso interno la empresa supervisa sus propios proyectos con GestivaPro: el registro, la prueba gratuita, Plan y pagos, Negocio y planes y Cobros y facturación se ocultan y sus direcciones responden «no existe». No se borra nada.\n1. Entra a Plataforma › General y revisa el modo actual.\n2. Pulsa «Pasar a uso interno» (o «Pasar a SaaS») y escribe el código de tu app autenticadora.\n3. El menú y las pestañas cambian en el momento. Los cobros programados dejan de correr y ninguna cuenta queda en solo lectura.\n4. Para volver a vender, pasa a SaaS: los planes, pagos y comprobantes aparecen igual que antes.\n5. Desde la consola del servidor también se puede ver o cambiar: php artisan tfa:modo-plataforma interna.\nSi algo falla: si el código no es correcto o ya se usó, el modo no cambia y el intento queda en la bitácora. Espera el siguiente código de la app."
+ },
+ {
+  "slug": "plataforma",
+  "title": "Organizaciones y usuarios de la plataforma",
+  "cat": "Plataforma",
+  "aud": "superadministrador",
+  "text": "Administración de todas las organizaciones y cuentas del sistema.\n1. Crea una organización e invita a su primer administrador.\n2. Suspende una organización si deja de usar el servicio; sus datos se conservan.\n3. En Usuarios ves todas las cuentas y su segundo factor.\nSi algo falla: el superadministrador no entra a los datos de una organización: no existe «ingresar como». Los datos de los superadministradores tampoco se muestran: no aparecen en Usuarios ni en otras listas y, en las bitácoras, sus acciones salen como «Superadministrador»."
+ }
+]

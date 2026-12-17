@@ -38,6 +38,7 @@ export const GLOBAL_NAV: NavItem[] = [
   { kind: 'link', label: 'Dashboard', labelKey: 'menu.dashboard', to: '/', sprint: 'S5 (mínimo) y S8' },
   { kind: 'link', label: 'Mi trabajo', labelKey: 'menu.mi_trabajo', to: '/mi-trabajo', sprint: 'S2' },
   { kind: 'link', label: 'Proyectos', labelKey: 'menu.proyectos', to: '/proyectos', sprint: 'S2' },
+  { kind: 'link', label: 'Cartera', labelKey: 'menu.cartera', to: '/cartera', sprint: 'S48' },
   { kind: 'link', label: 'Notificaciones', labelKey: 'menu.notificaciones', to: '/notificaciones', sprint: 'S5 (básico) y S7b' },
   { kind: 'section', label: 'Planificación' },
   { kind: 'link', label: 'Hoja de ruta', labelKey: 'menu.hoja_de_ruta', to: '/hoja-de-ruta', sprint: 'S6' },

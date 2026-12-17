@@ -20,6 +20,16 @@ const HEIGHT = 820
 
 /** Acciones que dejan la pantalla lista antes de la captura (nunca muestran claves). */
 const PREPARE = {
+  // S48 (AYU-01): el panel «Consultas» con los artículos que encuentra para una pregunta.
+  async helpDrawer(page) {
+    await page.getByRole('button', { name: 'Consultas' }).click()
+    await page.getByLabel('Tu consulta').fill('¿Cómo importo un kit?')
+    await page.getByRole('button', { name: 'Buscar en la ayuda' }).click()
+    await page.getByText('Artículos que pueden servir').waitFor()
+  },
+  async usageCard(page) {
+    await page.getByText('Consumo por proyecto').scrollIntoViewIfNeeded()
+  },
   // S47 (KIT-04): abre el resultado del avance del kit de la demostración (CRM).
   async kitResult(page) {
     await page.getByRole('button', { name: 'Ver resultado' }).first().click()

@@ -73,7 +73,7 @@ const VERDICT: Record<string, [string, ChipTone]> = {
   cumple: ['Cumple', 'ok'], parcial: ['Cumple en parte', 'media'], no_visto: ['No se ve en el código', 'crit'], sin_codigo: ['Sin código vinculado', 'gris'],
   sin_evidencia: ['Sin evidencia', 'gris'], error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
 }
-export const STATUS: Record<string, [string, ChipTone]> = { en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
+export const STATUS: Record<string, [string, ChipTone]> = { en_tope: ['Detenida por tope', 'alta'], en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
 const SEVERITY: Record<string, ChipTone> = { critica: 'crit', alta: 'alta', media: 'media', baja: 'baja' }
 const SEVERITIES: [Severity, string][] = [['critica', 'Crítica'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]
 const SEV_LABEL: Record<string, string> = Object.fromEntries(SEVERITIES)
@@ -558,6 +558,8 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
         {d.independent === false && <Chip tone="alta">Revisión no independiente</Chip>}
         <span className="muted">{d.summary.provider ? `IA principal: ${d.main ? `${d.main.name} (otra IA independiente) · ` : ''}${d.summary.provider} ${d.summary.model ?? ''}` : ''}{reviewers ? ` · otras IA${d.summary.mode === 'paralelo' ? ' (en paralelo)' : ''}: ${reviewers}` : ''}{d.commit ? ` · commit ${d.commit}` : ''} · {n(d.tokens_used)} tokens</span>
         {live && canManage && <Button small onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/detener`)}>Detener</Button>}
+        {d.status === 'en_tope' && canManage && (d.kind === 'avance' || d.kind === 'kit') && <Button small variant="primary" onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/reanudar`)}>Reanudar</Button>}
+        {d.status === 'en_tope' && canManage && <Button small onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/detener`)}>Terminar aquí</Button>}
       </div>
       {d.kind === 'hallazgos' ? (
         <p className="muted vf-note">Las opiniones son lo que dice la IA, también las de las otras IA: revísalas antes de decidir. El hallazgo no cambia; su estado lo decide una persona en <Link to={`/proyectos/${project.key}/seguridad/hallazgos`}>Hallazgos</Link>. Un código preparado para engañarla podría hacer que un problema real parezca un falso positivo.</p>

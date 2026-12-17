@@ -108,7 +108,7 @@ class AiChatController extends Controller
         Cache::put($userKey, (int) Cache::get($userKey, 0) + 1, now()->endOfDay());
 
         try {
-            $this->budget->assertAvailable();
+            $this->budget->assertAvailable($project?->id);
             $result = $this->client->complete($provider, $system, "Conversación hasta ahora (responde al último mensaje de la persona):\n\n{$input}", 2500);
         } catch (QueryException $e) {
             report($e);

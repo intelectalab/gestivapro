@@ -48,7 +48,7 @@ class Assistant
             throw new RuntimeException("Se llegó al límite de {$provider->daily_limit} consultas de hoy para la organización.");
         }
         $budget = app(AiBudget::class);
-        $budget->assertAvailable();
+        $budget->assertAvailable($finding->project_id);
         Cache::put($key, $used + 1, now()->endOfDay());
 
         $prompt = $this->prompt($finding);

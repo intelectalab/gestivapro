@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { AppShell } from '../layout/AppShell'
 import { useSession } from '../lib/session'
+import { Button } from '../components/ui'
 import { CATEGORIES, gotoFor, searchArticles, visibleArticles } from './articles'
+import { openHelp } from './openHelp'
 import './help.css'
 
 /** Centro de ayuda: índice por categoría con buscador y el artículo elegido. */
@@ -89,6 +91,7 @@ export function HelpPage() {
             <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
               Este artículo se abre también con el botón «?» de su pantalla.
             </p>
+            <div className="help-otra"><Button small onClick={() => openHelp()}>¿Tienes otra duda?</Button></div>
           </article>
         )}
       </div>

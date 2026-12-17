@@ -10,6 +10,7 @@ import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { ConfigLayout } from '../config/ConfigLayout'
+import { PortfolioWidget } from './PortfolioBoardPage'
 import { dmy, LIGHT_SHORT, type Light } from './shared'
 import './delivery.css'
 
@@ -233,6 +234,7 @@ export function HomeDashboard() {
           </Link>
         )}
       </section>
+      {me?.organization && <PortfolioWidget />}
       {me?.organization && !data && <LoadState loading={page.loading} error={page.error} onRetry={() => void page.reload()} />}
       {me?.organization && data && current.order.map((w, n) => {
         const hidden = current.hidden.includes(w)

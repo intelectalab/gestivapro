@@ -260,7 +260,7 @@ class Verification
             $note = isset($scope['note']) ? self::clean(Str::limit(trim((string) $scope['note']), self::MAX_NOTE, '')) : '';
             $scope['note'] = $note !== '' ? $note : null;
         }
-        $this->budget->assertAvailable();
+        $this->budget->assertAvailable($project->id);
 
         return DB::transaction(fn () => $this->startLocked($project, $kind, $scope, $user, $provider, $reviewers));
     }
@@ -311,6 +311,7 @@ class Verification
         if ($cap > 0 && $this->budget->usedThisMonth() + $estimate['tokens'] > $cap) {
             throw new RuntimeException('La estimación ('.number_format($estimate['tokens'], 0, ',', '.').' tokens) pasaría el tope mensual de IA de la organización. Elige un alcance menor o pide al Administrador que suba el tope.');
         }
+        $this->budget->assertEstimateFits($project->id, (int) $estimate['tokens']);
 
         $verification = new AiVerification([
             'project_id' => $project->id, 'kind' => $kind, 'status' => 'en_cola', 'scope' => $scope, 'requested_by' => $user->id,
@@ -395,7 +396,7 @@ class Verification
         $issue = Issue::with('project')->find($item->issue_id);
         try {
             $provider = $this->mainProvider($verification);
-            $this->budget->assertAvailable();
+            $this->budget->assertAvailable($verification->project_id);
             $this->assertWithinEstimate($verification);
             if (! $issue) {
                 throw new RuntimeException('La incidencia ya no existe.');
@@ -410,6 +411,10 @@ class Verification
                 throw new RuntimeException('La respuesta de la IA no tenía el formato pedido: se descartó.');
             }
             $item->forceFill(['verdict' => $parsed['verdict'], 'criteria' => $parsed['criteria'], 'note' => $parsed['note']])->save();
+        } catch (ProjectCapReached $e) {
+            $this->stopForCap($verification, $e->getMessage()); // la incidencia queda pendiente: se revisa al reanudar
+
+            return;
         } catch (Throwable $e) {
             $item->forceFill(['verdict' => 'error', 'note' => Str::limit(self::safeMessage($e) ?? 'No se pudo verificar esta incidencia.', 480)])->save();
         }
@@ -558,7 +563,7 @@ class Verification
         }
         try {
             $provider = $this->mainProvider($verification);
-            $this->budget->assertAvailable();
+            $this->budget->assertAvailable($verification->project_id);
             $this->assertWithinEstimate($verification);
             $screens = ($verification->scope['focus'] ?? null) === 'pantallas';
             $requirements = $screens ? collect() : $this->requirements($verification->project);
@@ -589,6 +594,10 @@ class Verification
                 $rows[] = $finding;
             }
             $this->secondOpinion($verification, $input, $rows, "Parte {$index}");
+        } catch (ProjectCapReached $e) {
+            $this->stopForCap($verification, $e->getMessage());
+
+            return;
         } catch (Throwable $e) {
             $this->partError($verification, "Parte {$index}: ".Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
         }
@@ -605,7 +614,7 @@ class Verification
         }
         try {
             $provider = $this->mainProvider($verification);
-            $this->budget->assertAvailable();
+            $this->budget->assertAvailable($verification->project_id);
             $this->assertWithinEstimate($verification);
             $findings = Finding::where('project_id', $verification->project_id)->whereIn('id', $findingIds)->orderBy('id')->get()->keyBy('id');
             if ($findings->isEmpty()) {
@@ -633,6 +642,10 @@ class Verification
                 $rows[] = $row;
             }
             $this->secondOpinion($verification, $input, $rows, "Grupo {$index}");
+        } catch (ProjectCapReached $e) {
+            $this->stopForCap($verification, $e->getMessage());
+
+            return;
         } catch (Throwable $e) {
             $this->partError($verification, "Grupo {$index}: ".Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
         }
@@ -715,7 +728,7 @@ class Verification
             }
             try {
                 CrossReview::assertReady($p);
-                $this->budget->assertAvailable();
+                $this->budget->assertAvailable($verification->project_id);
                 $this->assertWithinEstimate($verification);
                 $answer = $cross->ask($p['provider'], $input, $lines, $ids);
                 $this->record($p['provider'], $verification, $answer['template'], $answer['input'], $answer['result'], $answer['valid'] ? 'ok' : 'descartada');
@@ -752,7 +765,7 @@ class Verification
         foreach ($participants as $p) {
             try {
                 CrossReview::assertReady($p);
-                $this->budget->assertAvailable();
+                $this->budget->assertAvailable($verification->project_id);
                 $this->assertWithinEstimate($verification);
                 $result = $this->client->complete($p['provider'], $template, $input, 6000);
                 $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $result['text']) ?? $result['text']), true);
@@ -804,7 +817,7 @@ class Verification
             }
             try {
                 CrossReview::assertReady($p);
-                $this->budget->assertAvailable();
+                $this->budget->assertAvailable($verification->project_id);
                 $this->assertWithinEstimate($verification);
                 $lines = array_map(fn ($i) => CrossReview::line($rows[$i]->only(['finding_id', 'severity', 'file', 'line', 'ai_verdict']), (string) $rows[$i]->evidence), $mine);
                 $answer = $cross->ask($p['provider'], $input, $lines);
@@ -842,7 +855,7 @@ class Verification
         foreach ($participants as $p) {
             try {
                 CrossReview::assertReady($p);
-                $this->budget->assertAvailable();
+                $this->budget->assertAvailable($verification->project_id);
                 $this->assertWithinEstimate($verification);
                 $result = $this->client->complete($p['provider'], $template, $input, 5000);
                 $parsed = $this->parseFindings($result['text'], $findings);
@@ -1012,6 +1025,55 @@ class Verification
     {
         AiVerification::whereKey($verification->id)->increment('parts_done');
         $this->maybeFinish($verification->fresh());
+    }
+
+    /**
+     * S48 (IAJ-03, RN-235): el proyecto llegó a su tope propio. La corrida queda «Detenida por tope» con lo que alcanzó a
+     * revisar; lo pendiente no se marca como error. Si había un runner trabajando, se le pide que pare.
+     */
+    public function stopForCap(AiVerification $verification, string $message): void
+    {
+        $updated = AiVerification::whereKey($verification->id)->where('status', 'corriendo')->update(['status' => 'en_tope', 'error' => Str::limit($message, 490)]);
+        if ($updated && $verification->scan_job_id && ($job = ScanJob::find($verification->scan_job_id)) && in_array($job->status, ['en_cola', 'corriendo'], true)) {
+            $job->status === 'en_cola'
+                ? $job->forceFill(['status' => 'cancelado', 'error' => 'Detenido por el tope de IA del proyecto.', 'finished_at' => now()])->save()
+                : $job->forceFill(['stop_requested_at' => now()])->save();
+        }
+        if ($updated) {
+            Activities::log($verification->project, null, 'ai.verification', self::label($verification->kind, (array) $verification->scope).': detenida por el tope de IA del proyecto');
+        }
+    }
+
+    /**
+     * S48 (IAJ-03): reanuda una corrida detenida por tope cuando ya hay tope disponible. Las que van por incidencia o por
+     * historia siguen con lo pendiente; la revisión completa y la de hallazgos no guardan su material y se corren de nuevo.
+     */
+    public function resume(AiVerification $run, User $user): void
+    {
+        if ($run->status !== 'en_tope') {
+            throw new RuntimeException('Solo se reanuda una corrida detenida por el tope de IA.');
+        }
+        if (! in_array($run->kind, ['avance', 'kit'], true)) {
+            throw new RuntimeException('Este análisis no guarda el material para seguir: córrelo de nuevo desde su pestaña.');
+        }
+        $this->budget->assertAvailable($run->project_id);
+        DB::transaction(function () use ($run, $user): void {
+            $locked = AiVerification::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'en_tope') {
+                return;
+            }
+            $pending = AiVerificationItem::where('verification_id', $run->id)->where('verdict', 'pendiente')->get();
+            $locked->forceFill(['status' => 'corriendo', 'error' => null])->save();
+            if ($run->kind === 'kit') {
+                app(KitProgress::class)->resume($locked, $pending, $user);
+            } else {
+                foreach ($pending as $item) {
+                    VerifyIssueProgress::dispatch($locked->org_id, $item->id)->onConnection(self::connection())->onQueue('ia')->afterCommit();
+                }
+            }
+            Activities::log($locked->project, null, 'ai.verification', self::label($locked->kind, (array) $locked->scope).": reanudada por {$user->name} ({$pending->count()} pendientes)");
+        });
+        $this->finishIfDone(AiVerification::findOrFail($run->id));
     }
 
     /** S47: revisa si la corrida ya terminó (por ejemplo, cuando el runner avisa que no entrega más). */

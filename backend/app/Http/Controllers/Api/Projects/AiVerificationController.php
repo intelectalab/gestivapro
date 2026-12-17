@@ -154,7 +154,7 @@ class AiVerificationController extends ProjectBaseController
             'hallazgos' => $this->authorizeFindingsRun($project),
             default => $this->authorizeProgressRun($project),
         };
-        if (! $run->isOpen()) {
+        if (! $run->isOpen() && $run->status !== 'en_tope') {
             return response()->json(['message' => 'Esa verificación ya terminó.'], 422);
         }
         $run->forceFill(['status' => 'cancelado', 'error' => 'Detenida por '.$request->user()->name.'.', 'finished_at' => now()])->save();
@@ -166,6 +166,25 @@ class AiVerificationController extends ProjectBaseController
         $audit->record('ai.verification_cancel', "Detuvo una verificación con IA de {$project->key}", $run);
 
         return response()->json(['message' => 'Verificación detenida. Lo ya revisado se conserva.']);
+    }
+
+    /** S48 (IAJ-03): reanuda una corrida detenida por el tope de IA del proyecto, cuando ya hay tope disponible. */
+    public function resume(Request $request, Project $project, int $verification, Verification $service, AuditLogger $audit): JsonResponse
+    {
+        $run = AiVerification::where('project_id', $project->id)->findOrFail($verification);
+        match ($run->kind) {
+            'completa' => $this->authorizeChange($project, 'manage'),
+            'hallazgos' => $this->authorizeFindingsRun($project),
+            default => $this->authorizeProgressRun($project),
+        };
+        try {
+            $service->resume($run, $request->user());
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        $audit->record('ai.verification_resume', "Reanudó una verificación con IA de {$project->key} detenida por el tope", $run);
+
+        return response()->json(['message' => 'Reanudada: sigue con lo que faltaba revisar.']);
     }
 
     /** B: «Revisado, está bien» o «Reabrir» (la incidencia vuelve a un estado en curso, con las reglas del flujo). */

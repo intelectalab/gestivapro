@@ -8,6 +8,7 @@ import { NoticeBell } from '../pages/delivery/NoticeBell'
 import { NewProjectButton } from '../pages/projects/NewProjectModal'
 import { PlanBanner } from '../pages/billing/PlanBanner'
 import { AiChatDrawer } from '../components/AiChatDrawer'
+import { HelpDrawer } from '../help/HelpDrawer'
 import { initials, useSession } from '../lib/session'
 import { useAppearance, useLabel } from '../lib/useAppearance'
 import { useAuditAccess } from '../lib/audits'
@@ -149,6 +150,7 @@ export function AppShell({ crumb, title, actions, search, tabs, hero, nav, navCo
           {search ?? <GlobalSearch />}
           <span className="tf-actions">{actions ?? <NewProjectButton />}</span>
           <AiChatDrawer />
+          <HelpDrawer />
           <HelpButton />
           <ThemeToggle />
           <NoticeBell />

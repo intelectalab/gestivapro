@@ -7,6 +7,7 @@ import type { Appearance } from '../../lib/appearance'
 import { applyAppearance } from '../../lib/appearance'
 import { notifyAppearanceChanged, useAppearance } from '../../lib/useAppearance'
 import { useSubmit } from '../../lib/useSubmit'
+import { HelpRespondersCard } from '../../help/QueriesPages'
 import { ConfigLayout } from './ConfigLayout'
 import { LogoColors } from './LogoColors'
 
@@ -64,7 +65,12 @@ function SaveRow({ form, onSave, label = 'Guardar' }: { form: ReturnType<typeof 
 
 /** Configuración · General: datos de la organización. */
 export function GeneralPage() {
-  return <WithSettings title="General" intro="Datos de la organización." form={GeneralForm} />
+  return <WithSettings title="General" intro="Datos de la organización." form={GeneralFormWithResponders} />
+}
+
+/** S48 (AYU-03): debajo de los datos, quiénes responden las consultas a una persona. */
+function GeneralFormWithResponders(props: FormProps) {
+  return <><GeneralForm {...props} /><HelpRespondersCard /></>
 }
 
 function GeneralForm({ data }: FormProps) {

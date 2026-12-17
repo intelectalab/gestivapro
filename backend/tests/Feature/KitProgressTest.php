@@ -52,6 +52,9 @@ class KitProgressTest extends TestCase
     /** @var list<string> */
     private array $calls = [];
 
+    /** S48: tokens de entrada que dice usar la IA simulada en cada llamada. */
+    private int $inputTokens = 900;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -85,7 +88,7 @@ class KitProgressTest extends TestCase
             if (str_contains($url, 'api.anthropic.com')) {
                 $this->calls[] = 'anthropic';
 
-                return Http::response(['content' => [['type' => 'text', 'text' => $this->claude]], 'usage' => ['input_tokens' => 900, 'output_tokens' => 100]]);
+                return Http::response(['content' => [['type' => 'text', 'text' => $this->claude]], 'usage' => ['input_tokens' => $this->inputTokens, 'output_tokens' => 100]]);
             }
             if (str_contains($url, 'api.openai.com') || str_contains($url, 'openrouter.ai')) {
                 $this->calls[] = str_contains($url, 'openrouter') ? 'openrouter' : 'openai';
@@ -234,6 +237,79 @@ class KitProgressTest extends TestCase
         $this->get("/api/proyectos/GPR/verificacion-ia/{$id}/informe.pdf", ['Accept' => 'application/json'])->assertNotFound();
         $this->postJson("/api/proyectos/GPR/verificacion-ia/items/{$item}/acuerdo", ['agreement' => 'de_acuerdo'])->assertNotFound();
         $this->assertSame(1, $this->asSystem(fn () => AiVerification::count()));
+    }
+
+    /** S48 (IAJ-03, RN-235): tope propio del proyecto, dentro del de la organización; al llegar se detiene y se reanuda. */
+    public function test_a_project_cap_stops_only_its_runs_and_they_resume_when_raised(): void
+    {
+        // TEC-02 también tiene código vinculado: dos historias gastan IA.
+        $this->asSystem(fn () => IssueCodeLink::forceCreate(['org_id' => $this->org->id, 'issue_id' => Issue::where('kit_code', 'TEC-02')->value('id'), 'pull_request_id' => RepoPullRequest::where('number', 12)->value('id')]));
+        $this->claude = $this->answer('hecho');
+
+        // Solo el Administrador pone el tope, y nunca más alto que el de la organización.
+        $this->putJson('/api/org/ia/consumo/GPR', ['monthly_tokens' => 50000])->assertForbidden();
+        $this->actingInOrg($this->admin, $this->org);
+        $this->putJson('/api/org/ia/consumo/GPR', ['monthly_tokens' => 9_000_000])->assertStatus(422)->assertJsonValidationErrors('monthly_tokens');
+        $this->putJson('/api/org/ia/consumo/GPR', ['monthly_tokens' => 2000])->assertOk();
+
+        // La estimación no cabe en el tope del proyecto: no corre.
+        $this->actingInOrg($this->leader, $this->org);
+        $this->postJson('/api/proyectos/GPR/verificacion-ia', ['kind' => 'kit', 'scope' => [], 'confirm' => true])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'tope mensual de IA del proyecto'));
+
+        // Cabe, pero la primera historia gasta más de lo estimado: la segunda queda pendiente y la corrida «Detenida por tope».
+        $estimate = (int) $this->postJson('/api/proyectos/GPR/verificacion-ia/estimar', ['kind' => 'kit', 'scope' => []])->json('data.tokens');
+        $this->actingInOrg($this->admin, $this->org)->putJson('/api/org/ia/consumo/GPR', ['monthly_tokens' => $estimate + 1000])->assertOk();
+        $this->inputTokens = $estimate + 5000;
+        $this->actingInOrg($this->leader, $this->org);
+        $id = $this->postJson('/api/proyectos/GPR/verificacion-ia', ['kind' => 'kit', 'scope' => [], 'confirm' => true])->assertCreated()->json('data.id');
+        $run = $this->getJson("/api/proyectos/GPR/verificacion-ia/{$id}")->json('data');
+        $this->assertSame('en_tope', $run['status']);
+        $this->assertStringContainsString('tope', $run['error']);
+        $this->assertSame(1, collect($run['items'])->where('verdict', 'pendiente')->count());
+        $this->assertCount(1, $this->calls);
+        $this->postJson("/api/proyectos/GPR/verificacion-ia/{$id}/reanudar")->assertStatus(422); // todavía sin tope disponible
+
+        // El líder recibió el aviso del 80 %; el Administrador ve el consumo y sube el tope; se reanuda y termina.
+        $this->assertTrue($this->asSystem(fn () => DB::table('notices')->where('user_id', $this->leader->id)->where('title', 'like', 'GPR usó el 80 %%')->exists()));
+        $this->actingInOrg($this->admin, $this->org);
+        $usage = $this->getJson('/api/org/ia/consumo')->assertOk()->json('data');
+        $gpr = collect($usage['projects'])->firstWhere('key', 'GPR');
+        $this->assertSame($estimate + 1000, $gpr['cap']);
+        $this->assertGreaterThan($estimate, $gpr['tokens']);
+        $this->assertSame('anthropic', $gpr['by_ai'][0]['provider']);
+        $this->putJson('/api/org/ia/consumo/GPR', ['monthly_tokens' => null])->assertOk();
+        $this->inputTokens = 900;
+        $this->actingInOrg($this->leader, $this->org)->postJson("/api/proyectos/GPR/verificacion-ia/{$id}/reanudar")->assertOk();
+        $this->assertSame('terminado', $this->getJson("/api/proyectos/GPR/verificacion-ia/{$id}")->json('data.status'));
+        $this->assertCount(2, $this->calls);
+    }
+
+    /** S48 (CAR-01, RN-236): la cartera junta cada proyecto que la persona ve, con cifras que llevan a su pantalla. */
+    public function test_the_portfolio_board_shows_kit_progress_risk_and_only_visible_projects(): void
+    {
+        $this->claude = $this->answer('hecho');
+        $this->postJson('/api/proyectos/GPR/verificacion-ia', ['kind' => 'kit', 'scope' => [], 'confirm' => true])->assertCreated();
+        $this->postJson('/api/proyectos', ['name' => 'Otro interno', 'key' => 'OTR', 'template' => 'kanban', 'lifecycle' => 'agil', 'visibility' => 'privado'])->assertCreated();
+
+        $rows = collect($this->getJson('/api/cartera')->assertOk()->json('data.rows'))->keyBy('key');
+        $this->assertEqualsCanonicalizing(['GPR', 'OTR'], $rows->keys()->all());
+        $gpr = $rows['GPR'];
+        $this->assertSame(5, $gpr['kit']['stories']);
+        $this->assertSame(20, $gpr['kit']['pct'], '1 de 5 historias hechas');
+        $this->assertTrue($gpr['kit']['independent']);
+        $this->assertSame('/proyectos/GPR/verificacion-ia?tab=kit', $gpr['kit']['link']);
+        $this->assertGreaterThan(0, $gpr['ai']['tokens']);
+        $this->assertTrue($gpr['activity']['repo']);
+        $this->assertSame(['stories' => 0], $rows['OTR']['kit']);
+        $this->assertFalse($rows['OTR']['activity']['repo']);
+        $this->assertCount(1, $this->getJson('/api/cartera?limit=1')->json('data.rows'));
+
+        // Una persona de la organización sin acceso al proyecto privado no lo ve; otra organización tampoco.
+        $member = $this->makeMember($this->org, 'usuario');
+        $this->assertSame([], $this->actingInOrg($member, $this->org)->getJson('/api/cartera')->assertOk()->json('data.rows'));
+        $other = $this->makeOrg('andina');
+        $outsider = $this->withMfa($this->makeMember($other, 'admin'));
+        $this->assertSame([], $this->actingInOrg($outsider, $other)->getJson('/api/cartera')->assertOk()->json('data.rows'));
     }
 
     /** Corre un avance del kit con el runner: TEC-01 trae el archivo dado y TEC-02 nada; las demás no llegan. */

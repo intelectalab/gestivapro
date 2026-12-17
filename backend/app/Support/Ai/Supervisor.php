@@ -68,7 +68,7 @@ class Supervisor
     public function review(Delivery $delivery, ?User $user): int
     {
         $provider = self::provider('supervisor');
-        $this->budget->assertAvailable();
+        $this->budget->assertAvailable($delivery->project_id);
         if (! $delivery->head_sha || ! $delivery->pr_number) {
             throw new RuntimeException('El supervisor revisa pull requests con su commit.');
         }
@@ -152,7 +152,7 @@ class Supervisor
                 }
                 try {
                     CrossReview::assertReady($p);
-                    $this->budget->assertAvailable();
+                    $this->budget->assertAvailable($delivery->project_id);
                     $result = $this->client->complete($p['provider'], $template, $input, 6000);
                     [$valid] = $this->validate($result['text']);
                     $this->recordCross($p['provider'], $delivery, $template, $input, $result, $valid === null ? 'descartada' : 'ok');
@@ -199,7 +199,7 @@ class Supervisor
             }
             try {
                 CrossReview::assertReady($p);
-                $this->budget->assertAvailable();
+                $this->budget->assertAvailable($delivery->project_id);
                 $lines = array_map(fn ($i) => CrossReview::line($rows[$i]->only(['severity', 'file', 'line']), (string) $rows[$i]->evidence), $mine);
                 $answer = $cross->ask($p['provider'], $input, $lines);
                 $this->recordCross($p['provider'], $delivery, $answer['template'], $answer['input'], $answer['result'], $answer['valid'] ? 'ok' : 'descartada');
@@ -308,7 +308,7 @@ class Supervisor
     public function proposeCases(Issue $issue, User $user): int
     {
         $provider = self::provider('pruebas');
-        $this->budget->assertAvailable();
+        $this->budget->assertAvailable($issue->project_id);
         $criteria = AcceptanceCriterion::where('issue_id', $issue->id)->whereNull('retired_at')->orderBy('position')->get();
         $template = (string) file_get_contents(resource_path('prompts/casos_v1.md'));
         $input = "Historia {$issue->project->key}-{$issue->number}: {$issue->title}\n\n".ResultParser::maskPersonalData(ResultParser::redactText(Str::limit((string) $issue->description, 4000)))

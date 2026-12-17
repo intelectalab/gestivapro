@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AiChatController;
 use App\Http\Controllers\Api\AiReviewersController;
 use App\Http\Controllers\Api\AiSettingsController;
+use App\Http\Controllers\Api\AiUsageController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\Api\CiUploadController;
 use App\Http\Controllers\Api\CommsController;
 use App\Http\Controllers\Api\DefectController;
 use App\Http\Controllers\Api\GitHubWebhookController;
+use App\Http\Controllers\Api\HelpController;
+use App\Http\Controllers\Api\HelpQueriesController;
 use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\OpsController;
@@ -25,6 +28,7 @@ use App\Http\Controllers\Api\PlatformMailController;
 use App\Http\Controllers\Api\PlatformModeController;
 use App\Http\Controllers\Api\PlatformPaymentsController;
 use App\Http\Controllers\Api\PlatformWatchController;
+use App\Http\Controllers\Api\PortfolioBoardController;
 use App\Http\Controllers\Api\Projects\AiAppSecController;
 use App\Http\Controllers\Api\Projects\AiController;
 use App\Http\Controllers\Api\Projects\AiSupervisorController;
@@ -182,6 +186,12 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::put('/ia/revisores/{reviewer}', [AiReviewersController::class, 'update'])->whereNumber('reviewer')->middleware('throttle:20,1')->name('api.org.ai_reviewers.update');
                 Route::delete('/ia/revisores/{reviewer}', [AiReviewersController::class, 'destroy'])->whereNumber('reviewer')->name('api.org.ai_reviewers.destroy');
                 Route::put('/ia/tope', [AiSettingsController::class, 'budget'])->name('api.org.ai_settings.budget');
+                // S48 (AYU-03) · Quiénes responden las consultas a una persona
+                Route::get('/consultas/responsables', [HelpQueriesController::class, 'responders'])->name('api.org.help_responders');
+                Route::put('/consultas/responsables', [HelpQueriesController::class, 'updateResponders'])->name('api.org.help_responders.update');
+                // S48 (IAJ-03) · Consumo de IA por proyecto y tope propio de cada proyecto
+                Route::get('/ia/consumo', [AiUsageController::class, 'index'])->name('api.org.ai_usage');
+                Route::put('/ia/consumo/{project}', [AiUsageController::class, 'updateCap'])->name('api.org.ai_usage.cap');
                 Route::post('/ia/probar', [AiSettingsController::class, 'test'])->middleware('throttle:10,1')->name('api.org.ai_settings.test');
                 Route::put('/ia/supervisor-otras', [AiSettingsController::class, 'supervisorCrossUpdate'])->middleware('throttle:20,1')->name('api.org.ai_settings.supervisor_cross');
                 Route::put('/ia/{usage}', [AiSettingsController::class, 'update'])->whereIn('usage', array_keys(AiProvider::USAGES))->name('api.org.ai_settings.update');
@@ -233,6 +243,15 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
 
             // S38-7 · Chat con la IA del asistente: dentro de la organización, solo sobre proyectos a los que la persona tiene acceso.
             Route::get('/ia/estado', [AiChatController::class, 'status'])->middleware('throttle:60,1')->name('api.ia.status');
+            // S48 (AYU-01, AYU-03) · Consultas: ayuda con los artículos (con o sin IA) y preguntar a una persona
+            Route::get('/ayuda/estado', [HelpController::class, 'status'])->name('api.help.status');
+            Route::post('/ayuda/consulta', [HelpController::class, 'ask'])->middleware('throttle:20,1')->name('api.help.ask');
+            Route::get('/ayuda/consultas', [HelpQueriesController::class, 'index'])->name('api.help.queries');
+            Route::post('/ayuda/consultas', [HelpQueriesController::class, 'store'])->middleware('throttle:10,1')->name('api.help.queries.store');
+            Route::get('/ayuda/consultas/{query}', [HelpQueriesController::class, 'show'])->whereNumber('query')->name('api.help.queries.show');
+            Route::post('/ayuda/consultas/{query}/mensajes', [HelpQueriesController::class, 'reply'])->whereNumber('query')->middleware('throttle:30,1')->name('api.help.queries.reply');
+            Route::post('/ayuda/consultas/{query}/cerrar', [HelpQueriesController::class, 'close'])->whereNumber('query')->name('api.help.queries.close');
+            Route::get('/ayuda/articulos-por-escribir', [HelpQueriesController::class, 'missing'])->name('api.help.missing');
             Route::post('/ia/chat', [AiChatController::class, 'chat'])->middleware('throttle:20,1')->name('api.ia.chat');
 
             // S8 · Reportes, exportaciones, envíos programados y dashboards
@@ -337,6 +356,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
             Route::get('/entregas', [HomeController::class, 'semaphore'])->name('api.semaphore');
             Route::get('/expedientes', [HomeController::class, 'deliveries'])->name('api.deliveries.all');
             Route::get('/calidad', [QualityController::class, 'index'])->name('api.quality');
+            // S48 (CAR-01) · Cartera: todos los proyectos que la persona ve, ordenados por riesgo
+            Route::get('/cartera', [PortfolioBoardController::class, 'index'])->name('api.portfolio_board');
             Route::get('/avisos', [HomeController::class, 'notices'])->name('api.notices');
             Route::post('/avisos/leidos', [HomeController::class, 'readAllNotices'])->name('api.notices.read_all');
             Route::post('/avisos/{notice}/leido', [HomeController::class, 'readNotice'])->whereNumber('notice')->name('api.notices.read');
@@ -514,6 +535,7 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::post('/verificacion-ia', [AiVerificationController::class, 'store'])->middleware('throttle:6,1')->name('api.verification.store');
                 Route::get('/verificacion-ia/{verification}', [AiVerificationController::class, 'show'])->whereNumber('verification')->name('api.verification.show');
                 Route::post('/verificacion-ia/{verification}/detener', [AiVerificationController::class, 'cancel'])->whereNumber('verification')->name('api.verification.cancel');
+                Route::post('/verificacion-ia/{verification}/reanudar', [AiVerificationController::class, 'resume'])->whereNumber('verification')->middleware('throttle:10,1')->name('api.verification.resume');
                 Route::post('/verificacion-ia/items/{item}/revision', [AiVerificationController::class, 'reviewItem'])->whereNumber('item')->name('api.verification.item');
                 // S47 (KIT-04, KIT-05) · De acuerdo / No de acuerdo e informe del avance del kit
                 Route::post('/verificacion-ia/items/{item}/acuerdo', [AiVerificationController::class, 'agreeItem'])->whereNumber('item')->middleware('throttle:60,1')->name('api.verification.agreement');

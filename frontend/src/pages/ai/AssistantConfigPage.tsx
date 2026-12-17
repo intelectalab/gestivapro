@@ -7,6 +7,7 @@ import { useApi } from '../../lib/useApi'
 import { useSubmit } from '../../lib/useSubmit'
 import { ConfigLayout } from '../config/ConfigLayout'
 import { ModelPicker } from './ModelPicker'
+import { ProjectUsageCard } from './ProjectUsageCard'
 import { MODE_LABEL, choiceBody, initialChoice, type Catalog, type CrossMode } from './modelCost'
 import './ai.css'
 
@@ -71,6 +72,7 @@ export function AssistantConfigPage() {
               </ul>
             </Card>
           </div>
+          <ProjectUsageCard />
         </>
       )}
     </ConfigLayout>

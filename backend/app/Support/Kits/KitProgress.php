@@ -19,6 +19,7 @@ use App\Models\Version;
 use App\Support\Ai\AiBudget;
 use App\Support\Ai\AiClient;
 use App\Support\Ai\CrossReview;
+use App\Support\Ai\ProjectCapReached;
 use App\Support\Ai\Verification;
 use App\Support\Security\ResultParser;
 use App\Support\Tenancy\OrgContext;
@@ -171,15 +172,7 @@ class KitProgress
         $run->forceFill(['status' => 'corriendo', 'parts_total' => $stories->count(), 'parts_done' => $done, 'started_at' => now(), 'runner_done' => ! $runner])->save();
 
         if ($runner) {
-            $asset = SecAsset::where('project_id', $project->id)->findOrFail((int) $scope['asset_id']);
-            $job = new ScanJob([
-                'project_id' => $project->id, 'asset_id' => $asset->id, 'source' => 'manual', 'status' => 'en_cola', 'scope' => 'revision',
-                'engines' => ['kit_ia'], 'timeout_min' => 60, 'requested_by' => $user->id, 'branch' => $asset->branch ?: null, 'queued_at' => now(),
-            ]);
-            $job->org_id = $run->org_id;
-            $job->appendLog("En cola (avance del kit con IA, pedido por {$user->name}) · lo toma un runner de código ".self::RUNNER_VERSION.' o más nuevo');
-            $job->save();
-            $run->forceFill(['scan_job_id' => $job->id, 'scope' => $run->scope + ['stories' => $payload]])->save();
+            $this->runnerJob($run, (int) $scope['asset_id'], $payload, $user);
         }
         foreach ($toAi as $itemId) {
             VerifyKitStory::dispatch($run->org_id, $itemId, null)->onConnection(Verification::connection())->onQueue('ia')->afterCommit();
@@ -188,6 +181,52 @@ class KitProgress
             $run->forceFill(['status' => 'terminado', 'finished_at' => now()])->save();
             $this->verification->summarize($run);
         }
+    }
+
+    /**
+     * S48 (IAJ-03): sigue una corrida detenida por tope con sus historias pendientes (con runner, se vuelve a buscar su
+     * evidencia, que no se guarda).
+     *
+     * @param  Collection<int, AiVerificationItem>  $pending
+     */
+    public function resume(AiVerification $run, Collection $pending, User $user): void
+    {
+        if ($pending->isEmpty()) {
+            $run->forceFill(['runner_done' => true])->save();
+
+            return;
+        }
+        if (($run->scope['evidence'] ?? null) !== 'runner') {
+            foreach ($pending as $item) {
+                VerifyKitStory::dispatch($run->org_id, $item->id, null)->onConnection(Verification::connection())->onQueue('ia')->afterCommit();
+            }
+
+            return;
+        }
+        $stories = Issue::with('criteria')->whereIn('id', $pending->pluck('issue_id'))->get()->keyBy('id');
+        $payload = [];
+        foreach ($pending as $item) {
+            $item->forceFill(['evidence_hash' => null, 'evidence_files' => null])->save();
+            if ($story = $stories[$item->issue_id] ?? null) {
+                $payload[] = ['item_id' => $item->id, 'code' => (string) $story->kit_code, 'terms' => self::terms($story)];
+            }
+        }
+        $run->forceFill(['runner_done' => false])->save();
+        $this->runnerJob($run, (int) $run->scope['asset_id'], $payload, $user);
+    }
+
+    /** Pone en cola el trabajo del runner que busca la evidencia de estas historias. */
+    private function runnerJob(AiVerification $run, int $assetId, array $payload, User $user): void
+    {
+        $asset = SecAsset::where('project_id', $run->project_id)->findOrFail($assetId);
+        $job = new ScanJob([
+            'project_id' => $run->project_id, 'asset_id' => $asset->id, 'source' => 'manual', 'status' => 'en_cola', 'scope' => 'revision',
+            'engines' => ['kit_ia'], 'timeout_min' => 60, 'requested_by' => $user->id, 'branch' => $asset->branch ?: null, 'queued_at' => now(),
+        ]);
+        $job->org_id = $run->org_id;
+        $job->appendLog("En cola (avance del kit con IA, pedido por {$user->name}) · lo toma un runner de código ".self::RUNNER_VERSION.' o más nuevo');
+        $job->save();
+        $run->forceFill(['scan_job_id' => $job->id, 'scope' => array_merge((array) $run->scope, ['stories' => $payload])])->save();
     }
 
     /**
@@ -287,12 +326,14 @@ class KitProgress
             foreach ($participants as $p) {
                 try {
                     CrossReview::assertReady($p);
-                    $this->budget->assertAvailable();
+                    $this->budget->assertAvailable($run->project_id);
                     $this->verification->assertWithinEstimate($run);
                     $result = $this->client->complete($p['provider'], $template, $input, 4000);
                     $parsed = $this->parse($result['text'], $texts);
                     $this->verification->record($p['provider'], $run, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
                     $parsed === null ? $errors[] = "{$p['label']['name']}: la respuesta no tenía el formato pedido" : $answers[$p['key']] = $parsed + ['label' => $p['label']];
+                } catch (ProjectCapReached $e) {
+                    throw $e;
                 } catch (Throwable $e) {
                     if ($p['key'] === 'p' && count($participants) === 1) {
                         throw $e;
@@ -306,6 +347,12 @@ class KitProgress
             $final = $this->combine($answers, $texts);
             $note = trim(implode("\n", array_filter([$final['note'], $errors !== [] ? 'Sin respuesta: '.implode('; ', $errors) : null])));
             $item->forceFill(['verdict' => $final['verdict'], 'criteria' => $final['criteria'], 'note' => Str::limit($note, 2000, '…') ?: null, 'missing' => Str::limit($final['missing'], 1000, '…') ?: null])->save();
+        } catch (ProjectCapReached $e) {
+            // S48 (IAJ-03): queda pendiente; al reanudar se vuelve a buscar su evidencia.
+            $item->forceFill(['evidence_hash' => null])->save();
+            $this->verification->stopForCap($run, $e->getMessage());
+
+            return;
         } catch (Throwable $e) {
             $item->forceFill(['verdict' => 'error', 'note' => Str::limit(Verification::safeMessage($e) ?? 'No se pudo verificar esta historia.', 480)])->save();
         }
