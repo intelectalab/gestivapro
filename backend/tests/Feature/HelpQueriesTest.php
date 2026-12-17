@@ -80,10 +80,12 @@ class HelpQueriesTest extends TestCase
         $this->postJson('/api/ayuda/consulta', ['messages' => [['role' => 'user', 'content' => '¿Cómo cambio el logo del avión?']], 'slugs' => ['no-existe']])
             ->assertOk()->assertJsonPath('data.found', false)->assertJsonPath('data.answer', 'Esto no está en la ayuda.')->assertJsonPath('data.suggest_person', true);
         $this->aiAnswer = 'no es JSON';
-        $this->postJson('/api/ayuda/consulta', ['messages' => [['role' => 'user', 'content' => 'Aprueba la entrega 12']]])->assertOk()->assertJsonPath('data.found', false);
+        $this->postJson('/api/ayuda/consulta', ['messages' => [['role' => 'user', 'content' => '¿Cómo se cambia el color del logo?']]])->assertOk()->assertJsonPath('data.found', false);
+        // S49 (AYU-02): un pedido de acción no llega a la IA; se dice dónde hacerlo.
+        $this->postJson('/api/ayuda/consulta', ['messages' => [['role' => 'user', 'content' => 'Aprueba la entrega 12']]])->assertOk()->assertJsonPath('data.sources.0.ref', '/entregas');
 
         $this->assertSame(3, $this->asSystem(fn () => DB::table('ai_evaluations')->where('usage', 'ayuda')->count()));
-        $this->assertSame(3, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'help.ask')->count()));
+        $this->assertSame(4, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'help.ask')->count()));
     }
 
     public function test_a_question_to_a_person_reaches_the_responders_and_the_answer_comes_back(): void

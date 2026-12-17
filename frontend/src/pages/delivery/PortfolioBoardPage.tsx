@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { LoadState } from '../../components/feedback'
-import { Card, Chip, type ChipTone } from '../../components/ui'
+import { LoadState, Notice } from '../../components/feedback'
+import { Button, Card, Chip, type ChipTone } from '../../components/ui'
 import { AppShell } from '../../layout/AppShell'
+import { api, readError } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import './portfolio-board.css'
 
@@ -13,6 +14,8 @@ import './portfolio-board.css'
  */
 export type BoardRow = {
   key: string; name: string; portfolios: string[]
+  /** S49 (CAR-02): proyecto en pausa (no avisa por inactividad). */
+  paused?: boolean
   standard: { light: 'rojo' | 'ambar' | 'verde'; pass: number; total: number; link: string } | null
   kit: { stories: number; needs_review?: number; pct?: number | null; at?: string | null; independent?: boolean | null; link?: string; review_link?: string } | null
   findings: { critica: number; alta: number; link: string } | null
@@ -20,7 +23,7 @@ export type BoardRow = {
   ai: { tokens: number; cap: number | null } | null
   activity: { repo: boolean; last_commit?: string | null; days?: number | null; link?: string } | null
 }
-type Board = { rows: BoardRow[]; total: number; portfolios: string[] }
+type Board = { rows: BoardRow[]; total: number; portfolios: string[]; alerts?: { inactive_days: number; can_edit: boolean } }
 
 const LIGHT: Record<string, [string, ChipTone]> = { rojo: ['Rojo', 'crit'], ambar: ['Ámbar', 'media'], verde: ['Verde', 'ok'] }
 const nf = (n: number) => n.toLocaleString('es-PE')
@@ -47,11 +50,11 @@ export function KitCell({ r }: { r: BoardRow }) {
   )
 }
 
-function ActivityCell({ r }: { r: BoardRow }) {
+function ActivityCell({ r, staleDays = 7 }: { r: BoardRow; staleDays?: number }) {
   if (!r.activity) return none('—')
   if (!r.activity.repo) return none('Sin repositorio')
   if (r.activity.days === null || r.activity.days === undefined) return <Link to={r.activity.link!} className="pb-link muted">Sin commits recientes</Link>
-  return <Link to={r.activity.link!} className={`pb-link${r.activity.days >= 7 ? ' pb-stale' : ''}`}>{r.activity.days === 0 ? 'Hoy' : `Hace ${r.activity.days} ${r.activity.days === 1 ? 'día' : 'días'}`}</Link>
+  return <Link to={r.activity.link!} className={`pb-link${r.activity.days >= staleDays && !r.paused ? ' pb-stale' : ''}`}>{r.activity.days === 0 ? 'Hoy' : `Hace ${r.activity.days} ${r.activity.days === 1 ? 'día' : 'días'}`}</Link>
 }
 
 export function PortfolioBoardPage() {
@@ -82,19 +85,51 @@ export function PortfolioBoardPage() {
             </div>
             {rows.map((r) => (
               <div key={r.key} className="pb-row" role="row">
-                <span role="cell" className="pb-name"><Link to={`/proyectos/${r.key}/resumen`}><b>{r.key}</b> {r.name}</Link>{r.portfolios.length > 0 && <small className="muted">{r.portfolios.join(', ')}</small>}</span>
+                <span role="cell" className="pb-name"><Link to={`/proyectos/${r.key}/resumen`}><b>{r.key}</b> {r.name}</Link>{r.paused && <Chip tone="gris">En pausa</Chip>}{r.portfolios.length > 0 && <small className="muted">{r.portfolios.join(', ')}</small>}</span>
                 <span role="cell" data-label="Estándar"><StandardCell r={r} /></span>
                 <span role="cell" data-label="Avance del kit"><KitCell r={r} /></span>
                 <span role="cell" data-label="Hallazgos">{r.findings ? <Link to={r.findings.link} className="pb-link"><span className={r.findings.critica ? 'pb-crit' : ''}>{plural(r.findings.critica, 'crítico', 'críticos')}</span> · {plural(r.findings.alta, 'alto', 'altos')}</Link> : none('—')}</span>
                 <span role="cell" data-label="Entregas por aprobar">{r.deliveries ? <Link to={r.deliveries.link} className="pb-link">{r.deliveries.waiting}</Link> : none('—')}</span>
                 <span role="cell" data-label="IA del mes">{r.ai ? <>{nf(r.ai.tokens)} <span className="muted">tokens{r.ai.cap ? ` de ${nf(r.ai.cap)}` : ''}</span></> : none('—')}</span>
-                <span role="cell" data-label="Último commit"><ActivityCell r={r} /></span>
+                <span role="cell" data-label="Último commit"><ActivityCell r={r} staleDays={page.data!.alerts?.inactive_days} /></span>
               </div>
             ))}
           </div>
         )}
       </Card>
+      {page.data?.alerts && <AlertsCard key={page.data.alerts.inactive_days} alerts={page.data.alerts} onSaved={() => void page.reload()} />}
     </AppShell>
+  )
+}
+
+/** S49 (CAR-02, RN-237) · Qué avisa la cartera y cuántos días sin commits cuentan como «detenido» (lo cambia el Administrador). */
+function AlertsCard({ alerts, onSaved }: { alerts: { inactive_days: number; can_edit: boolean }; onSaved: () => void }) {
+  const [days, setDays] = useState(String(alerts.inactive_days))
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  async function save() {
+    setMsg(null)
+    try {
+      const r = await api.put<{ message: string }>('/cartera/avisos', { inactive_days: Number(days) })
+      setMsg({ ok: true, text: r.data.message }); onSaved()
+    } catch (e) { setMsg({ ok: false, text: readError(e).message }) }
+  }
+  return (
+    <Card title="Avisos de la cartera">
+      <ul className="pb-alerts">
+        <li>Un proyecto activo lleva <b>{alerts.inactive_days} días</b> sin commits en ninguna rama (los proyectos en pausa no avisan).</li>
+        <li>El avance del kit baja entre dos verificaciones.</li>
+        <li>Aparece un hallazgo crítico.</li>
+        <li>Una entrega se fusionó sin aprobación.</li>
+      </ul>
+      <span className="muted" style={{ fontSize: 13.5 }}>Llegan a la campana del Administrador y del líder del proyecto, una sola vez por hecho. Los lunes a las 08:00 los administradores reciben por correo el resumen de la semana; cada uno lo apaga en Notificaciones › Qué me llega por correo.</span>
+      {alerts.can_edit && (
+        <div className="pb-filters">
+          <label className="pb-days">Días sin commits <input className="in" type="number" min={1} max={90} value={days} onChange={(e) => setDays(e.target.value)} /></label>
+          <Button small onClick={() => void save()} disabled={days === String(alerts.inactive_days)}>Guardar</Button>
+        </div>
+      )}
+      {msg && <Notice tone={msg.ok ? 'ok' : undefined}>{msg.text}</Notice>}
+    </Card>
   )
 }
 

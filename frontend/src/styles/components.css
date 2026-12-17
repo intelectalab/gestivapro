@@ -62,7 +62,7 @@ h1, h2, h3 { font-family: var(--font-title); margin: 0; letter-spacing: -0.015em
 .c-ok { background: var(--chip-ok-bg); color: var(--chip-ok); }
 .c-gris { background: var(--chip-gris-bg); color: var(--chip-gris); }
 .c-lila { background: var(--chip-lila-bg); color: var(--chip-lila); }
-.t-wrap { position: relative; overflow-x: auto; max-width: 100%; min-width: 0; }
+.t-wrap, .tf-table-wrap { position: relative; overflow-x: auto; max-width: 100%; min-width: 0; }
 table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .t th { text-align: left; font-weight: 600; color: var(--text-muted); font-size: 12.5px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-alt); }
 @media (min-width: 641px) { .t th { white-space: nowrap; } }

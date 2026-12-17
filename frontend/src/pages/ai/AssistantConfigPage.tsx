@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { LoadState, Modal, Notice, Toast } from '../../components/feedback'
 import { TextField } from '../../components/forms'
 import { Button, Card, Chip } from '../../components/ui'
@@ -73,6 +74,10 @@ export function AssistantConfigPage() {
             </Card>
           </div>
           <ProjectUsageCard />
+          <Card title="Perfiles de evaluación">
+            <span className="muted" style={{ fontSize: 13.5 }}>Con qué IA se revisa cada proyecto y cuándo: «Rápida» (1 IA económica) y «Auditoría» (3 IA en paralelo) vienen de fábrica. Los proyectos los programan de noche.</span>
+            <div><Link to="/perfiles-ia" className="btn s">Abrir perfiles de evaluación</Link></div>
+          </Card>
         </>
       )}
     </ConfigLayout>

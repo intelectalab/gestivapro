@@ -81,6 +81,10 @@ class OrgSettings
         'ai_budget' => ['monthly_tokens' => 1500000, 'usd_per_million' => 0],
         // S48 (AYU-03, DT-23): quiénes responden las consultas a una persona (vacío = los administradores).
         'help' => ['responders' => []],
+        // S49 (IAJ-02): hora de Lima en que corren de fábrica las evaluaciones programadas (evaluacion_horario).
+        'ai_schedule' => ['time' => '02:00'],
+        // S49 (CAR-02, RN-237): días sin commits para avisar que un proyecto activo se detuvo (inactividad_dias).
+        'portfolio' => ['inactive_days' => 7],
         // S34 (RN-203): puntos de caída del porcentaje de casos superados que crean un hallazgo de regresión de IA.
         'ai_appsec' => ['regression_threshold' => 5],
         // S11-3, S11-4: dictamen y vigencia de los informes de auditoría.

@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S48 · Uso interno: cartera, consultas y tope de IA por proyecto'
+export const VERSION = 'S49 · Uso interno: preguntas sobre los proyectos, perfiles de evaluación y avisos de la cartera'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -89,6 +89,8 @@ export const SCREENS = {
   formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
   cartera: { path: '/cartera', title: 'Cartera', as: 'lider', wait: 'Avance del kit' },
+  perfilesIa: { path: '/perfiles-ia', title: 'Perfiles de evaluación', as: 'lider', wait: 'Auditoría' },
+  programacionIa: { path: '/proyectos/CRM/verificacion-ia?tab=perfiles', title: 'Perfiles y programación', as: 'lider', wait: 'Perfiles y programación' },
   consultas: { path: '/', title: 'Consultas', as: 'dev', wait: 'Mis incidencias abiertas', prepare: 'helpDrawer' },
   consumoIa: { path: '/configuracion/asistente-ia', title: 'Consumo de IA por proyecto', as: 'superadmin', wait: 'Consumo por proyecto', prepare: 'usageCard' },
   avanceKit: { path: '/proyectos/CRM/verificacion-ia?tab=kit', title: 'Avance del kit con IA', as: 'lider', wait: 'Calcular costo', prepare: 'kitResult' },
@@ -186,6 +188,7 @@ export const COMMON = [
   P('Consultas', [
     'El botón «Consultas» de la barra superior resuelve dudas en tres niveles. Escribe tu duda y pulsa «Buscar en la ayuda»: salen los 3 artículos del Centro de ayuda que más se parecen, aunque la IA esté apagada.',
     'Si la organización activó la IA del asistente, «Preguntar a la ayuda» responde solo con esos artículos, en pasos, y dice de qué artículo sale; si no está en la ayuda, lo dice. Nunca hace acciones por ti.',
+    'También puedes preguntar por tus proyectos: «¿cuánto avance tiene BoticaPro?», «¿qué le falta a ENT-04?» o «¿qué proyecto lleva más días sin commits?». Responde con los datos de la Cartera que tú ya ves y con el enlace a la pantalla de cada cifra. Si preguntas por un proyecto que no ves, te dice que no tienes acceso; si le pides aprobar o cambiar algo, te dice dónde hacerlo tú.',
     '«Preguntar a una persona» envía tu duda a los responsables de consultas (de fábrica, los administradores). Te avisan por la campana y por correo cuando responden, y en «Mis consultas» ves la respuesta y puedes repreguntar.',
   ], 'consultas'),
   P('Centro de ayuda', [
@@ -375,7 +378,16 @@ const COLLAB_LEAD = [
   P('Cartera', [
     'En «Cartera» ves todos tus proyectos en un tablero, con el de más riesgo arriba: Estándar mínimo en rojo, más hallazgos críticos y más días sin commits. Cada fila muestra el sello, el % del kit hecho, los hallazgos críticos y altos, las entregas por aprobar, la IA del mes y el último commit; cada cifra lleva a su pantalla.',
     'Filtra por portafolio o busca por nombre. El Dashboard muestra los 5 proyectos de más riesgo.',
+    'Avisos de la cartera: llegan a la campana del Administrador y del líder cuando un proyecto activo lleva 7 días sin commits (el Administrador cambia los días), cuando baja el % del kit, cuando aparece un hallazgo crítico o cuando una entrega se fusionó sin aprobación. Cada hecho se avisa una vez. Un proyecto «Pausado» sale «En pausa» y no avisa. Los lunes a las 08:00 los administradores reciben el resumen de la semana por correo.',
   ], 'cartera'),
+  P('Perfiles de evaluación', [
+    'Un perfil dice qué analizar (avance del kit, código, hallazgos o pantallas) y con qué IA: la principal, hasta 6 otras IA y si trabajan en revisión o en paralelo con votación. Vienen dos de fábrica que se pueden editar: «Rápida» (1 IA con el modelo económico más barato) y «Auditoría» (3 IA en paralelo). Los crean el Administrador y los líderes de proyectos.',
+    'Cada perfil muestra su historial de corridas con el proyecto, el estado, los tokens y el costo aproximado.',
+  ], 'perfilesIa'),
+  P('Perfiles y programación', [
+    'En Análisis con IA › Perfiles y programación eliges si cada perfil corre en el proyecto a mano, cada día o una vez por semana (de fábrica a las 02:00, hora de Lima), o pulsas «Correr ahora». Ahí ves qué IA se salta en el proyecto por ser la del programador.',
+    'Antes de cada corrida programada se calcula el costo: si no cabe en el tope de IA del proyecto, no arranca, queda «No iniciada por tope» y se avisa al líder. Los proyectos en pausa no corren.',
+  ], 'programacionIa'),
   P('Equipos', ['Agrupa a las personas en equipos para invitar a todo un equipo a un proyecto de una vez. Si un proyecto tiene visibilidad «Equipo», los equipos que elijas pueden verlo (solo ver). Desde cada nombre se abre la ficha de la persona: sus tareas, proyectos y actividad, solo de lo que tú puedes ver.'], 'equipos'),
 ]
 const S7B_S10 = [

@@ -54,6 +54,7 @@ export const GLOBAL_NAV: NavItem[] = [
   { kind: 'link', label: 'Estándar de entrega', labelKey: 'menu.estandar_entrega', to: '/estandar-entrega', sprint: 'S5', module: 'delivery' },
   { kind: 'link', label: 'Centro de calidad', labelKey: 'menu.calidad', to: '/calidad', sprint: 'S31', module: 'delivery' },
   { kind: 'link', label: 'Errores recurrentes', labelKey: 'menu.errores', to: '/errores-recurrentes', sprint: 'S34b', module: 'delivery' },
+  { kind: 'link', label: 'Perfiles de evaluación', labelKey: 'menu.perfiles_ia', to: '/perfiles-ia', sprint: 'S49', show: (me) => me.permissions.includes('settings_manage') || me.permissions.includes('projects_create') },
   { kind: 'section', label: 'Auditorías' },
   { kind: 'link', label: 'Auditorías', labelKey: 'menu.auditorias', to: '/auditorias', sprint: 'S11', module: 'audits', feature: 'audits', show: canAudit },
   { kind: 'link', label: 'Portal del cliente', labelKey: 'menu.portal', to: '/portal', sprint: 'S11', module: 'audits', feature: 'portal', show: canPortal },

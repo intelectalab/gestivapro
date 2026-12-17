@@ -8,6 +8,7 @@ import { useProject } from '../../lib/projects'
 import { useApi } from '../../lib/useApi'
 import { MODE_LABEL, type CrossMode } from '../ai/modelCost'
 import { ProjectShell } from '../projects/ProjectRoute'
+import { AiSchedulePanel } from './AiSchedulePanel'
 import { KitCard, KitResult, type KitSummary } from './KitProgressPanel'
 import './verification.css'
 
@@ -35,6 +36,8 @@ export type Run = {
     verdicts: Record<string, number>; findings: Record<string, number>; part_errors: string[]; provider: string | null; model: string | null
     opinions?: Partial<Record<Opinion, number>>; consensus?: Partial<Record<Consensus, number>>; reviewers?: Reviewer[]
     mode?: CrossMode; by_ai?: ByAi[]
+    /** S49 (IAJ-02): perfil con el que corrió y las IA que se saltaron por ser la del programador. */
+    profile?: { name: string; skipped: { name: string }[] } | null
   }
 }
 type Criterion = { id?: number; text?: string; met?: boolean; status?: string; evidence: string; file: string | null; line?: number | null }
@@ -65,7 +68,7 @@ type Severity = 'critica' | 'alta' | 'media' | 'baja'
 type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; batches?: Batches | null; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
 /** S45-2: cómo se repartiría en varias corridas lo que pasa de 40 partes. */
 type Batches = { count: number; parts: number[]; folders: string[][]; skipped: number; too_big: string[] }
-type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance' | 'kit'
+type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance' | 'kit' | 'perfiles'
 export type Started = (message: string, id: number) => Promise<void>
 
 const MAX_REVIEWERS = 6
@@ -77,7 +80,7 @@ export const STATUS: Record<string, [string, ChipTone]> = { en_tope: ['Detenida 
 const SEVERITY: Record<string, ChipTone> = { critica: 'crit', alta: 'alta', media: 'media', baja: 'baja' }
 const SEVERITIES: [Severity, string][] = [['critica', 'Crítica'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]
 const SEV_LABEL: Record<string, string> = Object.fromEntries(SEVERITIES)
-const TABS: { key: Tab; label: string }[] = [{ key: 'codigo', label: 'Código' }, { key: 'ciberseguridad', label: 'Ciberseguridad' }, { key: 'pantallas', label: 'Pantallas' }, { key: 'avance', label: 'Avance' }, { key: 'kit', label: 'Avance del kit' }]
+const TABS: { key: Tab; label: string }[] = [{ key: 'codigo', label: 'Código' }, { key: 'ciberseguridad', label: 'Ciberseguridad' }, { key: 'pantallas', label: 'Pantallas' }, { key: 'avance', label: 'Avance' }, { key: 'kit', label: 'Avance del kit' }, { key: 'perfiles', label: 'Perfiles y programación' }]
 const OPINION: Record<Opinion, [string, ChipTone]> = { real: ['Real', 'alta'], falso_positivo: ['Falso positivo', 'gris'], dudoso: ['Dudoso', 'media'] }
 const OPINION_COUNT: [Opinion, string, string][] = [['real', 'real', 'reales'], ['falso_positivo', 'falso positivo', 'falsos positivos'], ['dudoso', 'dudoso', 'dudosos']]
 const VOTE: Record<Verdict, [string, ChipTone]> = { confirma: ['Confirma', 'lila'], rechaza: ['Rechaza', 'gris'], no_se_puede: ['No se puede saber', 'gris'] }
@@ -180,6 +183,7 @@ export function VerificationPage() {
             {tab === 'pantallas' && <FullCard key="pantallas" focus="pantallas" data={d} onStarted={started} />}
             {tab === 'ciberseguridad' && <FindingsCard data={d} onStarted={started} />}
             {tab === 'avance' && <ProgressCard data={d} onStarted={started} />}
+            {tab === 'perfiles' && <AiSchedulePanel projectKey={project.key} onStarted={started} />}
             {tab === 'kit' && <KitCard data={d} onStarted={started} picker={(p) => <ReviewerPicker {...p} mode="paralelo" onMode={() => undefined} parallelOnly />} estimateBox={(e, what) => <EstimateBox e={e} what={what} />} />}
           </div>
           <Card title="Corridas">
@@ -197,6 +201,7 @@ export function VerificationPage() {
                           <td>
                             {analysisName(r)}{revs ? <span className="muted"> · con {plural(revs, 'otra IA', 'otras IA')}{r.summary.mode === 'paralelo' ? ' · en paralelo' : ''}</span> : null}
                             {r.batch && <span className="muted"> · tanda {r.batch.index} de {r.batch.total}</span>}
+                            {r.summary.profile && <span className="muted"> · perfil «{r.summary.profile.name}»{r.summary.profile.skipped.length > 0 ? ` (se saltó ${r.summary.profile.skipped.map((x) => x.name).join(', ')})` : ''}</span>}
                             {sum && <div className="muted vf-run-sum">{sum}</div>}
                           </td>
                           <td><Chip tone={STATUS[r.status]?.[1] ?? 'gris'}>{STATUS[r.status]?.[0] ?? r.status}</Chip></td>

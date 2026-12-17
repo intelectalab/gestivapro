@@ -82,3 +82,10 @@
 .kit-disagree { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; width: 100%; }
 .kit-disagree textarea { flex: 1 1 260px; }
 .kit-md pre { white-space: pre-wrap; font-size: 12.5px; background: var(--surface-alt); padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; }
+/* S49 (IAJ-02): perfiles y programación del proyecto. */
+.sp-list { display: grid; gap: 10px; }
+.sp-row { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.sp-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.sp-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sp-controls .in { width: auto; max-width: 100%; }
+.sp-note { font-size: 13px; overflow-wrap: anywhere; }

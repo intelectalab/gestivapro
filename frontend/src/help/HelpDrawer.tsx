@@ -18,7 +18,7 @@ import '../components/AiChatDrawer.css'
  *  3. «Preguntar a una persona»: la consulta va a los responsables; la respuesta llega por la campana y por correo.
  * Se abre también desde «¿Tienes otra duda?» de cada artículo (evento tf:consultas).
  */
-type Turn = { role: 'user' | 'assistant'; content: string; sources?: { ref: string; title: string }[]; person?: boolean }
+type Turn = { role: 'user' | 'assistant'; content: string; sources?: { kind?: string; ref: string; title: string }[]; person?: boolean }
 type Answer = { answer: string; found: boolean; sources: { kind: string; ref: string; title: string }[]; suggest_person: boolean }
 
 const projectKeyOf = (pathname: string) => pathname.match(/^\/proyectos\/(?!plantillas(?:\/|$))([^/]+)/)?.[1]
@@ -72,7 +72,7 @@ export function HelpDrawer() {
     try {
       const { data } = await api.post<{ data: Answer }>('/ayuda/consulta', {
         messages: history.map((t) => ({ role: t.role, content: t.content.slice(0, 2000) })).slice(-12),
-        slugs: articles.map((a) => a.slug), screen: { path: pathname, title: screenTitle },
+        slugs: articles.map((a) => a.slug), screen: { path: pathname, title: screenTitle }, project_key: projectKeyOf(pathname),
       })
       setTurns([...history, { role: 'assistant', content: data.data.answer, sources: data.data.sources, person: data.data.suggest_person }])
       setQuestion('')
@@ -127,7 +127,7 @@ export function HelpDrawer() {
           {turns.filter((t) => t.role === 'assistant').map((t, i) => (
             <div key={i} className="ai-chat-msg assistant">
               <Markdown text={t.content} />
-              {t.sources && t.sources.length > 0 && <p className="muted help-source">Fuente: {t.sources.map((s, k) => <span key={s.ref}>{k > 0 && ', '}<Link to={`/ayuda/${s.ref}`} onClick={() => setOpen(false)}>{s.title}</Link></span>)}</p>}
+              {t.sources && t.sources.length > 0 && <p className="muted help-source">Fuente: {t.sources.map((s, k) => <span key={s.ref}>{k > 0 && ', '}<Link to={s.kind === 'pantalla' ? s.ref : `/ayuda/${s.ref}`} onClick={() => setOpen(false)}>{s.title}</Link></span>)}</p>}
             </div>
           ))}
         </div>

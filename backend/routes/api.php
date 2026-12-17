@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AiChatController;
+use App\Http\Controllers\Api\AiProfilesController;
 use App\Http\Controllers\Api\AiReviewersController;
 use App\Http\Controllers\Api\AiSettingsController;
 use App\Http\Controllers\Api\AiUsageController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\Api\PlatformWatchController;
 use App\Http\Controllers\Api\PortfolioBoardController;
 use App\Http\Controllers\Api\Projects\AiAppSecController;
 use App\Http\Controllers\Api\Projects\AiController;
+use App\Http\Controllers\Api\Projects\AiScheduleController;
 use App\Http\Controllers\Api\Projects\AiSupervisorController;
 use App\Http\Controllers\Api\Projects\AiVerificationController;
 use App\Http\Controllers\Api\Projects\AutomationController;
@@ -358,6 +360,13 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
             Route::get('/calidad', [QualityController::class, 'index'])->name('api.quality');
             // S48 (CAR-01) · Cartera: todos los proyectos que la persona ve, ordenados por riesgo
             Route::get('/cartera', [PortfolioBoardController::class, 'index'])->name('api.portfolio_board');
+            Route::put('/cartera/avisos', [PortfolioBoardController::class, 'updateAlerts'])->name('api.portfolio_board.alerts');
+            // S49 (IAJ-02) · Perfiles de evaluación con IA (Administrador y líderes de proyectos).
+            Route::get('/ia/perfiles', [AiProfilesController::class, 'index'])->name('api.ai_profiles');
+            Route::post('/ia/perfiles', [AiProfilesController::class, 'store'])->middleware('throttle:20,1')->name('api.ai_profiles.store');
+            Route::put('/ia/perfiles/horario', [AiProfilesController::class, 'updateTime'])->name('api.ai_profiles.time');
+            Route::put('/ia/perfiles/{profile}', [AiProfilesController::class, 'update'])->whereNumber('profile')->middleware('throttle:20,1')->name('api.ai_profiles.update');
+            Route::delete('/ia/perfiles/{profile}', [AiProfilesController::class, 'destroy'])->whereNumber('profile')->name('api.ai_profiles.destroy');
             Route::get('/avisos', [HomeController::class, 'notices'])->name('api.notices');
             Route::post('/avisos/leidos', [HomeController::class, 'readAllNotices'])->name('api.notices.read_all');
             Route::post('/avisos/{notice}/leido', [HomeController::class, 'readNotice'])->whereNumber('notice')->name('api.notices.read');
@@ -530,6 +539,10 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::post('/observaciones/{observation}/decision', [AiSupervisorController::class, 'decide'])->whereNumber('observation')->name('api.supervisor.decide');
                 Route::post('/observaciones/{observation}/{to}', [AiSupervisorController::class, 'convert'])->whereNumber('observation')->whereIn('to', ['incidencia', 'caso'])->name('api.supervisor.convert');
                 // S37 · Verificación con IA: avance (B) y revisión completa (A)
+                // S49 (IAJ-02) · Programación de los perfiles de evaluación en el proyecto.
+                Route::get('/perfiles-ia', [AiScheduleController::class, 'index'])->name('api.ai_schedules');
+                Route::put('/perfiles-ia/{profile}', [AiScheduleController::class, 'update'])->whereNumber('profile')->name('api.ai_schedules.update');
+                Route::post('/perfiles-ia/{profile}/correr', [AiScheduleController::class, 'run'])->whereNumber('profile')->middleware('throttle:6,1')->name('api.ai_schedules.run');
                 Route::get('/verificacion-ia', [AiVerificationController::class, 'index'])->name('api.verification');
                 Route::post('/verificacion-ia/estimar', [AiVerificationController::class, 'estimate'])->middleware('throttle:20,1')->name('api.verification.estimate');
                 Route::post('/verificacion-ia', [AiVerificationController::class, 'store'])->middleware('throttle:6,1')->name('api.verification.store');

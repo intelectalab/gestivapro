@@ -234,8 +234,12 @@ class Verification
      */
     public function start(Project $project, string $kind, array $scope, User $user): AiVerification
     {
-        $provider = Supervisor::provider('supervisor');
-        $chosen = $kind === 'avance' ? collect() : self::reviewers((array) ($scope['reviewers'] ?? []));
+        // S49 (IAJ-02): un perfil puede poner de principal a una de las otras IA en vez del supervisor.
+        $preferred = isset($scope['main_pref']) ? AiReviewer::find((int) $scope['main_pref']) : null;
+        $preferred = $preferred?->ready() ? $preferred : null;
+        unset($scope['main_pref']);
+        $provider = $preferred ? $preferred->asProvider() : Supervisor::provider('supervisor');
+        $chosen = $kind === 'avance' ? collect() : self::reviewers((array) ($scope['reviewers'] ?? []))->reject(fn (AiReviewer $r) => $r->id === $preferred?->id)->values();
         // S47 (IAJ-01, RN-233): nunca revisa la IA con la que programa el equipo.
         $generators = Independence::generators($project->id);
         if ($bad = $chosen->first(fn (AiReviewer $r) => Independence::excludes($generators, (string) $r->provider, $r->model))) {
@@ -244,9 +248,11 @@ class Verification
         $who = Independence::resolve($provider, $chosen, $generators);
         $provider = $who['main'];
         $reviewers = $who['reviewers'];
-        $scope['main_reviewer_id'] = $who['main_reviewer']?->id;
-        $scope['main_label'] = $who['main_reviewer']?->label();
-        $scope['independent'] = $who['independent'];
+        $mainReviewer = $who['main_reviewer'] ?? ($who['swapped'] ? null : $preferred);
+        $scope['main_reviewer_id'] = $mainReviewer?->id;
+        $scope['main_label'] = $mainReviewer?->label();
+        // S49 (IAJ-02): si al saltar la IA del programador quedaron menos IA de las que pide el perfil, no es independiente.
+        $scope['independent'] = $who['independent'] && ! ($scope['profile']['short'] ?? false);
         $scope['generators'] = $generators;
         $scope['reviewers'] = $reviewers->pluck('id')->all();
         $scope['cross'] = $reviewers->isNotEmpty();
@@ -318,7 +324,9 @@ class Verification
             'estimate_tokens' => $estimate['tokens'], 'estimate_usd' => $estimate['usd'], 'parts_total' => $estimate['parts'],
             'summary' => ['provider' => $provider->provider, 'model' => $provider->model, 'mode' => $scope['mode'] ?? 'revision', 'reviewers' => $reviewers->map(fn (AiReviewer $r) => $r->label())->values()->all(), 'by_ai' => $estimate['by_ai'] ?? [],
                 // S47 (IAJ-01): quién hizo el trabajo principal y si la revisión fue independiente (RN-233).
-                'independent' => $scope['independent'], 'main' => $scope['main_label'] ?? null, 'generators' => $scope['generators'] ?? []],
+                'independent' => $scope['independent'], 'main' => $scope['main_label'] ?? null, 'generators' => $scope['generators'] ?? [],
+                // S49 (IAJ-02): perfil con el que corrió y las IA que se saltaron por ser la del programador.
+                'profile' => $scope['profile'] ?? null],
         ]);
         $verification->org_id = $project->org_id;
         $verification->save();

@@ -37,6 +37,11 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')->every
 Schedule::command('queue:work ia --queue=ia --stop-when-empty --tries=1 --timeout=360 --max-time=50')->everyMinute()->withoutOverlapping(10)->runInBackground();
 // S37: verificaciones sin avance (2 h) o sin runner (24 h) se cierran; los trabajos fallidos de las colas se borran a los 7 días.
 Schedule::command('tfa:verificaciones-barrido')->everyThirtyMinutes()->withoutOverlapping();
+// S49 (IAJ-02): perfiles de evaluación con IA programados (hora de Lima de cada programación).
+Schedule::command('tfa:ai-schedules')->everyFiveMinutes()->withoutOverlapping();
+// S49 (CAR-02): avisos de la cartera cada hora y resumen semanal los lunes a las 08:00 (Lima).
+Schedule::command('tfa:cartera-avisos')->hourlyAt(10)->withoutOverlapping();
+Schedule::command('tfa:cartera-semanal')->weeklyOn(1, '08:00')->withoutOverlapping();
 Schedule::command('queue:prune-failed --hours=168')->dailyAt('03:40');
 // S7b: recordatorios (resumen de tareas e incidencias por vencer) y limpieza de la papelera (30 días).
 Schedule::command('tfa:reminders')->dailyAt('07:45')->withoutOverlapping();

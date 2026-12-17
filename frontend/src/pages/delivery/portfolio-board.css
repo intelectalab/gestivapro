@@ -23,3 +23,8 @@ html[data-theme='dark'] .pb-crit { color: #f97066; }
   .pb-row > [data-label] { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
   .pb-row > [data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; }
 }
+/* S49 (CAR-02): proyecto en pausa y avisos de la cartera. */
+.pb-name > .chip { justify-self: start; }
+.pb-alerts { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.pb-days { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; }
+.pb-days .in { width: 90px; flex: none; }

@@ -23,6 +23,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   'menu.estandar_entrega': PackageCheck,
   'menu.calidad': Gauge,
   'menu.errores': Repeat,
+  'menu.perfiles_ia': Sparkles,
   'menu.auditorias': ClipboardCheck,
   'menu.portal': Handshake,
   'menu.proveedores': Network,

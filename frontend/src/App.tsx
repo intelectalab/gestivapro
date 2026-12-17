@@ -60,6 +60,7 @@ const TestingPage = lazyPage(() => import('./pages/delivery/TestingPages'), (m) 
 const DeliveryRecordPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.DeliveryRecordPage)
 const OrgDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.OrgDeliveriesPage)
 const PortfolioBoardPage = lazyPage(() => import('./pages/delivery/PortfolioBoardPage'), (m) => m.PortfolioBoardPage)
+const EvalProfilesPage = lazyPage(() => import('./pages/ai/EvalProfilesPage'), (m) => m.EvalProfilesPage)
 const ProjectDeliveriesPage = lazyPage(() => import('./pages/delivery/DeliveryRecordPages'), (m) => m.ProjectDeliveriesPage)
 const ObjectivesPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.ObjectivesPage)
 const PortfoliosPage = lazyPage(() => import('./pages/planning/OrgPlanningPages'), (m) => m.PortfoliosPage)
@@ -228,6 +229,7 @@ export default function App() {
             <Route path="/" element={<Protected><HomeDashboard /></Protected>} />
             <Route path="/entregas" element={<Protected><OrgDeliveriesPage /></Protected>} />
             <Route path="/cartera" element={<Protected><PortfolioBoardPage /></Protected>} />
+            <Route path="/perfiles-ia" element={<Protected><EvalProfilesPage /></Protected>} />
             <Route path="/estandar-entrega" element={<Protected><SemaphorePage /></Protected>} />
             <Route path="/calidad" element={<Protected><QualityCenterPage /></Protected>} />
             <Route path="/errores-recurrentes" element={<Protected><DefectsPage /></Protected>} />
