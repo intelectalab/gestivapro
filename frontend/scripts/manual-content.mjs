@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S51 · Uso interno, con la revisión de servidores por SSH y la carta de autorización opcional (18/12/2026)'
+export const VERSION = 'S51 · Uso interno, con la revisión de servidores por SSH, la carta de autorización opcional y la revisión con IA de proyectos grandes (18/12/2026)'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -45,7 +45,7 @@ export const SCREENS = {
   listaQa: { path: '/proyectos/PCL/lista', title: 'Lista para QA', as: 'qa', wait: 'PCL-85' },
   tipos: { path: '/configuracion/tipos', title: 'Tipos de incidencia', as: 'superadmin', wait: 'Tipos disponibles' },
   versiones: { path: '/proyectos/PCL/versiones', title: 'Versiones', as: 'lider', wait: 'Liberada' },
-  codigo: { path: '/proyectos/PCL/codigo', title: 'Código (GitHub) · Evaluación', as: 'lider', wait: '#212' },
+  codigo: { path: '/proyectos/PCL/codigo', title: 'Código (GitHub) · Evaluación', as: 'lider', wait: 'Pull requests recientes' },
   codigoPr: { path: '/proyectos/PCL/codigo/pr', title: 'Pull requests', as: 'dev', wait: '#212' },
   codigoCi: { path: '/proyectos/PCL/codigo/ci', title: 'CI / Builds', as: 'dev', wait: '#481' },
   conexion: { path: '/proyectos/PCL/codigo/conexion', title: 'Conexión con GitHub', as: 'lider', wait: 'Automatismos' },
@@ -89,7 +89,7 @@ export const SCREENS = {
   formularios: { path: '/proyectos/PCL/formularios', title: 'Formularios', as: 'lider', wait: 'Reporte de errores del portal' },
   importar: { path: '/proyectos/PCL/importar', title: 'Importar incidencias', as: 'lider', wait: 'plantilla' },
   cartera: { path: '/cartera', title: 'Cartera', as: 'lider', wait: 'Avance del kit' },
-  correccionesIa: { path: '/proyectos/CRM/seguridad/correcciones', title: 'Correcciones con IA', as: 'lider', wait: 'Permitir correcciones con IA' },
+  correccionesIa: { path: '/proyectos/CRM/seguridad/correcciones', title: 'Correcciones con IA', as: 'lider', wait: 'Límites: 5 archivos' },
   operacion: { path: '/plataforma/operacion', title: 'Operación', as: 'superadmin', wait: 'Tareas de IA a la vez' },
   perfilesIa: { path: '/perfiles-ia', title: 'Perfiles de evaluación', as: 'lider', wait: 'Auditoría' },
   programacionIa: { path: '/proyectos/CRM/verificacion-ia?tab=perfiles', title: 'Perfiles y programación', as: 'lider', wait: 'Perfiles y programación' },
@@ -102,7 +102,7 @@ export const SCREENS = {
   automatizacion: { path: '/proyectos/PCL/configuracion/automatizacion', title: 'Automatización', as: 'lider', wait: 'Asignar bugs críticos' },
   recordatorios: { path: '/configuracion/recordatorios', title: 'Recordatorios', as: 'superadmin', wait: 'Recordatorios' },
   plantillasCorreo: { path: '/configuracion/plantillas-correo', title: 'Plantillas de correo', as: 'superadmin', wait: 'Invitación' },
-  filtros: { path: '/filtros', title: 'Filtros', as: 'lider', wait: 'Vencen esta semana' },
+  filtros: { path: '/filtros', title: 'Filtros', as: 'lider', wait: 'PCL-87' },
   papelera: { path: '/papelera', title: 'Papelera', as: 'lider', wait: 'Pruebas de carga v0' },
   busqueda: { path: '/buscar?q=pagos', title: 'Búsqueda', as: 'lider', wait: 'PCL-87' },
   reportes: { path: '/reportes', title: 'Reportes', as: 'lider', wait: 'Avance de proyectos' },
@@ -141,7 +141,8 @@ export const SCREENS = {
   entregasProyecto: { path: '/proyectos/PCL/entregas', title: 'Expedientes de entrega del proyecto', as: 'lider', wait: 'Política de entregas' },
   pruebas: { path: '/proyectos/PCL/pruebas', title: 'Pruebas del proyecto', as: 'lider', wait: 'Pruebas' },
   // S37 · Verificación con IA (la demo trae una corrida de ejemplo ya terminada y la abre).
-  verificacionIa: { path: '/proyectos/PCL/verificacion-ia', title: 'Verificación con IA', as: 'lider', wait: 'Verificar avance', prepare: 'openVerification' },
+  verificacionIa: { path: '/proyectos/PCL/verificacion-ia?tab=avance', title: 'Verificación con IA', as: 'lider', wait: 'Verificar avance', prepare: 'openVerification' },
+  proyectoGrande: { path: '/proyectos/PCL/verificacion-ia', title: 'Revisar con IA un proyecto grande', as: 'lider', wait: 'Cómo revisar', prepare: 'bigProject' },
   calidad: { path: '/calidad', title: 'Centro de calidad', as: 'lider', wait: 'Lo mío' },
   matriz: { path: '/proyectos/PCL/seguridad/matriz', title: 'Matriz de controles para pentest', as: 'lider', wait: 'Matriz de controles' },
   appsIa: { path: '/proyectos/PCL/seguridad/ia', title: 'Seguridad de apps con IA', as: 'lider', wait: 'Casos base de GestivaPro' },
@@ -337,12 +338,18 @@ const DELIVERY_LEAD = [
   ], 'entregasProyecto'),
   P('Entregas de todos los proyectos', ['En el menú Entregas ves los expedientes de los proyectos donde ves el código, con su estado y su compuerta.'], 'entregasOrg'),
   P('Verificación con IA', [
-    '«Verificar avance» responde si lo marcado como terminado está en el código: elige una versión o un sprint, pulsa «Calcular costo» y luego «Correr verificación». Cada incidencia queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado», con cada criterio marcado ✓ o ✗ y el archivo que lo muestra. Las que no tienen código vinculado no gastan IA.',
-    'Nada cambia solo: tú decides «Revisado, está bien» o «Reabrir». «Revisión completa» (solo el líder) revisa todo el repositorio por partes contra los requisitos y las reglas de seguridad; antes de correr ves cuánto costará. Un proyecto grande se revisa entero con «Revisar todo», en una sola corrida y con un solo informe.',
-    'En «Cómo revisar» eliges cómo gastar menos: «Solo código importante» deja fuera pruebas, traducciones, documentos, estilos y datos; «Solo lo que cambió desde la última revisión» no vuelve a pagar los archivos iguales; «Partes grandes» hace menos consultas, aunque la IA puede pasar por alto algún detalle; y «Modo económico» cuesta la mitad, pero puede tardar hasta 24 horas y solo funciona con Claude y sin otras IA.',
+    'Está en el menú del proyecto, en Análisis con IA. En la pestaña Avance, «Verificar avance» responde si lo marcado como terminado está en el código: elige una versión o un sprint, pulsa «Calcular costo» y luego «Correr verificación». Cada incidencia queda «Cumple», «Cumple en parte», «No se ve en el código» o «Sin código vinculado», con cada criterio marcado ✓ o ✗ y el archivo que lo muestra. Las que no tienen código vinculado no gastan IA.',
+    'Nada cambia solo: tú decides «Revisado, está bien» o «Reabrir». En la pestaña Código, la «Revisión del código» (solo el líder) revisa el repositorio por partes contra los requisitos y las reglas de seguridad; antes de correr ves cuánto costará.',
     'En Código, Pantallas, Ciberseguridad y Avance del kit, las otras IA vienen marcadas como las dejó el Administrador. Puedes marcar o desmarcar dentro del mínimo y el máximo que fijó; si pide al menos 2, el recuadro dice «Otras IA (al menos 2)» y avisa cuántas faltan.',
     'Cada análisis terminado tiene el botón «PDF» junto a «Ver resultado», para mandarlo al encargado. Trae qué IA revisó, las otras IA y su consenso, y cada observación con su evidencia. Si se detuvo por el tope o alguna parte no se pudo revisar, el PDF lo avisa.',
   ], 'verificacionIa'),
+  P('Revisar con IA un proyecto grande', [
+    'En Análisis con IA › Código elige el repositorio y pulsa «Calcular costo». Verás cuántas partes son y el costo aproximado. Si no eliges carpetas, se revisa todo el repositorio con «Revisar todo»: una sola corrida y un solo informe, hasta 600 partes. Puedes cerrar la pantalla mientras corre.',
+    'En «Cómo revisar» eliges cómo gastar menos. «Solo código importante» deja fuera pruebas, traducciones, documentos, estilos y datos. «Solo lo que cambió desde la última revisión» no vuelve a pagar los archivos iguales; funciona con repositorios, no con ZIP. Las dos vienen marcadas.',
+    '«Modo económico» cuesta la mitad: hace las mismas preguntas a la misma IA, pero sin prisa. Suele tardar menos de 1 hora, pero puede tardar hasta 24, y solo funciona con Claude (Anthropic) de IA principal y sin otras IA. Anthropic guarda el código enviado mientras lo procesa y GestivaPro lo manda borrar al recibir la respuesta.',
+    '«Partes grandes» hace menos consultas y cuesta menos, pero encuentra menos: en una prueba real salieron cerca de un 40 % menos de observaciones. Déjala apagada cuando necesites una revisión a fondo.',
+    'Al terminar, el PDF dice qué archivos se revisaron. Si una parte falló o llegó incompleta, la corrida lo avisa y sus archivos se vuelven a leer la próxima vez.',
+  ], 'proyectoGrande'),
   P('Pruebas', ['Los resultados JUnit que envía el CI quedan por commit, con los criterios de aceptación que cubre cada prueba. QA registra los casos manuales con su evidencia; el mapa de suites dice qué pruebas corren según los archivos que toca un PR.'], 'pruebas'),
   P('Centro de calidad', ['Una bandeja por rol con lo que te toca revisar (dirección técnica, QA, seguridad y lo tuyo) e indicadores: defectos escapados a Producción, hallazgos reabiertos y fusionados sin aprobación.'], 'calidad'),
   P('Matriz de controles e informes para pentest', ['En Seguridad › Matriz de controles armas la lista permanente del proyecto (ASVS 5.0 en español) según el nivel y la tecnología. En Informes emites el informe de preparación para pentest y el de calidad por versión, con huella y QR; se publican en el portal del cliente solo a mano.'], 'matriz'),

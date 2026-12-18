@@ -2,6 +2,7 @@
  * Genera el manual de uso por rol en Word (docs/manual/*.docx) con capturas reales.
  * Uso: con el backend y el frontend corriendo y los datos de demostración cargados
  * (php artisan tfa:demo), `npm run manual` desde la raíz o desde frontend/.
+ * Para repetir solo algunas capturas y volver a armar los Word con las demás: MANUAL_ONLY=codigo,filtros npm run manual
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -15,6 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const OUT = join(ROOT, 'docs', 'manual')
 const SHOTS = join(OUT, 'capturas')
 const BASE = process.env.MANUAL_URL ?? 'http://localhost:5173'
+const ONLY = (process.env.MANUAL_ONLY ?? '').split(',').filter(Boolean)
 const WIDTH = 1366
 const HEIGHT = 820
 
@@ -86,6 +88,11 @@ const PREPARE = {
     await page.getByRole('button', { name: 'Ver resultado' }).first().click()
     await page.getByText('Cumple en parte').first().waitFor()
   },
+  // D-GRA: la tarjeta «Revisión del código» con las opciones de «Cómo revisar» (no se corre nada).
+  async bigProject(page) {
+    await page.getByRole('heading', { name: 'Revisión del código' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await page.getByRole('group', { name: 'Cómo revisar' }).scrollIntoViewIfNeeded()
+  },
   async inviteModal(page) {
     await page.getByRole('button', { name: '+ Invitar usuario' }).click()
     await page.getByRole('dialog').waitFor()
@@ -98,6 +105,10 @@ async function captureScreens() {
   const files = {}
   const groups = new Map()
   for (const [key, screen] of Object.entries(SCREENS)) {
+    if (ONLY.length && !ONLY.includes(key)) {
+      files[key] = join(SHOTS, `${key}.png`)
+      continue
+    }
     const who = screen.as ?? ''
     groups.set(who, [...(groups.get(who) ?? []), [key, screen]])
   }
