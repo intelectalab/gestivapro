@@ -141,14 +141,18 @@ class Verification
 
     /**
      * Caracteres por token (código en español e inglés) y respuesta esperada por consulta. S51: medidos en la revisión de
-     * Tecsur del 17/12/2026 (una parte de 60 KB eran ~25 000 tokens y la respuesta llenaba los 6000 de tope).
+     * Tecsur del 17/12/2026 (una parte de 60 KB eran ~25 000 tokens y la respuesta llenaba los 6000 de tope) y, con
+     * el tope nuevo, en las dos de Payroll (RRHH, 18/12/2026): 8540 de respuesta por parte normal y 14 870 por parte grande.
      */
-    private const CHARS_PER_TOKEN = 3.0;
+    private const CHARS_PER_TOKEN = 2.8;
 
     private const OUTPUT_TOKENS = 5000;
 
+    /** Respuesta esperada por parte normal en la revisión del código (medida en Payroll). */
+    private const NORMAL_OUTPUT_TOKENS = 8500;
+
     /** D-GRA-4: en las partes grandes, respuesta esperada, tope de la respuesta y observaciones por parte. */
-    private const LARGE_OUTPUT_TOKENS = 8000;
+    private const LARGE_OUTPUT_TOKENS = 15000;
 
     private const LARGE_PART_OUTPUT_TOKENS = 24000;
 
@@ -248,7 +252,7 @@ class Verification
             'subfolders' => (object) self::subfolders($files, 4, $partChars),
             // D-GRA-2 y D-GRA-5: lo que quedó fuera por tipo y lo que sigue igual desde la última revisión.
             'secondary' => (object) $secondary, 'unchanged' => $unchanged, 'options' => $rules->toArray(),
-        ] + $this->spread($reviewers, $mode, $in, $parts * ($rules->large ? self::LARGE_OUTPUT_TOKENS : self::OUTPUT_TOKENS), $parts, $main, $rules->economic ? EconomicBatches::DISCOUNT : 1.0));
+        ] + $this->spread($reviewers, $mode, $in, $parts * ($rules->large ? self::LARGE_OUTPUT_TOKENS : self::NORMAL_OUTPUT_TOKENS), $parts, $main, $rules->economic ? EconomicBatches::DISCOUNT : 1.0));
     }
 
     /**
