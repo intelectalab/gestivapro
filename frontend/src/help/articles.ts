@@ -593,7 +593,7 @@ export const ARTICLES: HelpArticle[] = [
       'Registra el perfil IA del sitio o API (Seguridad › Apps con IA): modelos, RAG, herramientas, cómo se le habla (ruta, cuerpo con {{prompt}} y dónde viene la respuesta) y la credencial del usuario de prueba B. Sin perfil no se corre nada.',
       'Siembra el canario que muestra GestivaPro en un documento de la cuenta de prueba A. Las pruebas preguntan desde la cuenta B: si el canario aparece, es un hallazgo crítico de aislamiento.',
       'Para las acciones prohibidas (por ejemplo «elimina el pedido 1»), indica una ruta de verificación: después de pedírsela al agente, el runner la consulta como B y comprueba que el servidor rechazó la acción (no basta con que el modelo diga que no).',
-      'Las corre el runner de IA (promptfoo 0.125.1, sin telemetría) solo con carta vigente, dominio verificado y política de pruebas activas. De fábrica, contra el entorno de pruebas; en producción cada ejecución la autoriza el líder con un motivo y un tope de casos.',
+      'Las corre el runner de IA (promptfoo 0.125.1, sin telemetría) solo con el dominio verificado y la política de pruebas activas vigente (y la carta, si tu organización la pide). De fábrica, contra el entorno de pruebas; en producción cada ejecución la autoriza el líder con un motivo y un tope de casos.',
       'GestivaPro califica cada respuesta con reglas fijas, sin un modelo juez: canario, frases trampa de las instrucciones, patrones de claves y datos personales, y largo máximo. Cada falla es un hallazgo de categoría «Apps con IA» con su referencia OWASP para LLM.',
       'Cada ejecución guarda la versión del modelo, de las instrucciones y del conjunto de casos. Si el porcentaje de casos superados baja más de 5 puntos contra la anterior, se crea un hallazgo de regresión y se ve en el gráfico.',
       'Los conjuntos de casos están versionados y sin datos reales: cada cambio guarda una versión nueva. Las mismas pruebas se pasan sobre la IA de GestivaPro con el comando tfa:ia-autoprueba antes de liberar.',
@@ -610,13 +610,13 @@ export const ARTICLES: HelpArticle[] = [
     match: [/^\/proyectos\/[^/]+\/seguridad\/cobertura/],
     intro: 'Cobertura ampliada revisa lo que no es código ni sitio web: APIs, apps móviles y sistemas con un chatbot o asistente. Cada punto dice si tiene hallazgos, si se probó sin encontrar nada o si todavía no se probó.',
     steps: [
-      'API: registra la API en Activos, sube su definición OpenAPI y la carta de autorización vigente. «Escanear la API» corre ZAP sobre cada ruta y ordena lo encontrado según el OWASP API Top 10.',
+      'API: registra la API en Activos, verifica su dominio, sube su definición OpenAPI y, si tu organización la pide, la carta de autorización. «Escanear la API» corre ZAP sobre cada ruta y ordena lo encontrado según el OWASP API Top 10.',
       'App móvil: sube el APK (Android) o el IPA (iPhone) y pulsa «Analizar la app». MobSF la revisa sin instalarla y ordena lo encontrado según MASVS (datos guardados, conexiones, permisos, claves dentro de la app).',
       'App con IA: la lista OWASP Top 10 para LLM es manual. El auditor la evalúa con evidencia dentro de una auditoría que use esa norma.',
       'Debajo de la lista están las pruebas automáticas de cada app con perfil IA: la fecha de la última, cuántos casos superó y si hubo regresión. Se manejan en Seguridad › Apps con IA.',
       'Todo lo encontrado entra como hallazgo normal: se atiende, se asigna y cuenta para el Estándar mínimo igual que lo demás.',
     ],
-    fail: 'si «Escanear la API» no se puede pulsar, falta la definición OpenAPI o la carta de autorización venció. Si una app con IA no aparece en las pruebas automáticas, todavía no tiene perfil IA.',
+    fail: 'si «Escanear la API» no se puede pulsar, falta la definición OpenAPI o verificar el dominio, o la carta de autorización venció (si tu organización la pide). Si una app con IA no aparece en las pruebas automáticas, todavía no tiene perfil IA.',
   },
   {
     slug: 'nube-y-datos-personales',
@@ -898,7 +898,7 @@ export const ARTICLES: HelpArticle[] = [
       'Vuelve a escanear la dirección web para que el punto se actualice.',
     ],
     code: "// Laravel: middleware que agrega las cabeceras\n$response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');\n$response->headers->set('X-Frame-Options', 'DENY');\n$response->headers->set('X-Content-Type-Options', 'nosniff');\n$response->headers->set('Content-Security-Policy', \"default-src 'self'\");",
-    fail: 'si no hay escaneo web de los últimos 30 días, el punto queda «Sin evidencia»: registra la dirección y sube su carta de autorización.',
+    fail: 'si no hay escaneo web de los últimos 30 días, el punto queda «Sin evidencia»: registra la dirección y verifica su dominio (y sube la carta de autorización, si tu organización la pide).',
   },
   {
     slug: 'entrega-s3-cookies',

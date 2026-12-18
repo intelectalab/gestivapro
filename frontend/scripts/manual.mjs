@@ -35,6 +35,21 @@ const PREPARE = {
     await modal.getByRole('combobox', { name: /^Proveedor/ }).selectOption('deepseek')
     await modal.getByRole('button', { name: 'Guardar y agregar otra' }).waitFor()
   },
+  // Ventana «Acceso SSH» de un servidor de ejemplo (se registra solo si falta; no se guarda ningún acceso).
+  async sshAccess(page) {
+    const row = page.getByRole('row', { name: /servidor\.pagos-pcl\.pe/ })
+    if ((await row.count()) === 0) {
+      await page.getByRole('button', { name: '+ Nuevo activo' }).click()
+      const modal = page.getByRole('dialog')
+      await modal.getByRole('combobox', { name: /^Tipo/ }).selectOption('servidor')
+      await modal.getByLabel('Nombre o IP pública del servidor').fill('servidor.pagos-pcl.pe')
+      await modal.getByRole('button', { name: 'Guardar' }).click()
+      await page.getByText('Servidor registrado').waitFor({ state: 'visible' })
+      await page.getByText('Servidor registrado').waitFor({ state: 'hidden' })
+    }
+    await row.getByRole('button', { name: 'Acceso SSH' }).click()
+    await page.getByRole('dialog', { name: /Acceso SSH/ }).waitFor()
+  },
   async usageCard(page) {
     await page.getByText('Consumo por proyecto').scrollIntoViewIfNeeded()
   },

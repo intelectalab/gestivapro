@@ -3,7 +3,7 @@
  * agrega su sección (con la ruta para la captura) al capítulo común o al del rol que la usa.
  */
 
-export const VERSION = 'S51 · Uso interno, con el PDF de cada corrida y las otras IA según el Administrador (17/12/2026)'
+export const VERSION = 'S51 · Uso interno, con la revisión de servidores por SSH y la carta de autorización opcional (18/12/2026)'
 
 /**
  * Capturas que se toman en cada ejecución. `as` es la persona de demostración con la que se
@@ -124,6 +124,7 @@ export const SCREENS = {
   riesgoIa: { path: '/proyectos/PCL/seguridad/riesgo-ia', title: 'Riesgo del código hecho con IA', as: 'lider', wait: 'Índice' },
   proveedores: { path: '/proveedores', title: 'Proveedores', as: 'revision', wait: 'DevSur SAC' },
   asistenteIa: { path: '/configuracion/asistente-ia', title: 'Inteligencia artificial', as: 'superadmin', wait: 'Qué se envía' },
+  accesoSsh: { path: '/proyectos/PCL/seguridad/activos', title: 'Acceso SSH de un servidor', as: 'lider', wait: 'pcl/portal-pagos', prepare: 'sshAccess' },
   otrasIa: { path: '/configuracion/asistente-ia', title: 'Agregar otras IA', as: 'superadmin', wait: 'Qué se envía', prepare: 'addReviewer' },
   cobertura: { path: '/proyectos/PCL/seguridad/cobertura', title: 'Cobertura ampliada', as: 'lider', wait: 'OWASP API Security Top 10' },
   modeloAmenazas: { path: '/proyectos/PCL/modelo-amenazas', title: 'Modelo de amenazas', as: 'lider', wait: 'Suplantar a un cliente' },
@@ -292,14 +293,16 @@ const SEC_LEAD = [
     'La prioridad sube si la vulnerabilidad está en KEV, si su probabilidad de explotación (EPSS) es de 10 % o más, o si el activo es de criticidad Alta o Crítica. Cada hallazgo guarda el motivo.',
   ], 'seguridad'),
   P('Activos', [
-    'Un servidor se registra con su nombre o su IP pública (sin https:// ni puerto). Desde fuera, el runner de servidores busca los puertos abiertos (naabu) y los servicios con vulnerabilidades conocidas (Nuclei): necesita «Verificar servidor» (y la carta del dueño si la organización la pide en Seguridad y entrega), y en el perfil eliges la intensidad, suave de fábrica o completa con la política de pruebas activas. Desde dentro, «Script del servidor» baja un script que se corre como root con el token del CI: Trivy revisa los paquetes del sistema y Lynis la configuración. De fábrica se revisa cada lunes a las 02:00.',
-    'Lo más simple es revisarlo desde dentro por SSH: «Acceso SSH» guarda el usuario gestivapro (nunca root) con su llave o contraseña, cifrado; se confirma con tu código del segundo factor o, si no lo tienes, con tu contraseña de GestivaPro. «Probar conexión» abre la consola y muestra la huella del servidor para confirmarla; si después cambia, la revisión por SSH se detiene. En el servidor no se instala nada: Lynis se copia, corre sin privilegios y se borra.',
     'Registra lo que se evalúa: el repositorio, las direcciones web, las imágenes de contenedor o un ZIP con el código de una entrega.',
-    'Una dirección web solo se escanea con ZAP si tiene la carta de autorización del dueño vigente (PDF). Cuando vence, ZAP se deshabilita hasta que subas otra.',
-    'Además de la carta, ZAP pide verificar el dominio: con «Verificar dominio» ves un código para poner en un registro DNS TXT del mismo nombre o en el archivo /.well-known/gestivapro-verificacion.txt del sitio. Se vuelve a revisar cada 30 días y cada nombre se verifica aparte. Los sitios que ya estaban registrados tienen 30 días de plazo.',
+    'La carta de autorización del dueño (PDF con su vigencia) se pide solo si tu organización la exige en Configuración › Seguridad y entrega. Si se exige, cuando vence, ZAP se deshabilita hasta que subas otra.',
+    'Con carta o sin ella, ZAP pide verificar el dominio: con «Verificar dominio» ves un código para poner en un registro DNS TXT del mismo nombre o en el archivo /.well-known/gestivapro-verificacion.txt del sitio. Se vuelve a revisar cada 30 días y cada nombre se verifica aparte. Los sitios que ya estaban registrados tienen 30 días de plazo.',
     'Con «Sesión de ZAP» de un sitio, ZAP revisa también lo que está detrás del inicio de sesión: hasta 3 usuarios de prueba con roles distintos, cifrados. El runner prueba el inicio de sesión antes de usarlo y avisa si la sesión se perdió; en producción, con sesión solo se escanea en pasivo salvo que el líder autorice el activo por 24 horas.',
     'Solo se escanean sitios públicos: no se aceptan redes privadas, la propia máquina (localhost), CGNAT ni la metadata de la nube. Si un activo antiguo apunta a una dirección interna, aparece como «Dirección interna · No se escanea».',
   ], 'activos'),
+  P('Revisar un servidor', [
+    'Un servidor se registra con su nombre o su IP pública (sin https:// ni puerto). Desde fuera, el runner de servidores busca los puertos abiertos (naabu) y los servicios con vulnerabilidades conocidas (Nuclei): necesita «Verificar servidor» (y la carta del dueño si la organización la pide en Seguridad y entrega), y en el perfil eliges la intensidad, suave de fábrica o completa con la política de pruebas activas. Desde dentro, «Script del servidor» baja un script que se corre como root con el token del CI: Trivy revisa los paquetes del sistema y Lynis la configuración. De fábrica se revisa cada lunes a las 02:00.',
+    'Lo más simple es revisarlo desde dentro por SSH: «Acceso SSH» guarda el usuario gestivapro (nunca root) con su llave o contraseña, cifrado; se confirma con tu código del segundo factor o, si no lo tienes, con tu contraseña de GestivaPro. «Probar conexión» abre la consola y muestra la huella del servidor para confirmarla; si después cambia, la revisión por SSH se detiene. En el servidor no se instala nada: Lynis se copia, corre sin privilegios y se borra.',
+  ], 'accesoSsh'),
   P('Perfiles y escaneos', [
     'Por activo eliges los motores, la frecuencia (manual, diaria o semanal), el tiempo máximo y, en direcciones web, si ZAP es pasivo (solo observa) o activo (envía ataques de prueba).',
     '«Escanear ahora» deja el trabajo en cola: lo toma un runner libre. También puedes subir a mano archivos de resultados (SARIF, JSON de Trivy o de ZAP). En el historial ves lo nuevo, lo repetido y lo cerrado, y la bitácora de cada escaneo.',
@@ -347,7 +350,7 @@ const DELIVERY_LEAD = [
 const AI_LEAD = [
   P('Seguridad de apps con IA', [
     'Si el cliente tiene un chatbot, un RAG o un agente, registra su perfil IA en Seguridad › Apps con IA: modelos, RAG, herramientas, cómo se le habla y la credencial del usuario de prueba B. Siembra el canario que muestra la pantalla en la cuenta de prueba A.',
-    'El runner de IA corre los casos (inyección, fugas, aislamiento entre empresas, acciones prohibidas, salida insegura) solo con carta, dominio verificado y política vigentes; en producción lo autoriza el líder con un motivo. Las fallas son hallazgos «Apps con IA» y una caída de más de 5 puntos es una regresión.',
+    'El runner de IA corre los casos (inyección, fugas, aislamiento entre empresas, acciones prohibidas, salida insegura) solo con el dominio verificado y la política vigente (y la carta, si tu organización la pide); en producción lo autoriza el líder con un motivo. Las fallas son hallazgos «Apps con IA» y una caída de más de 5 puntos es una regresión.',
   ], 'appsIa'),
   P('Errores recurrentes', [
     'En el menú Errores recurrentes registras defectos (desde un hallazgo, un defecto escapado o una observación confirmada del supervisor) con su causa raíz y su lección; quedan en borrador hasta que alguien los cura.',
@@ -423,7 +426,7 @@ const RIESGO_IA = P('Riesgo del código hecho con IA', ['En Seguridad › Riesgo
 const PROVEEDORES = P('Proveedores', ['En Proveedores comparas a las empresas que desarrollan software para tu organización con los resultados de sus auditorías: puntaje medio, días que tardan en corregir, porcentaje de plazos cumplidos y si mejoran o empeoran. Toca un proveedor para ver su historial de auditorías. Quien administra la organización anota su RUC, su contacto y notas.'], 'proveedores')
 const ASISTENTE_HALLAZGO = P('Asistente con IA en el hallazgo', ['Si tu organización activó el asistente, en la ficha del hallazgo pulsa «Pedir sugerencia»: explica el riesgo y propone la corrección. Revísala antes de usarla. Con «Copiar a la incidencia» queda como comentario. Al proveedor de IA solo se envía el fragmento del hallazgo (hasta 40 líneas) y su descripción, nunca claves ni el repositorio. La sugerencia no cambia el estado del hallazgo.'])
 const COBERTURA = P('Cobertura ampliada', [
-  'En Seguridad › Cobertura ampliada ves cinco áreas. API: sube la definición OpenAPI y ZAP prueba cada ruta (pide la carta de autorización, como los sitios web); puedes guardar la sesión de un usuario de prueba para las rutas con sesión. App móvil: sube el APK o IPA; se analiza con MobSF y el archivo se borra al terminar. App con IA: el Top 10 para LLM se evalúa en una auditoría. Nube: guarda credenciales de solo lectura de AWS, Azure o Google Cloud; en AWS el sistema comprueba que no puedan escribir. Datos personales: tarjetas, DNI, RUC, correos y celulares encontrados en el código, los datos de prueba y los registros, siempre enmascarados.',
+  'En Seguridad › Cobertura ampliada ves cinco áreas. API: sube la definición OpenAPI y ZAP prueba cada ruta (pide verificar el dominio y, si tu organización la exige, la carta de autorización, como los sitios web); puedes guardar la sesión de un usuario de prueba para las rutas con sesión. App móvil: sube el APK o IPA; se analiza con MobSF y el archivo se borra al terminar. App con IA: el Top 10 para LLM se evalúa en una auditoría. Nube: guarda credenciales de solo lectura de AWS, Azure o Google Cloud; en AWS el sistema comprueba que no puedan escribir. Datos personales: tarjetas, DNI, RUC, correos y celulares encontrados en el código, los datos de prueba y los registros, siempre enmascarados.',
   'Cada punto dice cuántos hallazgos tiene, «Sin hallazgos» (se probó) o «Sin probar». Los activos de API, app móvil y nube se registran en Seguridad › Activos.',
 ], 'cobertura')
 const MODELO_AMENAZAS = P('Modelo de amenazas', [
