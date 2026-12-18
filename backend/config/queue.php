@@ -51,7 +51,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => 'ia',
-            'retry_after' => 420,
+            'retry_after' => 600,
             'after_commit' => true,
         ],
 

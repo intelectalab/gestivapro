@@ -42,7 +42,7 @@ class VerificationPartsTest extends TestCase
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('La parte 2 pesa 109 KB y el máximo es 72 KB', $e->getMessage());
             $this->assertStringContainsString('«rmd-api/app/FotocheckRequestsController.php» (108 KB)', $e->getMessage());
-            $this->assertStringContainsString('versión 1.3.0', $e->getMessage());
+            $this->assertStringContainsString('versión 1.6.0', $e->getMessage());
         }
     }
 

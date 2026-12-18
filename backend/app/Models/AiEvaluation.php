@@ -12,7 +12,7 @@ class AiEvaluation extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['project_id', 'delivery_id', 'usage', 'provider', 'model', 'prompt_hash', 'head_sha', 'independent', 'input_tokens', 'output_tokens', 'duration_ms', 'status', 'input', 'output', 'error', 'user_id', 'purged_at'];
+    protected $fillable = ['project_id', 'delivery_id', 'usage', 'provider', 'model', 'prompt_hash', 'head_sha', 'independent', 'input_tokens', 'output_tokens', 'duration_ms', 'status', 'economic', 'input', 'output', 'error', 'user_id', 'purged_at'];
 
     protected $hidden = ['input'];
 

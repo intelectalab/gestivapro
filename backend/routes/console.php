@@ -38,12 +38,14 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')->every
 // S51 (OPI-02): varias tareas de IA a la vez (ia_cola_trabajadores en Plataforma › Operación, de fábrica 2). Cada una tiene su
 // nombre, así no se bloquean entre sí; cada minuto se lanza la que no esté trabajando.
 for ($worker = 1; $worker <= Operation::workers(); $worker++) {
-    Schedule::command("queue:work ia --queue=ia --name=ia-{$worker} --stop-when-empty --tries=1 --timeout=360 --max-time=50")->everyMinute()->withoutOverlapping(10)->runInBackground();
+    Schedule::command("queue:work ia --queue=ia --name=ia-{$worker} --stop-when-empty --tries=1 --timeout=540 --max-time=50")->everyMinute()->withoutOverlapping(10)->runInBackground();
 }
 // S51 (OPI-02): aviso diario al superadministrador si hay trabajos atrasados más de 1 hora.
 Schedule::command('tfa:operacion-revisar')->hourlyAt(20)->withoutOverlapping();
 // S37: verificaciones sin avance (2 h) o sin runner (24 h) se cierran; los trabajos fallidos de las colas se borran a los 7 días.
 Schedule::command('tfa:verificaciones-barrido')->everyThirtyMinutes()->withoutOverlapping();
+// D-GRA-3: recoge las respuestas del modo económico y borra los lotes del proveedor.
+Schedule::command('tfa:ia-economica')->everyFiveMinutes()->withoutOverlapping(30);
 // S49 (IAJ-02): perfiles de evaluación con IA programados (hora de Lima de cada programación).
 Schedule::command('tfa:ai-schedules')->everyFiveMinutes()->withoutOverlapping();
 // S49 (CAR-02): avisos de la cartera cada hora y resumen semanal los lunes a las 08:00 (Lima).

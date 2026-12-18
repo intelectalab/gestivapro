@@ -17,7 +17,7 @@ class ReviewCodePart implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 360;
+    public int $timeout = 540;
 
     public int $tries = 1;
 

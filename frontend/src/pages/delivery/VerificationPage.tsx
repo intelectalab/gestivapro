@@ -28,7 +28,7 @@ export type Run = {
   batch?: { index: number; total: number; skipped: number } | null
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
-  scope?: { focus?: Focus | null } | null
+  scope?: ({ focus?: Focus | null } & Partial<Options>) | null
   /** S47 (IAJ-01, RN-233): si fue independiente y qué otra IA hizo el trabajo principal. S47 (KIT-04): de dónde salió la evidencia. */
   independent?: boolean | null
   main?: Reviewer | null
@@ -66,9 +66,9 @@ export type Data = {
   can: { progress: boolean; full: boolean; findings?: boolean; triage?: boolean }
 }
 type Severity = 'critica' | 'alta' | 'media' | 'baja'
-type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; batches?: Batches | null; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
-/** S45-2: cómo se repartiría en varias corridas lo que pasa de 40 partes. */
-type Batches = { count: number; parts: number[]; folders: string[][]; skipped: number; too_big: string[] }
+type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; over_limit?: boolean; secondary?: Record<string, number>; unchanged?: number; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
+/** D-GRA: qué archivos entran (solo código importante, solo lo que cambió), partes grandes y modo económico. */
+type Options = { all_files: boolean; changed_only: boolean; large: boolean; economic: boolean }
 type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance' | 'kit' | 'perfiles'
 export type Started = (message: string, id: number) => Promise<void>
 
@@ -216,6 +216,8 @@ export function VerificationPage() {
                           <td>{when(r.created_at)}</td>
                           <td>
                             {analysisName(r)}{revs ? <span className="muted"> · con {plural(revs, 'otra IA', 'otras IA')}{r.summary.mode === 'paralelo' ? ' · en paralelo' : ''}</span> : null}
+                            {r.kind === 'completa' && r.scope?.changed_only && <span className="muted"> · solo lo que cambió</span>}
+                            {r.kind === 'completa' && r.scope?.economic && <span className="muted"> · modo económico</span>}
                             {r.batch && <span className="muted"> · tanda {r.batch.index} de {r.batch.total}</span>}
                             {r.summary.profile && <span className="muted"> · perfil «{r.summary.profile.name}»{r.summary.profile.skipped.length > 0 ? ` (se saltó ${r.summary.profile.skipped.map((x) => x.name).join(', ')})` : ''}</span>}
                             {sum && <div className="muted vf-run-sum">{sum}</div>}
@@ -380,7 +382,8 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   const [asset, setAsset] = useState(first ? String(first.id) : '')
   const [note, setNote] = useState('')
   const [folders, setFolders] = useState<string[]>([])
-  // Carpetas abiertas o cerradas a mano (las de más de 40 partes empiezan abiertas).
+  const [options, setOptions] = useState<Options>({ all_files: false, changed_only: true, large: false, economic: false })
+  // Carpetas abiertas a mano.
   const [flipped, setFlipped] = useState<string[]>([])
   const [reviewers, setReviewers] = useState<number[]>(() => defaultReviewers(data))
   const [mode, setMode] = useState<CrossMode>('revision')
@@ -388,25 +391,27 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const disabled = !data.can.full || !data.ai.ready || !asset || busy
-  const scope = (chosen: string[]) => ({ asset_id: Number(asset), folders: chosen, focus, reviewers, mode: reviewers.length ? mode : 'revision', note: note.trim() || undefined })
+  const scope = (chosen: string[], opts: Options) => ({ asset_id: Number(asset), folders: chosen, focus, reviewers, mode: reviewers.length ? mode : 'revision', note: note.trim() || undefined, ...opts })
+  // El modo económico usa los lotes de Anthropic: solo con Claude de principal y sin otras IA.
+  const canEconomic = data.ai.provider === 'anthropic' && !data.ai.main_excluded && reviewers.length === 0
 
-  async function calc(chosen = folders, suggest = false) {
+  async function calc(chosen = folders, suggest = false, opts = options) {
     setBusy(true); setError(null)
     try {
-      let e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(chosen) })).data.data
+      let e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(chosen, opts) })).data.data
       // En «Pantallas», la primera vez se proponen las carpetas típicas de las pantallas; se pueden cambiar.
       const proposed = suggest && screens && chosen.length === 0 && e.folders ? screenFolders(e.folders) : []
       if (proposed.length) {
         setFolders(proposed)
-        e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(proposed) })).data.data
+        e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(proposed, opts) })).data.data
       }
       setEstimate(e)
     } catch (e) { setError(readError(e).message); setEstimate(null) } finally { setBusy(false) }
   }
-  async function start(batch = false) {
+  async function start() {
     setBusy(true); setError(null)
     try {
-      const r = (await api.post<{ data: Run; message: string }>(`/proyectos/${project.key}/verificacion-ia`, { kind: 'completa', scope: { ...scope(folders), batch }, confirm: true })).data
+      const r = (await api.post<{ data: Run; message: string }>(`/proyectos/${project.key}/verificacion-ia`, { kind: 'completa', scope: { ...scope(folders, options), whole: estimate?.too_big ?? false }, confirm: true })).data
       setEstimate(null); setFolders([]); setNote('')
       await onStarted(r.message, r.data.id)
     } catch (e) { setError(readError(e).message) } finally { setBusy(false) }
@@ -420,7 +425,12 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
     void calc(next)
   }
   const reset = () => { setEstimate(null); setFolders([]); setFlipped([]) }
-  const isOpen = (f: { folder: string; parts: number }) => flipped.includes(f.folder) !== f.parts > 40
+  function setOption(change: Partial<Options>) {
+    const next = { ...options, ...change }
+    setOptions(next)
+    if (estimate) void calc(folders, false, next)
+  }
+  const isOpen = (f: { folder: string; parts: number }) => flipped.includes(f.folder)
   const flip = (folder: string) => setFlipped((l) => (l.includes(folder) ? l.filter((x) => x !== folder) : [...l, folder]))
   const folderRows = (list: { folder: string; parts: number }[], depth: number): ReactNode[] =>
     list.flatMap((f) => {
@@ -440,61 +450,53 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
       ]
     })
   const showFolders = estimate?.folders && (estimate.too_big || folders.length > 0 || screens)
-  // S45-3: por qué no se puede correr, con la carpeta que se pasa del máximo.
-  const allFolders = [...(estimate?.folders ?? []), ...Object.values(estimate?.subfolders ?? {}).flat()]
-  const partsOf = (folder: string) => allFolders.find((f) => f.folder === folder)?.parts ?? 0
-  const big = (folders.length ? folders : (estimate?.folders ?? []).map((f) => f.folder)).filter((f) => partsOf(f) > 40)
-  const tooBigReason = !estimate?.too_big ? null
-    : big.length
-      ? `${big.map((f) => `«${f}» sola tiene ${partsOf(f)} partes`).join(' y ')} y el máximo por corrida es 40: ábrela con «Ver subcarpetas» para elegir una parte, o revisa todo en varias corridas.`
-      : `Lo elegido suma ${estimate.parts} partes y el máximo por corrida es 40: quita alguna carpeta o revisa todo en varias corridas.`
-  const batches = estimate?.too_big && estimate.batches && estimate.batches.too_big.length === 0 && estimate.batches.count <= 10 ? estimate.batches : null
+  const left = Object.entries(estimate?.secondary ?? {})
+  const whole = !!estimate?.too_big && !estimate.over_limit
 
   return (
     <Card title={screens ? 'Revisión de pantallas' : 'Revisión del código'}>
       {screens
         ? <p className="muted vf-help">La IA revisa el código de las pantallas: botones que se ven sin permiso, datos que se muestran sin autorización, XSS, formularios sin validación, errores que exponen datos internos y accesibilidad básica. Al calcular el costo se proponen las carpetas típicas de las pantallas; puedes cambiarlas.</p>
         : <p className="muted vf-help">Revisa todo el código por partes contra los requisitos del proyecto y las reglas de seguridad.</p>}
-      <p className="muted vf-help">La hace un runner de código; la clave de IA no sale de GestivaPro y el código no se guarda. Máximo 40 partes.</p>
+      <p className="muted vf-help">La hace un runner de código; la clave de IA no sale de GestivaPro y GestivaPro no guarda el código.</p>
       <SelectField label="Repositorio o ZIP" value={asset} onChange={(e) => { setAsset(e.target.value); reset() }}>
         {data.assets.length === 0 && <option value="">Registra el repositorio o un ZIP en Seguridad › Activos</option>}
         {data.assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.kind === 'repo' ? 'repositorio' : 'ZIP'})</option>)}
       </SelectField>
       <TextField label="Enfoque (opcional)" value={note} maxLength={300} placeholder={screens ? 'Ej.: formulario de pago y pantalla de usuarios' : 'Ej.: flujo de pagos y control de permisos'} onChange={(e) => setNote(e.target.value)} />
-      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); reset() }} mode={mode} onMode={(m) => { setMode(m); reset() }} rules={data.ai.rules} />
+      <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); if (ids.length) setOptions((o) => ({ ...o, economic: false })); reset() }} mode={mode} onMode={(m) => { setMode(m); reset() }} rules={data.ai.rules} />
+      <fieldset className="vf-folders vf-options">
+        <legend>Cómo revisar</legend>
+        <label><input type="checkbox" checked={!options.all_files} disabled={busy} onChange={(e) => setOption({ all_files: !e.target.checked })} /> Solo código importante</label>
+        <span className="muted">{left.length > 0 ? `Quedan fuera: ${left.map(([kind, count]) => `${n(count)} de ${kind}`).join(', ')}.` : `Deja fuera pruebas, ${screens ? '' : 'traducciones, estilos, '}documentos y datos.`}</span>
+        <label><input type="checkbox" checked={options.changed_only} disabled={busy} onChange={(e) => setOption({ changed_only: e.target.checked })} /> Solo lo que cambió desde la última revisión</label>
+        <span className="muted">{estimate?.unchanged ? `${n(estimate.unchanged)} ${estimate.unchanged === 1 ? 'archivo sigue igual' : 'archivos siguen iguales'}${options.changed_only ? ' y no se vuelven a pagar' : ': se revisarían de nuevo'}.` : 'La primera vez se lee todo.'}</span>
+        <label><input type="checkbox" checked={options.large} disabled={busy} onChange={(e) => setOption({ large: e.target.checked })} /> Partes grandes</label>
+        <span className="muted">Menos consultas y menos costo; la IA ve más archivos juntos, pero puede pasar por alto algún detalle.</span>
+        <label><input type="checkbox" checked={options.economic} disabled={busy || !canEconomic} onChange={(e) => setOption({ economic: e.target.checked })} /> Modo económico (mitad de precio)</label>
+        <span className="muted">{canEconomic ? 'Suele tardar menos de 1 hora y puede tardar hasta 24. Anthropic guarda el código enviado mientras lo procesa; GestivaPro lo manda borrar al recibir la respuesta.' : 'Solo con Claude (Anthropic) de IA principal y sin otras IA.'}</span>
+      </fieldset>
       {estimate && (
         <>
           <EstimateBox e={estimate} what={`${n(estimate.files ?? 0)} archivos de código en ${estimate.parts} partes${folders.length ? ` (carpetas: ${folders.join(', ')})` : ''}.`} />
           {showFolders && (
             <fieldset className="vf-folders">
-              <legend>{estimate.too_big ? 'Son más de 40 partes: elige solo algunas carpetas.' : screens && folders.length === 0 ? 'Carpetas (sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
-              {estimate.too_big && <p className="muted vf-sub-help">Si una carpeta sola pasa de 40 partes, elige sus subcarpetas y revísala por tandas (por ejemplo, primero apps/web y después apps/api).</p>}
+              <legend>{estimate.too_big && folders.length === 0 ? 'Carpetas (opcional: sin elegir, se revisa todo)' : screens && folders.length === 0 ? 'Carpetas (sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
               <div className="vf-tree">{folderRows(estimate.folders ?? [], 0)}</div>
             </fieldset>
           )}
         </>
       )}
-      {tooBigReason && <Notice tone="info">{tooBigReason}</Notice>}
-      {batches && (
-        <div className="vf-batches" role="group" aria-label="Revisión en varias corridas">
-          <b>En varias corridas: {batches.count} {batches.count === 1 ? 'corrida' : 'corridas'}, una después de otra</b>
-          <ol>
-            {batches.folders.map((list, i) => <li key={i}>{list.join(', ')} <span className="muted">({batches.parts[i]} {batches.parts[i] === 1 ? 'parte' : 'partes'})</span></li>)}
-          </ol>
-          <span className="muted">Cuando termina una, empieza sola la siguiente. El costo de todas juntas es el de arriba y debe caber en el tope mensual.{batches.skipped ? ` ${batches.skipped === 1 ? '1 archivo suelto' : `${batches.skipped} archivos sueltos`} dentro de las carpetas grandes no ${batches.skipped === 1 ? 'entra' : 'entran'} (si importa, elige esa carpeta sola).` : ''}</span>
-        </div>
-      )}
-      {estimate?.too_big && estimate.batches && estimate.batches.too_big.length > 0 && (
-        <Notice>La carpeta {estimate.batches.too_big.join(', ')} pasa de 40 partes aunque se abra en subcarpetas: revísala con un ZIP más chico.</Notice>
-      )}
+      {whole && <Notice tone="info">{`Es una revisión grande: ${n(estimate.parts)} partes en una sola corrida y un solo informe. Puedes cerrar esta pantalla mientras corre.`}</Notice>}
+      {estimate?.over_limit && <Notice>{`Son ${n(estimate.parts)} partes y el máximo es 600: marca «Partes grandes» o elige solo algunas carpetas.`}</Notice>}
+      {estimate?.parts === 0 && <Notice tone="info">{estimate.unchanged && options.changed_only ? 'No cambió ningún archivo desde la última revisión: no hay nada nuevo que pagar.' : 'No hay archivos de código para revisar con esas opciones.'}</Notice>}
       {error && <Notice>{error}</Notice>}
       {!data.can.full && <p className="muted vf-help">La pide solo quien lidera el proyecto, porque es la que más cuesta.</p>}
       <div className="vf-actions">
         {!estimate ? <Button disabled={disabled} onClick={() => void calc(folders, true)}>Calcular costo</Button>
           : <>
             <Button onClick={reset}>Cancelar</Button>
-            {batches && <Button disabled={disabled} onClick={() => void start(true)}>Revisar todo en varias corridas ({batches.count})</Button>}
-            <Button variant="primary" disabled={disabled || estimate.too_big || estimate.parts === 0} onClick={() => void start()}>Correr revisión</Button>
+            <Button variant="primary" disabled={disabled || estimate.over_limit || estimate.parts === 0} onClick={() => void start()}>{whole ? `Revisar todo (${n(estimate.parts)} partes)` : 'Correr revisión'}</Button>
           </>}
       </div>
     </Card>

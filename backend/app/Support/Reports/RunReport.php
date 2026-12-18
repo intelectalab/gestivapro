@@ -187,6 +187,9 @@ class RunReport
             ['Otras IA', $reviewers !== '' ? $reviewers : 'Ninguna'],
             isset($run->scope['independent']) ? ['Revisión independiente', $run->scope['independent'] ? 'Sí' : 'No: no había una IA de otro proveedor que la del programador'] : null,
             $folders !== '' ? ['Carpetas', $folders] : null,
+            // D-GRA: quien recibe el PDF tiene que saber qué no se miró.
+            $run->kind === 'completa' && isset($run->scope['all_files']) ? ['Archivos revisados', ($run->scope['all_files'] ? 'Todos los archivos de código' : 'Solo código importante (sin pruebas, documentos ni datos'.(($run->scope['focus'] ?? null) === 'pantallas' ? ')' : ', traducciones ni estilos)'))
+                .(($run->scope['changed_only'] ?? false) ? '; solo los que cambiaron desde la revisión anterior, si la hubo' : '')] : null,
             ($run->scope['note'] ?? '') !== '' ? ['Enfoque pedido', (string) $run->scope['note']] : null,
             in_array($run->kind, ['completa'], true) ? ['Partes revisadas', "{$run->parts_done} de {$run->parts_total}"] : null,
             ['Commit', $run->commit_sha ? substr($run->commit_sha, 0, 12) : '—'],

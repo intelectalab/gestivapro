@@ -3,69 +3,63 @@ import { login } from './helpers'
 
 test.skip(({ isMobile }) => isMobile, 'se prueba en escritorio')
 
-// S45 · Caso real (edunova, 03/12/2026): 93 partes y la carpeta «apps» sola con 79, así que no había forma de correr la
-// revisión. Se simula la respuesta del cálculo con esos números (la demo no tiene un repositorio tan grande ni IA activa).
+// D-GRA · Caso real (RRHH, 18/12/2026): 421 partes y US$ 76, sin forma de revisarlo todo. Se simula la respuesta del
+// cálculo con números parecidos (la demo no tiene un repositorio tan grande ni IA activa).
 const BIG = {
-  tokens: 1788804, usd: 9.39, month_used: 0, month_cap: 15000000, parts: 93, files: 762, too_big: true, reviewers: 0, mode: 'revision',
-  folders: [{ folder: 'apps', parts: 79 }, { folder: 'infra', parts: 1 }, { folder: '(raíz)', parts: 1 }, { folder: '.github', parts: 1 }, { folder: 'packages', parts: 1 }],
-  subfolders: {
-    apps: [{ folder: 'apps/web', parts: 30 }, { folder: 'apps/api', parts: 25 }, { folder: 'apps/admin', parts: 24 }],
-    'apps/web': [{ folder: 'apps/web/src', parts: 29 }],
-  },
-  batches: { count: 3, parts: [33, 31, 24], folders: [['apps/web', 'infra', '(raíz)', '.github'], ['apps/api', 'packages'], ['apps/admin']], skipped: 1, too_big: [] },
+  tokens: 7850000, month_used: 0, month_cap: 15000000, files: 2834, reviewers: 0, mode: 'revision', over_limit: false,
+  folders: [{ folder: 'apps', parts: 311 }, { folder: 'infra', parts: 1 }],
+  subfolders: { apps: [{ folder: 'apps/web', parts: 30 }, { folder: 'apps/api', parts: 281 }] },
 }
+type Scope = { folders: string[]; all_files: boolean; changed_only: boolean; large: boolean; economic: boolean; whole?: boolean }
 
-test('una carpeta de más de 40 partes se abre y se revisa por subcarpetas', async ({ page }) => {
+test('un proyecto grande se revisa entero con un clic y las opciones bajan el costo', async ({ page }) => {
   await page.route('**/api/proyectos/PCL/verificacion-ia', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue()
+    if (route.request().method() !== 'GET') {
+      started = route.request().postDataJSON().scope
+      return route.fulfill({ status: 422, json: { message: 'Prueba: no se corre de verdad.' } })
+    }
     const response = await route.fetch()
     const json = await response.json()
-    json.data.ai = { ...json.data.ai, ready: true }
+    json.data.ai = { ...json.data.ai, ready: true, provider: 'anthropic', main_excluded: false, reviewers: [], rules: { min_per_run: 0, max_per_run: 6, defaults: [] } }
     await route.fulfill({ response, json })
   })
-  const sent: string[][] = []
+  let started: Scope | undefined
+  const sent: Scope[] = []
   await page.route('**/api/proyectos/PCL/verificacion-ia/estimar', async (route) => {
-    const folders: string[] = route.request().postDataJSON()?.scope?.folders ?? []
-    sent.push(folders)
-    const parts = folders.length === 0 ? 93 : folders.reduce((sum, f) => sum + (f === 'apps' ? 79 : f === 'apps/web' ? 30 : f === 'apps/api' ? 25 : f === 'apps/admin' ? 24 : 1), 0)
-    await route.fulfill({ json: { data: { ...BIG, parts, too_big: parts > 40 } } })
+    const scope: Scope = route.request().postDataJSON().scope
+    sent.push(scope)
+    const parts = scope.folders.includes('apps/web') ? 30 : scope.large ? 105 : 311
+    const usd = (scope.large ? 40 : 56) * (scope.economic ? 0.5 : 1)
+    await route.fulfill({ json: { data: { ...BIG, parts, usd, too_big: parts > 40, unchanged: 12, secondary: scope.all_files ? {} : { pruebas: 339, traducciones: 159 } } } })
   })
 
   await login(page, 'carla@gsc.test')
   await page.goto('/proyectos/PCL/verificacion-ia')
   const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Revisión del código' }) })
   await card.getByRole('button', { name: 'Calcular costo' }).click({ timeout: 20000 })
-  await expect(card.getByText('Son más de 40 partes: elige solo algunas carpetas.')).toBeVisible()
 
-  // «apps» (79 partes) aparece abierta con sus subcarpetas.
-  await expect(card.getByRole('button', { name: 'Ocultar subcarpetas' })).toBeVisible()
-  await expect(card.getByRole('checkbox', { name: 'web (30 partes)', exact: true })).toBeVisible()
-  await expect(card.getByRole('button', { name: 'Correr revisión' })).toBeDisabled()
-  // S45-3: dice por qué no se puede, y S45-2 ofrece revisar todo en varias corridas.
-  await expect(card.getByText('«apps» sola tiene 79 partes y el máximo por corrida es 40', { exact: false })).toBeVisible()
-  const batches = card.getByRole('group', { name: 'Revisión en varias corridas' })
-  await expect(batches.getByText('En varias corridas: 3 corridas, una después de otra')).toBeVisible()
-  await expect(batches.getByText('apps/admin', { exact: false })).toBeVisible()
-  await expect(card.getByRole('button', { name: 'Revisar todo en varias corridas (3)' })).toBeEnabled()
-  await card.screenshot({ path: test.info().outputPath('varias-corridas.png') })
+  // De fábrica: solo código importante y solo lo que cambió; se dice qué queda fuera.
+  await expect(card.getByText('Quedan fuera: 339 de pruebas, 159 de traducciones.')).toBeVisible()
+  await expect(card.getByText('12 archivos siguen iguales y no se vuelven a pagar.')).toBeVisible()
+  expect(sent[0]).toMatchObject({ all_files: false, changed_only: true, large: false, economic: false })
+  await expect(card.getByRole('button', { name: 'Revisar todo (311 partes)' })).toBeEnabled()
 
-  // Primera tanda: apps/web → 30 partes, ya se puede correr.
+  // Cada opción vuelve a calcular.
+  await card.getByRole('checkbox', { name: 'Partes grandes' }).check()
+  await expect(card.getByText('US$ 40.00')).toBeVisible()
+  await card.getByRole('checkbox', { name: /^Modo económico/ }).check()
+  await expect(card.getByText('US$ 20.00')).toBeVisible()
+  await card.screenshot({ path: test.info().outputPath('revisar-todo.png') })
+
+  // Un solo clic: una corrida con todo.
+  await card.getByRole('button', { name: 'Revisar todo (105 partes)' }).click()
+  await expect(card.getByText('Prueba: no se corre de verdad.')).toBeVisible()
+  expect(started).toMatchObject({ whole: true, large: true, economic: true, folders: [] })
+
+  // También se pueden elegir carpetas: con 30 partes es la revisión de siempre.
+  await card.getByRole('button', { name: 'Ver subcarpetas (2)' }).click()
   await card.getByRole('checkbox', { name: 'web (30 partes)', exact: true }).check()
-  await expect(card.getByText(/carpetas: apps\/web\)/)).toBeVisible()
   await expect(card.getByRole('button', { name: 'Correr revisión' })).toBeEnabled()
-
-  // Elegir la carpeta entera quita la subcarpeta (ya va dentro) y vuelve a pasar de 40.
-  await card.getByRole('checkbox', { name: 'apps (79 partes)', exact: true }).check()
-  await expect(card.getByRole('checkbox', { name: 'web (30 partes)', exact: true })).not.toBeChecked()
-  await expect(card.getByRole('button', { name: 'Correr revisión' })).toBeDisabled()
-  await expect.poll(() => sent.at(-1)).toEqual(['apps'])
-
-  // Y elegir una subcarpeta quita la carpeta que la contiene.
-  await card.getByRole('checkbox', { name: 'api (25 partes)', exact: true }).check()
-  await expect.poll(() => sent.at(-1)).toEqual(['apps/api'])
-  await expect(card.getByRole('button', { name: 'Correr revisión' })).toBeEnabled()
-
-  // Una subcarpeta con sus propias subcarpetas también se abre.
-  await card.getByRole('button', { name: 'Ver subcarpetas (1)' }).click()
-  await expect(card.getByRole('checkbox', { name: 'src (29 partes)', exact: true })).toBeVisible()
+  await card.getByRole('checkbox', { name: 'apps (311 partes)', exact: true }).check()
+  await expect.poll(() => sent.at(-1)?.folders).toEqual(['apps'])
 })

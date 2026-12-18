@@ -126,7 +126,7 @@ class GitHubClient
         $files = [];
         foreach ((array) ($data['tree'] ?? []) as $entry) {
             if (($entry['type'] ?? '') === 'blob') {
-                $files[] = ['path' => (string) $entry['path'], 'size' => (int) ($entry['size'] ?? 0)];
+                $files[] = ['path' => (string) $entry['path'], 'size' => (int) ($entry['size'] ?? 0), 'sha' => isset($entry['sha']) ? (string) $entry['sha'] : null];
             }
         }
 

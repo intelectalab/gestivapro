@@ -32,6 +32,9 @@ cliente (nunca root) y solo contra la llave de host que una persona confirmó. E
 sin privilegios: copia Lynis a una carpeta temporal, lo corre en modo sin privilegios, se trae su informe y la lista de
 paquetes del sistema (que Trivy revisa aquí, en el runner) y borra la carpeta. Nada se instala ni necesita internet allá.
 Todos los comandos se ven en vivo en la consola del escaneo («$ …» y su respuesta), siempre con las claves ocultas.
+
+D-GRA (runner 1.6.0): en la revisión del código con IA, el runner deja fuera lo que GestivaPro le indica (pruebas, datos y lo
+que no cambió desde la última revisión) y manda la huella de git de cada archivo.
 """
 
 import base64
@@ -54,7 +57,7 @@ import urllib.request
 import uuid
 import zipfile
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 URL = os.environ.get("TFA_URL", "").rstrip("/")
 TOKEN = os.environ.get("TFA_RUNNER_TOKEN", "")
 KIND = os.environ.get("TFA_RUNNER_KIND", "codigo")
@@ -915,7 +918,7 @@ def split_large(rel, content, budget):
     def close(last):
         if current:
             body = "\n".join(current)
-            chunks.append({"path": rel, "content": f"[Fragmento de {rel}: líneas {first} a {last} de {total}]\n{body}"})
+            chunks.append({"path": rel, "piece": len(chunks) + 1, "content": f"[Fragmento de {rel}: líneas {first} a {last} de {total}]\n{body}"})
 
     for number, line in enumerate(lines, start=1):
         pieces = [line]
@@ -935,7 +938,14 @@ def split_large(rel, content, budget):
             current.append(piece)
             size += cost
     close(total)
+    for chunk in chunks:
+        chunk["pieces"] = len(chunks)
     return chunks
+
+
+def git_sha(raw):
+    """Huella que le pone git al contenido de un archivo: la misma que muestra GitHub en la lista del repositorio."""
+    return hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
 
 
 def review_parts(target, review):
@@ -944,6 +954,11 @@ def review_parts(target, review):
     folders = [f.strip("/") for f in review.get("folders") or []]
     max_bytes = int(review.get("max_file_bytes", 200000))
     part_chars = int(review.get("part_chars", 60000))
+    # D-GRA (runner 1.6.0): solo código importante y solo lo que cambió, con las reglas que manda GestivaPro.
+    exclude = re.compile(review["exclude"], re.I) if review.get("exclude") else None
+    data_exclude = re.compile(review["data_exclude"], re.I) if review.get("data_exclude") else None
+    data_bytes = int(review.get("data_bytes", 20000))
+    known = review.get("known") or {}
     by_dir = {}
     for root, dirs, names in os.walk(target):
         dirs[:] = sorted(d for d in dirs if d != ".git")
@@ -957,22 +972,28 @@ def review_parts(target, review):
             size = os.path.getsize(full)
             if size == 0 or size > max_bytes:
                 continue
+            if (exclude and exclude.search(rel)) or (data_exclude and size > data_bytes and data_exclude.search(rel)):
+                continue
             try:
                 with open(full, "rb") as fh:
                     raw = fh.read()
                 if b"\x00" in raw[:4096]:
                     continue  # binario
+                sha = git_sha(raw)
+                if known.get(rel) == sha:
+                    continue  # igual que la última vez que se revisó
                 content = raw.decode("utf-8", errors="replace")
             except OSError:
                 continue
             top = rel.split("/", 1)[0] if "/" in rel else ""
-            by_dir.setdefault(top, []).append({"path": rel, "content": content})
+            by_dir.setdefault(top, []).append({"path": rel, "content": content, "sha": sha})
     parts = []
     for top in sorted(by_dir):
         current, size = [], 0
         for f in by_dir[top]:
             pieces = split_large(f["path"], f["content"], part_chars) if utf8_len(f["content"]) > part_chars else [f]
             for piece in pieces:
+                piece["sha"] = f["sha"]
                 piece_size = utf8_len(piece["content"])
                 if current and (size + piece_size > part_chars or len(current) >= 150):
                     parts.append(current)

@@ -129,7 +129,7 @@ class EvalProfiles
         return match ($profile->kind) {
             'hallazgos' => ['hallazgos', $base + ['severities' => ['critica', 'alta']]],
             'completa', 'pantallas' => ['completa', $base + ['asset_id' => $this->asset($project), 'folders' => [], 'focus' => $profile->kind === 'pantallas' ? 'pantallas' : 'codigo',
-                'note' => $profile->note ? Str::limit(trim((string) $profile->note), Verification::MAX_NOTE, '') : null, 'batch' => true]],
+                'note' => $profile->note ? Str::limit(trim((string) $profile->note), Verification::MAX_NOTE, '') : null, 'whole' => true, 'changed_only' => true]],
             default => ['kit', $base + ['versions' => null]],
         };
     }

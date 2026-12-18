@@ -25,13 +25,15 @@ class AiUsageController extends Controller
         $data = $request->validate(['mes' => ['nullable', 'date_format:Y-m']]);
         $month = isset($data['mes']) ? Carbon::createFromFormat('Y-m-d', $data['mes'].'-01')->startOfMonth() : now()->startOfMonth();
         $rows = AiEvaluation::where('created_at', '>=', $month)->where('created_at', '<', $month->copy()->addMonth())
-            ->selectRaw('project_id, provider, model, sum(input_tokens) as input, sum(output_tokens) as output, count(*) as calls')
+            ->selectRaw('project_id, provider, model, sum(input_tokens) as input, sum(output_tokens) as output, count(*) as calls, '
+                // D-GRA-3: las consultas en modo económico costaron la mitad.
+                .'sum(case when economic then input_tokens * 0.5 else input_tokens end) as paid_input, sum(case when economic then output_tokens * 0.5 else output_tokens end) as paid_output')
             ->groupBy('project_id', 'provider', 'model')->get();
         $projects = Project::orderBy('name')->get(['id', 'key', 'name', 'ai_monthly_tokens']);
         $byProject = [];
         foreach ($rows as $r) {
             $price = Providers::price((string) $r->provider, $r->model);
-            $usd = $price ? round(((int) $r->input * $price[0] + (int) $r->output * $price[1]) / 1_000_000, 2) : null;
+            $usd = $price ? round(((float) $r->paid_input * $price[0] + (float) $r->paid_output * $price[1]) / 1_000_000, 2) : null;
             $key = $r->project_id ?? 0;
             $byProject[$key] ??= ['tokens' => 0, 'usd' => 0.0, 'priced' => true, 'by_ai' => []];
             $byProject[$key]['tokens'] += (int) $r->input + (int) $r->output;

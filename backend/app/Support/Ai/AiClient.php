@@ -26,12 +26,12 @@ class AiClient
      *
      * @return array{text: string, input_tokens: int, output_tokens: int, ms: int}
      */
-    public function complete(AiProvider $provider, string $system, string $user, int $maxTokens = 4000): array
+    public function complete(AiProvider $provider, string $system, string $user, int $maxTokens = 4000, int $timeout = 180): array
     {
         $waits = app()->runningInConsole() ? array_values((array) config('services.ai.retry_waits', [60, 120])) : [];
         for ($attempt = 0; ; $attempt++) {
             try {
-                return $this->completeOnce($provider, $system, $user, $maxTokens);
+                return $this->completeOnce($provider, $system, $user, $maxTokens, $timeout);
             } catch (AiRateLimited $e) {
                 if (! isset($waits[$attempt])) {
                     throw $e;
@@ -46,15 +46,15 @@ class AiClient
      *
      * @return array{text: string, input_tokens: int, output_tokens: int, ms: int, truncated: bool}
      */
-    private function completeOnce(AiProvider $provider, string $system, string $user, int $maxTokens): array
+    private function completeOnce(AiProvider $provider, string $system, string $user, int $maxTokens, int $timeout): array
     {
         $key = $provider->api_key_encrypted ? Crypt::decryptString($provider->api_key_encrypted) : '';
         $started = hrtime(true);
         try {
             [$text, $in, $out, $truncated] = match ($provider->provider) {
-                'anthropic' => $this->anthropic($key, (string) $provider->model, $system, $user, $maxTokens),
-                'google' => $this->google($key, (string) $provider->model, $system, $user),
-                default => $this->openAiCompatible($key, (string) $provider->model, $system, $user, Providers::baseUrl((string) $provider->provider, $provider->base_url), $provider->provider === 'compatible' && $provider->is_local),
+                'anthropic' => $this->anthropic($key, (string) $provider->model, $system, $user, $maxTokens, $timeout),
+                'google' => $this->google($key, (string) $provider->model, $system, $user, $timeout),
+                default => $this->openAiCompatible($key, (string) $provider->model, $system, $user, Providers::baseUrl((string) $provider->provider, $provider->base_url), $provider->provider === 'compatible' && $provider->is_local, $timeout),
             };
         } catch (RuntimeException $e) {
             throw $e;
@@ -127,9 +127,9 @@ class AiClient
     }
 
     /** @return array{0: string, 1: int, 2: int, 3: bool} */
-    private function anthropic(string $key, string $model, string $system, string $user, int $maxTokens): array
+    private function anthropic(string $key, string $model, string $system, string $user, int $maxTokens, int $timeout): array
     {
-        $r = Http::timeout(180)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'anthropic-beta' => 'server-side-fallback-2026-07-01'])
+        $r = Http::timeout($timeout)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'anthropic-beta' => 'server-side-fallback-2026-07-01'])
             ->post(rtrim((string) config('services.ai.anthropic_url', 'https://api.anthropic.com'), '/').'/v1/messages', [
                 'model' => $model, 'max_tokens' => $maxTokens, 'system' => $system,
                 'messages' => [['role' => 'user', 'content' => $user]], 'fallbacks' => 'default',
@@ -143,10 +143,10 @@ class AiClient
     }
 
     /** @return array{0: string, 1: int, 2: int, 3: bool} */
-    private function openAiCompatible(string $key, string $model, string $system, string $user, string $base, bool $local): array
+    private function openAiCompatible(string $key, string $model, string $system, string $user, string $base, bool $local, int $timeout): array
     {
         $this->assertAddress($base, $local);
-        $http = Http::timeout(180)->withOptions(['allow_redirects' => false]);
+        $http = Http::timeout($timeout)->withOptions(['allow_redirects' => false]);
         if ($key !== '') {
             $http = $http->withToken($key);
         }
@@ -157,9 +157,9 @@ class AiClient
     }
 
     /** @return array{0: string, 1: int, 2: int, 3: bool} */
-    private function google(string $key, string $model, string $system, string $user): array
+    private function google(string $key, string $model, string $system, string $user, int $timeout): array
     {
-        $r = Http::timeout(180)->withHeaders(['x-goog-api-key' => $key])
+        $r = Http::timeout($timeout)->withHeaders(['x-goog-api-key' => $key])
             ->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent', [
                 'systemInstruction' => ['parts' => [['text' => $system]]],
                 'contents' => [['role' => 'user', 'parts' => [['text' => $user]]]],

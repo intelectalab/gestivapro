@@ -220,11 +220,15 @@ class RunnerApiController extends Controller
     {
         $model = $this->ownReviewJob($request, $job);
         $data = Validator::make($request->all(), [
-            'index' => ['required', 'integer', 'min:1', 'max:'.Verification::MAX_PARTS],
-            'total' => ['required', 'integer', 'min:1', 'max:'.Verification::MAX_PARTS],
+            'index' => ['required', 'integer', 'min:1', 'max:'.Verification::MAX_WHOLE_PARTS],
+            'total' => ['required', 'integer', 'min:1', 'max:'.Verification::MAX_WHOLE_PARTS],
             'files' => ['required', 'array', 'min:1', 'max:'.Verification::MAX_FILES_PER_PART],
             'files.*.path' => ['required', 'string', 'max:500'],
             'files.*.content' => ['present', 'nullable', 'string', 'max:'.Verification::MAX_FILE_BYTES],
+            // D-GRA-5 (runner 1.6.0): huella de git del archivo y, si va partido, qué trozo es.
+            'files.*.sha' => ['nullable', 'string', 'regex:/^[0-9a-f]{40}$/'],
+            'files.*.piece' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'files.*.pieces' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ]);
         if ($data->fails()) {
             return response()->json(['message' => $data->errors()->first()], 422);
@@ -236,7 +240,7 @@ class RunnerApiController extends Controller
                 return response()->json(['data' => ['stop' => true]]);
             }
             try {
-                $new = $verification->receivePart($run, (int) $request->input('index'), (int) $request->input('total'), array_map(fn ($f) => ['path' => (string) $f['path'], 'content' => (string) ($f['content'] ?? '')], (array) $request->input('files')));
+                $new = $verification->receivePart($run, (int) $request->input('index'), (int) $request->input('total'), array_map(fn ($f) => ['path' => (string) $f['path'], 'content' => (string) ($f['content'] ?? ''), 'sha' => $f['sha'] ?? null, 'piece' => $f['piece'] ?? 1, 'pieces' => $f['pieces'] ?? 1], (array) $request->input('files')));
             } catch (RuntimeException $e) {
                 $run->forceFill(['status' => 'fallo', 'error' => Str::limit($e->getMessage(), 490), 'finished_at' => now()])->save();
                 $model->forceFill(['stop_requested_at' => now()])->save();
@@ -257,7 +261,7 @@ class RunnerApiController extends Controller
     public function reviewDone(Request $request, int $job, Verification $verification): JsonResponse
     {
         $model = $this->ownReviewJob($request, $job);
-        $data = $request->validate(['parts' => ['required', 'integer', 'min:0', 'max:'.Verification::MAX_PARTS], 'commit' => ['nullable', 'string', 'regex:/^[0-9a-fA-F]{7,40}$/']]);
+        $data = $request->validate(['parts' => ['required', 'integer', 'min:0', 'max:'.Verification::MAX_WHOLE_PARTS], 'commit' => ['nullable', 'string', 'regex:/^[0-9a-fA-F]{7,40}$/']]);
 
         return $this->context->runForOrg($model->org_id, function () use ($model, $data, $verification): JsonResponse {
             $model->appendLog("Revisión con IA: {$data['parts']} partes entregadas; la IA las revisa en segundo plano.");

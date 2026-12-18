@@ -14,6 +14,7 @@ use App\Models\ScanRunner;
 use App\Models\SecAsset;
 use App\Models\User;
 use App\Models\ZapAuthProfile;
+use App\Support\Ai\ReviewScope;
 use App\Support\Ai\Verification;
 use App\Support\AiAppSec\AiAppTests;
 use App\Support\Audit\AuditLogger;
@@ -152,8 +153,8 @@ class Scanning
                     // S34: las pruebas de IA solo las toma el runner «ia» (y el DAST nunca las toma).
                     ->when($runner->kind === 'ia', fn ($q) => $q->whereJsonContains('engines', 'llm_probe'))
                     ->when($runner->kind === 'dast', fn ($q) => $q->whereJsonDoesntContain('engines', 'llm_probe'))
-                    // S37 (A): la revisión completa con IA solo la toma un runner de código 1.1.0 o más nuevo (los viejos no la conocen).
-                    ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, '1.1.0', '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'revision_ia'))
+                    // S37 (A): la revisión completa con IA solo la toma un runner de código 1.6.0 o más nuevo (D-GRA: elige los archivos y manda su huella).
+                    ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, Verification::RUNNER_VERSION, '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'revision_ia'))
                     // S47 (KIT-04): la evidencia del avance del kit solo la busca un runner de código 1.2.0 o más nuevo.
                     ->when($runner->kind !== 'codigo' || ! version_compare((string) $runner->version, KitProgress::RUNNER_VERSION, '>='), fn ($q) => $q->whereJsonDoesntContain('engines', 'kit_ia'))
                     // D-SSH: la revisión y la prueba por SSH solo las hace un runner de servidores 1.5.0 o más nuevo.
@@ -311,8 +312,8 @@ class Scanning
         // S37 (A): carpetas elegidas y límites de la revisión completa con IA.
         if (in_array('revision_ia', $job->engines ?? [], true)) {
             $run = $this->context->runForOrg($job->org_id, fn () => AiVerification::where('scan_job_id', $job->id)->first());
-            $source['review'] = ['folders' => $run?->scope['folders'] ?? [], 'max_parts' => Verification::MAX_PARTS, 'part_chars' => Verification::PART_CHARS, 'max_file_bytes' => Verification::MAX_FILE_BYTES];
-            $source['review']['max_parts'] = min(Verification::MAX_PARTS, max(1, (int) ceil(($run?->parts_total ?? 1) * 1.25)));
+            $source['review'] = ['folders' => $run?->scope['folders'] ?? [], 'max_parts' => min(Verification::MAX_WHOLE_PARTS, max(1, (int) ceil(($run?->parts_total ?? 1) * 1.25))), 'max_file_bytes' => Verification::MAX_FILE_BYTES]
+                + $this->context->runForOrg($job->org_id, fn () => ReviewScope::from((array) $run?->scope)->runnerRules($asset));
         }
 
         // S47 (KIT-04): qué historias buscar (su código y las palabras de sus criterios) y los límites por historia.

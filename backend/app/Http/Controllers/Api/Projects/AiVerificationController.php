@@ -20,6 +20,7 @@ use App\Models\WorkflowState;
 use App\Support\Ai\CrossReview;
 use App\Support\Ai\Independence;
 use App\Support\Ai\ReviewerRules;
+use App\Support\Ai\ReviewScope;
 use App\Support\Ai\Supervisor;
 use App\Support\Ai\Verification;
 use App\Support\Audit\AuditLogger;
@@ -84,7 +85,7 @@ class AiVerificationController extends ProjectBaseController
             $this->assertIndependent($project, Verification::reviewers($this->reviewerIds($request)));
             $this->assertReviewerCount($project, $kind, $this->reviewerIds($request));
             $data = match ($kind) {
-                'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), Verification::reviewers($this->reviewerIds($request)), $this->mode($request)),
+                'completa' => $verification->estimateFull($project, $this->asset($project, (int) $request->input('scope.asset_id')), (array) $request->input('scope.folders', []), Verification::reviewers($this->reviewerIds($request)), $this->mode($request), (array) $request->input('scope', [])),
                 'hallazgos' => $verification->estimateFindings($project, $this->findingsScope($request)),
                 'kit' => $this->estimateKit($project, $request, $kit),
                 default => $verification->estimateProgress($project, $this->progressScope($request, $project)),
@@ -104,7 +105,7 @@ class AiVerificationController extends ProjectBaseController
         $scope = match ($kind) {
             'completa' => ['asset_id' => (int) $request->input('scope.asset_id'), 'folders' => array_values(array_map('strval', (array) $request->input('scope.folders', []))),
                 'focus' => $request->input('scope.focus') === 'pantallas' ? 'pantallas' : 'codigo', 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request),
-                'note' => trim((string) $request->input('scope.note', '')) ?: null, 'batch' => $request->boolean('scope.batch')],
+                'note' => trim((string) $request->input('scope.note', '')) ?: null] + ReviewScope::from((array) $request->input('scope', []))->toArray(),
             'hallazgos' => $this->findingsScope($request),
             'kit' => $this->kitScope($request),
             default => $this->progressScope($request, $project),
@@ -117,7 +118,9 @@ class AiVerificationController extends ProjectBaseController
         }
 
         return response()->json(['data' => $this->runRow($run), 'message' => match ($kind) {
-            'completa' => 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.',
+            'completa' => ($run->scope['economic'] ?? false)
+                ? 'Revisión en cola en modo económico: suele terminar en menos de 1 hora y puede tardar hasta 24. Puedes cerrar esta pantalla.'
+                : 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.',
             'hallazgos' => 'Revisión de hallazgos en curso: cada grupo se revisa en segundo plano. Puedes cerrar esta pantalla.',
             'kit' => ($run->scope['evidence'] ?? null) === 'runner'
                 ? 'Avance del kit en cola: un runner de código busca la evidencia de cada historia y la IA las revisa en segundo plano.'

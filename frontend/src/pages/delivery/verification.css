@@ -49,8 +49,6 @@
 .vf-by-ai { font-size: 13px; margin-top: 4px; }
 .vf-found { margin: 4px 0; }
 /* S45-2 · revisión en varias corridas */
-.vf-batches { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; background: var(--surface-alt); }
-.vf-batches ol { margin: 0; padding-left: 20px; }
 
 /* S47 (IAJ-01): otra IA del mismo proveedor que la del programador: se ve, pero no se elige. */
 .vf-reviewers label.vf-excluded { opacity: 0.75; flex-wrap: wrap; }
@@ -92,3 +90,5 @@
 
 /* D-OIA-1 · Aviso cuando faltan otras IA para el mínimo que pide el Administrador */
 .vf-min { font-size: 13px; background: color-mix(in srgb, var(--warning) 16%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 8px; padding: 6px 10px; }
+.vf-options { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+.vf-options > .muted { font-size: 12.5px; padding-left: 22px; margin-bottom: 6px; }

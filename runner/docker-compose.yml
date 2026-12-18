@@ -13,7 +13,7 @@
 services:
   runner-codigo:
     build: { context: ., dockerfile: Dockerfile }
-    image: taskflow-runner-codigo:1.1.0
+    image: taskflow-runner-codigo:1.6.0
     mem_limit: 1536m
     memswap_limit: 1536m
     restart: unless-stopped
