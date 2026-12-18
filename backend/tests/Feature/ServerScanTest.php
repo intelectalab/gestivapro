@@ -15,6 +15,7 @@ use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
 use App\Support\Delivery\DeliverySettings;
 use App\Support\Ops\PlatformMode;
+use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -311,6 +312,29 @@ class ServerScanTest extends TestCase
         $this->actingInOrg($this->leader, $this->org)->postJson('/api/proyectos/PCL/equipo', ['email' => $dev->email, 'role_id' => $role])->assertCreated();
         $this->actingInOrg($dev, $this->org)->putJson("/api/proyectos/PCL/seguridad/activos/{$id}/credenciales", ['code' => '000000'] + $base)->assertForbidden();
         $this->postJson("/api/proyectos/PCL/seguridad/activos/{$id}/ssh/probar")->assertForbidden();
+    }
+
+    public function test_ssh_access_without_an_authenticator_is_confirmed_with_the_account_password(): void
+    {
+        $id = $this->server();
+        $url = "/api/proyectos/PCL/seguridad/activos/{$id}/credenciales";
+        $base = ['user' => 'gestivapro', 'port' => 22, 'method' => 'contrasena', 'password' => 'clave-del-servidor-1'];
+        $this->actingInOrg($this->leader, $this->org);
+
+        // Sin nada o con la contraseña equivocada no se guarda; root se sigue rechazando.
+        $this->putJson($url, $base)->assertStatus(422)->assertJsonValidationErrors('account_password');
+        $this->putJson($url, ['account_password' => 'otra-contraseña'] + $base)->assertStatus(422)->assertJsonValidationErrors('account_password');
+        $this->putJson($url, ['user' => 'root', 'account_password' => UserFactory::PASSWORD] + $base)->assertStatus(422)->assertJsonValidationErrors('user');
+        $this->assertSame(1, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'security.ssh_password_failed')->count()));
+
+        $this->putJson($url, ['account_password' => UserFactory::PASSWORD] + $base)->assertOk();
+        $this->putJson($url, ['remove' => true])->assertStatus(422)->assertJsonValidationErrors('account_password');
+        $this->putJson($url, ['remove' => true, 'account_password' => UserFactory::PASSWORD])->assertOk();
+
+        // Quien tiene segundo factor no puede saltárselo con la contraseña.
+        $mfa = app(MfaService::class);
+        $mfa->enable($this->leader, Totp::code($mfa->start($this->leader), intdiv(time(), 30)));
+        $this->actingInOrg($this->leader->fresh(), $this->org)->putJson($url, ['account_password' => UserFactory::PASSWORD] + $base)->assertStatus(422)->assertJsonValidationErrors('code');
     }
 
     private function runner(string $token): static

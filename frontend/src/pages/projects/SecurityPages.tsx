@@ -318,7 +318,7 @@ function AssetsTab() {
       {modal?.type === 'creds' && <CredentialsModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'domain' && <DomainModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'script' && <ServerScriptModal asset={modal.asset} onClose={() => setModal(null)} />}
-      {modal?.type === 'ssh' && <SshModal asset={modal.asset} onClose={() => setModal(null)} onDone={done} onConsole={(id) => { setModal(null); setConsoleJob(id) }} />}
+      {modal?.type === 'ssh' && <SshModal asset={data?.assets.find((a) => a.id === modal.asset.id) ?? modal.asset} onClose={() => setModal(null)} onDone={done} onConsole={(id) => { setModal(null); setConsoleJob(id) }} />}
       {consoleJob && <ScanConsole jobId={consoleJob} onClose={() => { setConsoleJob(null); void reload() }} />}
       {modal?.type === 'session' && <ZapSessionModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'policy' && <PolicyModal assetId={modal.asset.id} assetName={modal.asset.name} onClose={() => setModal(null)} onDone={done} />}

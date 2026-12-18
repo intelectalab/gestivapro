@@ -26,6 +26,7 @@ use App\Support\Security\ServerSsh;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -360,16 +361,16 @@ class SecurityController extends ProjectBaseController
 
     /**
      * D-SSH-1, D-SSH-2 y D-SSH-7 · Acceso SSH a un servidor: usuario propio (nunca root), llave o contraseña, cifrado.
-     * Guardarlo o quitarlo pide el código del segundo factor y queda en la bitácora.
+     * Guardarlo o quitarlo pide el código del segundo factor (o, si la persona no lo tiene, la contraseña de su cuenta) y
+     * queda en la bitácora.
      */
     private function sshCredentials(Request $request, SecAsset $model, AuditLogger $audit, MfaService $mfa): JsonResponse
     {
         $remove = $request->boolean('remove');
-        $data = $remove ? $request->validate(['code' => ['required', 'string', 'max:20']], ['code.required' => 'Escribe el código de tu app autenticadora.'])
+        $data = $remove ? $request->validate(ServerSsh::confirmRules())
             : $request->validate(ServerSsh::rules(), [
                 'user.regex' => 'El usuario lleva letras minúsculas, números, guion o guion bajo (por ejemplo gestivapro).',
                 'private_key.required_if' => 'Pega la llave privada.', 'password.required_if' => 'Escribe la contraseña.', 'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
-                'code.required' => 'Escribe el código de tu app autenticadora.',
             ]);
         // Lo que está mal escrito se dice antes de pedir el código (así no se gasta).
         if (! $remove && in_array($data['user'], ServerSsh::FORBIDDEN_USERS, true)) {
@@ -379,10 +380,18 @@ class SecurityController extends ProjectBaseController
             return $this->fieldError('private_key', $problem);
         }
         $user = $request->user();
-        if ($user->mfa?->enabled_at === null) {
-            return response()->json(['message' => 'Para guardar el acceso a un servidor activa el segundo factor en Mi cuenta.', 'errors' => ['code' => ['Activa el segundo factor en Mi cuenta.']]], 422);
-        }
-        if (! $mfa->verifyLogin($user, $data['code'])) {
+        if (! $user->hasMfaEnabled()) {
+            if (blank($data['account_password'] ?? null)) {
+                return $this->fieldError('account_password', 'Escribe la contraseña con la que entras a GestivaPro.');
+            }
+            if (! Hash::check($data['account_password'], $user->password)) {
+                $audit->record('security.ssh_password_failed', "Contraseña de la cuenta incorrecta al cambiar el acceso SSH de {$model->name}", $model);
+
+                return $this->fieldError('account_password', 'La contraseña de tu cuenta no es correcta.');
+            }
+        } elseif (blank($data['code'] ?? null)) {
+            return $this->fieldError('code', 'Escribe el código de tu app autenticadora.');
+        } elseif (! $mfa->verifyLogin($user, $data['code'])) {
             $audit->record('security.ssh_mfa_failed', "Código de segundo factor incorrecto al cambiar el acceso SSH de {$model->name}", $model);
 
             return response()->json(['message' => 'El código del segundo factor no es correcto.', 'errors' => ['code' => ['El código no es correcto o ya se usó.']]], 422);

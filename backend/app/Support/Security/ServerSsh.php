@@ -34,7 +34,15 @@ class ServerSsh
             'method' => ['required', 'in:llave,contrasena'],
             'private_key' => ['required_if:method,llave', 'nullable', 'string', 'max:10000'],
             'password' => ['required_if:method,contrasena', 'nullable', 'string', 'min:8', 'max:200'],
-            'code' => ['required', 'string', 'max:20'],
+        ] + self::confirmRules();
+    }
+
+    /** Confirmar que es la persona: el código si tiene segundo factor; si no, la contraseña de su cuenta. */
+    public static function confirmRules(): array
+    {
+        return [
+            'code' => ['nullable', 'string', 'max:20'],
+            'account_password' => ['nullable', 'string', 'max:200'],
         ];
     }
 

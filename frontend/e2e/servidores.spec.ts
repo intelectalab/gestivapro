@@ -80,7 +80,7 @@ test('la líder guarda el acceso SSH con su segundo factor y la consola muestra 
   await expect(page.getByText('Acceso guardado y cifrado', { exact: false })).toBeVisible()
 
   // Sin carta ni verificación, «Probar conexión» lo dice.
-  await row.getByRole('button', { name: /Acceso SSH/ }).click()
+  await row.getByRole('button', { name: /Acceso SSH · confirmar huella/ }).click()
   await expect(ssh.getByText('Acceso guardado: usuario gestivapro, puerto 22, con llave', { exact: false })).toBeVisible()
   await expect(ssh.getByText('b3BlbnNzaC1r')).toHaveCount(0)
   await ssh.getByRole('button', { name: 'Probar conexión' }).click()
@@ -113,4 +113,40 @@ test('el administrador ve la casilla para pedir la carta de autorización', asyn
   await expect(page.getByText('igual hay que verificar el dominio o el servidor', { exact: false })).toBeVisible()
   await box.scrollIntoViewIfNeeded()
   await page.screenshot({ path: test.info().outputPath('casilla-carta.png'), fullPage: false })
+})
+
+// Quien no tiene app autenticadora confirma con la contraseña de su cuenta. El servidor se prueba en ServerScanTest.
+test('sin app autenticadora, el acceso SSH pide la contraseña de la cuenta', async ({ page }) => {
+  await login(page, 'carla@gsc.test')
+  await page.route('**/api/**', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    const text = await response.text()
+    await route.fulfill({ response, body: text.replace('"mfa_enabled":true', '"mfa_enabled":false') })
+  })
+  let sent: Record<string, unknown> = {}
+  await page.route('**/credenciales', async (route) => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({ status: 422, json: { message: 'La contraseña de tu cuenta no es correcta.', errors: { account_password: ['La contraseña de tu cuenta no es correcta.'] } } })
+  })
+  const host = `sinapp-${Date.now()}.pagos-pcl.pe`
+  await page.goto('/proyectos/PCL/seguridad/activos')
+  await page.getByRole('button', { name: '+ Nuevo activo' }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByRole('combobox', { name: /^Tipo/ }).selectOption('servidor')
+  await modal.getByLabel('Nombre o IP pública del servidor').fill(host)
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  const row = page.getByRole('row', { name: new RegExp(host.replaceAll('.', '\\.')) })
+  await row.getByRole('button', { name: 'Acceso SSH' }).click()
+  const ssh = page.getByRole('dialog', { name: /Acceso SSH/ })
+  await expect(ssh.getByLabel('Código de tu app autenticadora')).toHaveCount(0)
+  await ssh.getByLabel('Tu contraseña de GestivaPro').fill('una-equivocada')
+  await ssh.getByRole('button', { name: 'Guardar acceso' }).click()
+  await expect(ssh.getByText('La contraseña de tu cuenta no es correcta.').first()).toBeVisible()
+  expect(sent.account_password).toBe('una-equivocada')
+  expect(sent).not.toHaveProperty('code')
+  await page.screenshot({ path: test.info().outputPath('ssh-sin-app.png') })
+  await ssh.getByRole('button', { name: 'Cerrar' }).click()
+  page.once('dialog', (d) => void d.accept())
+  await row.getByRole('button', { name: 'Retirar' }).click()
 })

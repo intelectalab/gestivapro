@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { Modal, Notice } from '../../components/feedback'
 import { SelectField, TextField } from '../../components/forms'
 import { Button, Chip, type ChipTone } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useProject } from '../../lib/projects'
+import { useSession } from '../../lib/session'
 import { useSubmit } from '../../lib/useSubmit'
 
 /**
- * D-SSH · Revisión de un servidor por SSH: la ventana del acceso (usuario propio, llave o contraseña, cifrado y con el
- * segundo factor), «Probar conexión» y la huella del servidor; y la consola en vivo de cualquier escaneo del runner.
+ * D-SSH · Revisión de un servidor por SSH: la ventana del acceso (usuario propio, llave o contraseña, cifrado; se confirma
+ * con el segundo factor o, si la persona no lo tiene, con la contraseña de su cuenta), «Probar conexión» y la huella del servidor; y la consola en vivo de cualquier escaneo del runner.
  */
 
 export type SshInfo = {
@@ -79,16 +81,19 @@ export function ScanConsole({ jobId, onClose }: { jobId: number; onClose: () => 
 /** D-SSH-1 a D-SSH-3 y D-SSH-7 · Acceso SSH del servidor, prueba de conexión y huella. */
 export function SshModal({ asset, onClose, onDone, onConsole }: { asset: { id: number; name: string; ref: string; ssh?: SshInfo | null }; onClose: () => void; onDone: (m: string) => void; onConsole: (jobId: number) => void }) {
   const { project } = useProject()
+  const { me } = useSession()
+  const hasMfa = me?.user.mfa_enabled ?? false
+  const proof = (value: string) => (hasMfa ? { code: value } : { account_password: value })
   const ssh = asset.ssh
-  const [v, setV] = useState({ user: ssh?.user ?? 'gestivapro', port: String(ssh?.port ?? 22), method: (ssh?.method ?? 'llave') as 'llave' | 'contrasena', private_key: '', password: '', code: '' })
-  const [removeCode, setRemoveCode] = useState('')
+  const [v, setV] = useState({ user: ssh?.user ?? 'gestivapro', port: String(ssh?.port ?? 22), method: (ssh?.method ?? 'llave') as 'llave' | 'contrasena', private_key: '', password: '', proof: '' })
+  const [removeProof, setRemoveProof] = useState('')
   const form = useSubmit()
   const action = useSubmit()
   const base = `/proyectos/${project.key}/seguridad/activos/${asset.id}`
   const pending = ssh?.pending
 
   const save = () => void form.run(async () => {
-    const body = { user: v.user, port: Number(v.port) || 22, method: v.method, code: v.code, ...(v.method === 'llave' ? { private_key: v.private_key } : { password: v.password }) }
+    const body = { user: v.user, port: Number(v.port) || 22, method: v.method, ...proof(v.proof), ...(v.method === 'llave' ? { private_key: v.private_key } : { password: v.password }) }
     const m = (await api.put<{ message: string }>(`${base}/credenciales`, body)).data.message
     onDone(m)
   })
@@ -97,7 +102,7 @@ export function SshModal({ asset, onClose, onDone, onConsole }: { asset: { id: n
     onConsole(data.data.id)
   })
   const confirm = () => void action.run(async () => onDone((await api.post<{ message: string }>(`${base}/ssh/huella`, { fingerprint: pending?.fingerprint })).data.message))
-  const remove = () => void action.run(async () => onDone((await api.put<{ message: string }>(`${base}/credenciales`, { remove: true, code: removeCode })).data.message))
+  const remove = () => void action.run(async () => onDone((await api.put<{ message: string }>(`${base}/credenciales`, { remove: true, ...proof(removeProof) })).data.message))
 
   return (
     <Modal title={`Acceso SSH · ${asset.name}`} open onClose={onClose} footer={<><Button onClick={onClose}>Cerrar</Button><Button variant="primary" disabled={form.busy} onClick={save}>{form.busy ? 'Guardando…' : ssh?.has ? 'Cambiar acceso' : 'Guardar acceso'}</Button></>}>
@@ -137,7 +142,14 @@ sudo tee -a /home/gestivapro/.ssh/authorized_keys < gestivapro.pub`}</pre>
           <Notice tone="info">Con contraseña, cualquiera que la conozca entra igual que GestivaPro. Una llave solo para GestivaPro es más segura y se quita sin afectar a nadie.</Notice>
         </>
       )}
-      <TextField label="Código de tu app autenticadora" inputMode="numeric" autoComplete="one-time-code" value={v.code} onChange={(e) => setV({ ...v, code: e.target.value })} error={form.field('code')} hint="Se pide para guardar o quitar el acceso" />
+      {hasMfa ? (
+        <TextField label="Código de tu app autenticadora" inputMode="numeric" autoComplete="one-time-code" value={v.proof} onChange={(e) => setV({ ...v, proof: e.target.value })} error={form.field('code') ?? form.field('account_password')} hint="Se pide para guardar o quitar el acceso" />
+      ) : (
+        <>
+          <TextField label="Tu contraseña de GestivaPro" type="password" autoComplete="current-password" value={v.proof} onChange={(e) => setV({ ...v, proof: e.target.value })} error={form.field('account_password') ?? form.field('code')} hint="La de tu cuenta, no la del servidor: confirma que eres tú" />
+          <span className="muted" style={{ fontSize: 12.5 }}>No tienes app autenticadora, por eso se pide tu contraseña. Si quieres más seguridad, <Link to="/mi-cuenta/segundo-factor">activa el segundo factor</Link>.</span>
+        </>
+      )}
       <Notice>{form.error && !Object.keys(form.error.fields).length ? form.error.message : null}</Notice>
 
       {ssh?.has && (
@@ -157,8 +169,10 @@ sudo tee -a /home/gestivapro/.ssh/authorized_keys < gestivapro.pub`}</pre>
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
             <Button small disabled={action.busy} onClick={test}>Probar conexión</Button>
-            <TextField label="Código para quitar el acceso" inputMode="numeric" value={removeCode} onChange={(e) => setRemoveCode(e.target.value)} />
-            <Button small disabled={action.busy || !removeCode} onClick={remove}>Quitar acceso</Button>
+            {hasMfa
+              ? <TextField label="Código para quitar el acceso" inputMode="numeric" value={removeProof} onChange={(e) => setRemoveProof(e.target.value)} />
+              : <TextField label="Tu contraseña para quitar el acceso" type="password" autoComplete="current-password" value={removeProof} onChange={(e) => setRemoveProof(e.target.value)} />}
+            <Button small disabled={action.busy || !removeProof} onClick={remove}>Quitar acceso</Button>
           </div>
           <Notice>{action.error?.message ?? null}</Notice>
         </div>
