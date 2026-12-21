@@ -13,6 +13,10 @@ use App\Models\SecAsset;
 use App\Models\User;
 use App\Support\Reports\RunReport;
 use App\Support\Tenancy\OrgContext;
+use Dompdf\Canvas;
+use Dompdf\Dompdf;
+use Dompdf\Frame;
+use Dompdf\Options;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -106,6 +110,85 @@ class RunReportTest extends TestCase
         $this->assertSame(hash('sha256', $pdf->getContent()), $pdf->headers->get('X-Report-Sha256'));
         $this->assertStringContainsString("escaneo-PCL-{$job->id}.pdf", (string) $pdf->headers->get('Content-Disposition'));
         $this->assertSame(1, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'security.scan_report')->count()));
+    }
+
+    /** 21/12/2026: con rutas largas, «Otras IA» y «Estado» salían fuera de la hoja y los textos llegaban recortados. */
+    public function test_nada_queda_fuera_de_la_hoja_ni_recortado_con_rutas_y_textos_largos(): void
+    {
+        $path = 'apps/api/app/Modules/Integrations/Infrastructure/Connectors/'.str_repeat('SincronizacionDeAsignaciones', 5).'Controller.php';
+        $long = implode(' ', array_map(fn ($i) => "palabra{$i}", range(1, 400))).' FINAL';
+        $run = $this->asSystem(fn () => AiVerification::forceCreate(['org_id' => $this->org->id, 'project_id' => $this->projectId, 'kind' => 'completa', 'status' => 'terminado', 'scope' => ['folders' => [$path]], 'summary' => [], 'finished_at' => now()]));
+        $job = $this->job();
+        $this->asSystem(function () use ($run, $path, $long): void {
+            foreach (['critica', 'alta', 'alta'] as $i => $level) {
+                AiVerificationFinding::forceCreate(['org_id' => $this->org->id, 'verification_id' => $run->id, 'kind' => 'sospecha', 'severity' => $level, 'certainty' => 'media', 'requirement' => 'Permisos en el servidor', 'file' => $path, 'line' => 270 + $i,
+                    'evidence' => $long, 'suggested_test' => str_repeat('sinespacios', 100).' '.$long, 'status' => 'descartada', 'decision_note' => 'NOTA-DE-DECISION', 'consensus' => $i ? 'confirmada' : null, 'second_opinion' => [['verdict' => 'confirma']]]);
+            }
+        });
+        $this->finding($job, ['title' => 'Imagen con root', 'severity' => 'alta', 'priority' => 'alta', 'file' => $path, 'description' => "<p>Agrega 'USER <usuario sin privilegios>'.</p> ".$long]);
+        $this->finding($job, ['title' => 'Librería', 'engine' => 'trivy', 'severity' => 'alta', 'priority' => 'alta', 'package' => 'vendor/paquete', 'package_version' => '1.2.3']);
+
+        $ai = $this->html('aiHtml', AiVerification::class, $run->id);
+        $this->assertSame(3, substr_count($ai, ' FINAL'.' — Nota de quien decidió: NOTA-DE-DECISION'));
+        $this->assertSame(6, substr_count($ai, ' FINAL'), 'la evidencia y la prueba llegan enteras');
+        $this->assertStringContainsString('Alta: 1 a 2 de 2', $ai);
+        $scan = $this->html('scanHtml', ScanJob::class, $job->id);
+        $this->assertStringContainsString(e("'USER <usuario sin privilegios>'"), $scan);
+        $this->assertStringContainsString('FINAL', $scan);
+        $this->assertStringContainsString('vendor/paquete 1.2.3', $scan);
+
+        foreach (['IA' => $ai, 'escaneo' => $scan] as $name => $html) {
+            $this->assertSame([], $this->outside($html), "PDF de {$name}");
+        }
+    }
+
+    public function test_mas_de_mil_filas_salen_todas_en_varios_pdf(): void
+    {
+        $run = $this->asSystem(fn () => AiVerification::forceCreate(['org_id' => $this->org->id, 'project_id' => $this->projectId, 'kind' => 'completa', 'status' => 'terminado', 'scope' => [], 'summary' => ['findings' => ['alta' => 900, 'baja' => 305]], 'finished_at' => now()]));
+        $this->asSystem(fn () => collect(range(1, 1205))->map(fn ($i) => ['org_id' => $this->org->id, 'verification_id' => $run->id, 'kind' => 'mejora', 'severity' => $i <= 900 ? 'alta' : 'baja', 'certainty' => 'alta', 'requirement' => "Fila-{$i}-fin", 'evidence' => 'x', 'created_at' => now(), 'updated_at' => now()])
+            ->chunk(500)->each(fn ($c) => DB::table('ai_verification_findings')->insert($c->values()->all())));
+
+        $part = fn (int $n) => app(OrgContext::class)->runForOrg($this->org->id, fn () => app(RunReport::class)->aiHtml(AiVerification::findOrFail($run->id), $this->leader, $n));
+        preg_match_all('/Fila-(\d+)-fin/', $part(1), $one);
+        preg_match_all('/Fila-(\d+)-fin/', $two = $part(2), $rest);
+        $this->assertSame([1000, 205], [count($one[1]), count($rest[1])]);
+        $this->assertCount(1205, array_unique([...$one[1], ...$rest[1]]));
+        $this->assertStringContainsString('PDF 2 de 2: observaciones 1.001 a 1.205 de 1.205', $two);
+        $this->assertStringContainsString('Baja: 101 a 150 de 305', $two);
+
+        $this->assertSame(2, collect($this->getJson('/api/proyectos/PCL/verificacion-ia')->assertOk()->json('data.runs'))->firstWhere('id', $run->id)['pdf_files']);
+        $url = "/api/proyectos/PCL/verificacion-ia/{$run->id}/resultado.pdf";
+        $this->assertStringContainsString("analisis-ia-PCL-{$run->id}-parte-2-de-2.pdf", (string) $this->get("{$url}?parte=2")->assertOk()->headers->get('Content-Disposition'));
+        $this->getJson("{$url}?parte=3")->assertStatus(422);
+        $this->getJson("{$url}?parte=abc")->assertStatus(422);
+    }
+
+    /**
+     * Textos que se salen de la hoja o de su celda al armar el PDF.
+     *
+     * @return list<string>
+     */
+    private function outside(string $html): array
+    {
+        $bad = [];
+        $pdf = new Dompdf(new Options(['defaultFont' => 'DejaVu Sans']));
+        $pdf->loadHtml($html, 'UTF-8');
+        $pdf->setPaper('A4', 'landscape');
+        $pdf->setCallbacks([['event' => 'end_frame', 'f' => function (Frame $frame, Canvas $canvas) use (&$bad): void {
+            if ($frame->get_node()->nodeName !== '#text' || trim($frame->get_node()->nodeValue) === '') {
+                return;
+            }
+            [$x, $y] = [$frame->get_position('x'), $frame->get_position('y')];
+            $right = $x + $frame->get_margin_width();
+            for ($cell = $frame->get_parent(); $cell && $cell->get_node()->nodeName !== 'td'; $cell = $cell->get_parent());
+            $limit = $cell ? $cell->get_position('x') + $cell->get_margin_width() : $canvas->get_width();
+            if ($right > min($limit, $canvas->get_width()) + 1 || $y + $frame->get_margin_height() > $canvas->get_height()) {
+                $bad[] = mb_substr($frame->get_node()->nodeValue, 0, 60);
+            }
+        }]]);
+        $pdf->render();
+
+        return array_slice($bad, 0, 5);
     }
 
     public function test_only_finished_scans_and_branch_scans_show_what_the_branch_brings(): void

@@ -11,14 +11,15 @@
   .muted { color: #6b7280; }
   .verdict { font-size: 13px; font-weight: bold; margin: 10px 0; padding: 8px 10px; background: #f3f4f6; border-left: 4px solid {{ $color }}; page-break-inside: avoid; }
   .warning { margin: 8px 0; padding: 8px 10px; border: 1px solid #f59e0b; background: #fffbeb; page-break-inside: avoid; }
-  table { width: 100%; border-collapse: collapse; margin-top: 4px; page-break-inside: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 4px; page-break-inside: auto; table-layout: fixed; }
+  td, th { word-wrap: break-word; }
   tr { page-break-inside: avoid; page-break-after: auto; }
   thead { display: table-header-group; }
   th, td { border: 1px solid #e5e7eb; padding: 4px 6px; text-align: left; vertical-align: top; }
   th { background: #f9fafb; }
   .head { width: 100%; page-break-inside: avoid; }
   .head td { border: 0; padding: 0; }
-  .qr { width: 110px; text-align: right; }
+  .qr { width: 125px; text-align: right; }
   .foot { margin-top: 18px; font-size: 9px; color: #6b7280; page-break-inside: avoid; }
 </style>
 </head>
@@ -53,11 +54,13 @@
   @else
     @if(!empty($s['blockers']['controls']))
       <p><b>Controles que no cumplen</b></p>
-      <table><tr><th>Control</th><th>Requisito</th></tr>@foreach($s['blockers']['controls'] as $c)<tr><td>{{ $c['code'] }}</td><td>{{ $c['title'] }}</td></tr>@endforeach</table>
+      <table><tr><th style="width: 18%">Control</th><th style="width: 82%">Requisito</th></tr>@foreach($s['blockers']['controls'] as $c)<tr><td>{{ $c['code'] }}</td><td>{{ $c['title'] }}</td></tr>@endforeach</table>
+      @if(($s['blockers']['controls_total'] ?? 0) > count($s['blockers']['controls']))<p class="muted">Se muestran {{ count($s['blockers']['controls']) }} de {{ $s['blockers']['controls_total'] }}. Los demás están en la matriz de controles.</p>@endif
     @endif
     @if(!empty($s['blockers']['findings']))
       <p><b>Hallazgos críticos o altos abiertos</b></p>
-      <table><tr><th>Hallazgo</th><th>Prioridad</th></tr>@foreach($s['blockers']['findings'] as $f)<tr><td>{{ $f['title'] }}</td><td>{{ $f['priority'] }}</td></tr>@endforeach</table>
+      <table><tr><th style="width: 84%">Hallazgo</th><th style="width: 16%">Prioridad</th></tr>@foreach($s['blockers']['findings'] as $f)<tr><td>{{ $f['title'] }}</td><td>{{ $f['priority'] }}</td></tr>@endforeach</table>
+      @if(($s['blockers']['findings_total'] ?? 0) > count($s['blockers']['findings']))<p class="muted">Se muestran {{ count($s['blockers']['findings']) }} de {{ $s['blockers']['findings_total'] }}. Los demás están en Seguridad › Hallazgos.</p>@endif
     @endif
     @if(!empty($s['blockers']['expired_exceptions']))
       <p><b>Excepciones vencidas</b></p>
@@ -66,7 +69,7 @@
   @endif
   <h2>Excepciones vigentes</h2>
   @if(empty($s['exceptions']))<p>Ninguna.</p>@else
-  <table><tr><th>Control</th><th>Riesgo residual</th><th>Vence</th><th>Motivo</th></tr>@foreach($s['exceptions'] as $e)<tr><td>{{ $e['control'] }}</td><td>{{ $e['risk'] }}</td><td>{{ $e['expires_on'] }}</td><td>{{ $e['reason'] }}</td></tr>@endforeach</table>
+  <table><tr><th style="width: 20%">Control</th><th style="width: 16%">Riesgo residual</th><th style="width: 14%">Vence</th><th style="width: 50%">Motivo</th></tr>@foreach($s['exceptions'] as $e)<tr><td>{{ $e['control'] }}</td><td>{{ $e['risk'] }}</td><td>{{ $e['expires_on'] }}</td><td>{{ $e['reason'] }}</td></tr>@endforeach</table>
   @endif
 @else
   <h2>Indicadores de la versión</h2>

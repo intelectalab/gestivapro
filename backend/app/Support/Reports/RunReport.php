@@ -12,18 +12,27 @@ use App\Models\User;
 use App\Support\Organizations\Appearance;
 use Dompdf\Dompdf;
 use Dompdf\Options;
-use Illuminate\Support\Str;
 
 /**
  * PDF del resultado de una corrida terminada (Perfiles y escaneos), para mandarlo al encargado:
  *  - escaneo de un runner, del CI o subido: resumen, conteo por prioridad y hallazgos con su estado al día de hoy;
  *  - análisis con IA (código, pantallas, ciberseguridad o avance): observaciones o historias, opinión de las otras IA y consenso.
  * Nunca lleva fragmentos de código (D-PDF-1): el encargado puede no tener acceso al repositorio.
- * Detalle de hasta 200 filas por gravedad (D-PDF-6); la huella SHA-256 del contenido va impresa en el pie (D-PDF-5).
+ * Van todas las filas y los textos enteros (21/12/2026; antes, 200 filas y textos recortados): hasta 1000 por archivo y, si hay
+ * más, en varios PDF. La huella SHA-256 del contenido va impresa en el pie (D-PDF-5).
  */
 class RunReport
 {
-    public const MAX_ROWS = 200;
+    /** Filas por archivo: con 1000 tarda unos 20 segundos y usa 240 MB; con todas las de un proyecto grande no alcanzaría la memoria. */
+    public const MAX_ROWS = 1000;
+
+    /** Filas por tabla: Dompdf es mucho más lento con una sola tabla enorme. */
+    private const BLOCK = 50;
+
+    /** Letras por fila de la columna ancha y de las angostas: una fila más alta que la hoja saldría cortada. */
+    private const WIDE = 1500;
+
+    private const NARROW = 900;
 
     /** Estados de un escaneo que se pueden descargar (D-PDF-3). */
     public const SCAN_READY = ['terminado'];
@@ -53,9 +62,9 @@ class RunReport
      *
      * @return array{0: string, 1: string} bytes del PDF y SHA-256 del archivo
      */
-    public function scan(ScanJob $job, User $user): array
+    public function scan(ScanJob $job, User $user, int $part = 1): array
     {
-        return $this->pdf($this->scanHtml($job, $user));
+        return $this->pdf($this->scanHtml($job, $user, $part));
     }
 
     /**
@@ -63,13 +72,35 @@ class RunReport
      *
      * @return array{0: string, 1: string}
      */
-    public function ai(AiVerification $run, User $user): array
+    public function ai(AiVerification $run, User $user, int $part = 1): array
     {
-        return $this->pdf($this->aiHtml($run, $user));
+        return $this->pdf($this->aiHtml($run, $user, $part));
+    }
+
+    /** En cuántos PDF sale un resultado con estas filas. */
+    public static function files(int $rows): int
+    {
+        return max(1, (int) ceil($rows / self::MAX_ROWS));
+    }
+
+    public static function scanFiles(ScanJob $job): int
+    {
+        return $job->isBranchScan() ? 1 : self::files(FindingOccurrence::where('job_id', $job->id)->count());
+    }
+
+    public static function aiFiles(AiVerification $run): int
+    {
+        return self::files(AiVerificationFinding::where('verification_id', $run->id)->count());
+    }
+
+    /** «analisis-ia-GC-9.pdf» o «analisis-ia-GC-9-parte-2-de-3.pdf». */
+    public static function fileName(string $base, int $part, int $files): string
+    {
+        return $base.($files > 1 ? "-parte-{$part}-de-{$files}" : '').'.pdf';
     }
 
     /** Lo que va en el PDF de un escaneo (HTML antes de convertirlo). */
-    public function scanHtml(ScanJob $job, User $user): string
+    public function scanHtml(ScanJob $job, User $user, int $part = 1): string
     {
         $job->loadMissing(['project', 'asset:id,name,kind,branch', 'runner:id,name', 'requester:id,name']);
         $branch = $job->isBranchScan();
@@ -90,19 +121,19 @@ class RunReport
         } else {
             $ids = FindingOccurrence::where('job_id', $job->id)->pluck('finding_id');
             $findings = Finding::whereIn('id', $ids)->where('project_id', $job->project_id)
-                ->get(['id', 'title', 'engine', 'severity', 'priority', 'status', 'file', 'line', 'location', 'package', 'fixed_version', 'description', 'due_on', 'cve', 'cwe']);
+                ->get(['id', 'title', 'engine', 'severity', 'priority', 'status', 'file', 'line', 'location', 'package', 'package_version', 'fixed_version', 'description', 'due_on', 'cve', 'cwe']);
             $total = $findings->count();
             foreach ($findings as $f) {
                 $level = $f->priority ?: $f->severity;
                 $byLevel[$level] = ($byLevel[$level] ?? 0) + 1;
             }
             $rows = $findings->sortBy([fn ($a, $b) => (self::LEVEL_ORDER[$a->priority ?: $a->severity] ?? 9) <=> (self::LEVEL_ORDER[$b->priority ?: $b->severity] ?? 9), fn ($a, $b) => $a->id <=> $b->id])
-                ->take(self::MAX_ROWS)
+                ->slice(($part - 1) * self::MAX_ROWS, self::MAX_ROWS)
                 ->map(fn (Finding $f) => [
                     'level' => $f->priority ?: $f->severity,
                     'title' => $f->title.($f->cve ? " ({$f->cve})" : ($f->cwe ? " ({$f->cwe})" : '')),
                     'engine' => $f->engine,
-                    'where' => $this->where($f->file, $f->line, $f->location),
+                    'where' => $this->where($f->file, $f->line, $f->location ?: self::package($f)),
                     'status' => Finding::STATUSES[$f->status] ?? $f->status,
                     'todo' => $this->todo($f),
                     'due' => $f->due_on?->format('d/m/Y'),
@@ -130,13 +161,13 @@ class RunReport
         }
 
         return $this->render('reports.run-scan', $job->project, $user, "Escaneo n.º {$job->id}", [
-            'job' => $job, 'info' => $info, 'rows' => $rows, 'total' => $total, 'byLevel' => $byLevel, 'branch' => $branch, 'gone' => $gone,
+            'job' => $job, 'info' => $info, 'rows' => $rows, 'blocks' => $this->blocks($rows, $byLevel, ['todo' => self::NARROW, 'title' => self::NARROW], $part), 'part' => $part, 'files' => $branch ? 1 : self::files($total), 'total' => $total, 'byLevel' => $byLevel, 'branch' => $branch, 'gone' => $gone,
             'goneCount' => (int) ($job->branch_diff['gone_count'] ?? 0),
-        ], [$job->id, $total, $rows]);
+        ], [$job->id, $total, $part, $rows]);
     }
 
     /** Lo que va en el PDF de un análisis con IA (HTML antes de convertirlo). */
-    public function aiHtml(AiVerification $run, User $user): string
+    public function aiHtml(AiVerification $run, User $user, int $part = 1): string
     {
         $run->loadMissing(['project', 'requester:id,name']);
         $summary = (array) ($run->summary ?? []);
@@ -147,24 +178,24 @@ class RunReport
             default => 'Código',
         };
 
-        $findings = AiVerificationFinding::with('finding:id,title,status')->where('verification_id', $run->id)->get();
+        $findings = AiVerificationFinding::with('finding:id,title,status,location,package,package_version')->where('verification_id', $run->id)->get();
         $total = $findings->count();
         $byLevel = array_fill_keys(array_keys(self::LEVEL_ORDER), 0);
         foreach ($findings as $f) {
             $byLevel[$f->severity] = ($byLevel[$f->severity] ?? 0) + 1;
         }
         $rows = $findings->sortBy([fn ($a, $b) => (self::LEVEL_ORDER[$a->severity] ?? 9) <=> (self::LEVEL_ORDER[$b->severity] ?? 9), fn ($a, $b) => $a->id <=> $b->id])
-            ->take(self::MAX_ROWS)
+            ->slice(($part - 1) * self::MAX_ROWS, self::MAX_ROWS)
             ->map(fn (AiVerificationFinding $f) => [
                 'level' => $f->severity,
                 'title' => $f->requirement ?: ($f->finding?->title ?? ($f->kind === 'sospecha' ? 'Sospecha' : 'Mejora')),
-                'where' => $this->where($f->file, $f->line, null),
+                'where' => $this->where($f->file, $f->line, $f->finding ? ($f->finding->location ?: self::package($f->finding)) : null),
                 'certainty' => $f->certainty,
-                'evidence' => Str::limit((string) $f->evidence, 600),
-                'test' => Str::limit((string) ($f->suggested_test ?: $f->reproduction), 400),
+                'evidence' => $f->evidence.($f->decision_note ? ' — Nota de quien decidió: '.$f->decision_note : ''),
+                'test' => (string) ($f->suggested_test ?: $f->reproduction),
                 'ai' => $f->ai_verdict ? (self::AI_OPINION[$f->ai_verdict] ?? $f->ai_verdict) : null,
                 'consensus' => $this->consensus($f),
-                'status' => (self::AI_STATUS[$f->status] ?? $f->status).($f->decision_note ? ': '.Str::limit($f->decision_note, 200) : ''),
+                'status' => self::AI_STATUS[$f->status] ?? $f->status,
                 'finding' => $f->finding ? (Finding::STATUSES[$f->finding->status] ?? $f->finding->status) : null,
             ])->values()->all();
 
@@ -174,7 +205,7 @@ class RunReport
                     'key' => $i->issue ? "{$run->project->key}-{$i->issue->number}" : '',
                     'title' => $i->issue?->title ?? '',
                     'verdict' => self::VERDICT[$i->verdict] ?? $i->verdict,
-                    'note' => Str::limit((string) $i->note, 500),
+                    'note' => (string) $i->note,
                 ])->all()
             : [];
         $itemsTotal = $run->kind === 'avance' ? AiVerificationItem::where('verification_id', $run->id)->count() : 0;
@@ -213,9 +244,68 @@ class RunReport
         }
 
         return $this->render('reports.run-ai', $run->project, $user, "Análisis con IA n.º {$run->id}", [
-            'run' => $run, 'name' => $name, 'info' => $info, 'rows' => $rows, 'total' => $total, 'byLevel' => $byLevel, 'warnings' => $warnings,
+            'run' => $run, 'name' => $name, 'info' => $info, 'rows' => $rows, 'blocks' => $this->blocks($rows, $byLevel, ['evidence' => self::WIDE, 'test' => self::NARROW], $part), 'part' => $part, 'files' => self::files($total),
+            'withOthers' => collect($rows)->contains(fn (array $r) => $r['consensus'] !== null), 'total' => $total, 'byLevel' => $byLevel, 'warnings' => $warnings,
             'items' => $items, 'itemsTotal' => $itemsTotal,
-        ], [$run->id, $total, $rows, $items]);
+        ], [$run->id, $total, $part, $rows, $items]);
+    }
+
+    /**
+     * Filas agrupadas por gravedad, en tablas de hasta 50. Un texto muy largo sigue en la fila de abajo en vez de cortarse.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, int>  $byLevel  total de cada gravedad en todo el resultado
+     * @param  array<string, int>  $columns  letras por fila de cada columna de texto
+     * @return list<array{level: string, from: int, to: int, count: int, rows: list<array<string, mixed>>}>
+     */
+    private function blocks(array $rows, array $byLevel, array $columns, int $part): array
+    {
+        $blocks = [];
+        $before = ($part - 1) * self::MAX_ROWS;
+        foreach (collect($rows)->groupBy('level') as $level => $list) {
+            // Cuántas de esta gravedad salieron en los PDF anteriores.
+            $higher = array_sum(array_filter($byLevel, fn (string $l) => (self::LEVEL_ORDER[$l] ?? 9) < (self::LEVEL_ORDER[$level] ?? 9), ARRAY_FILTER_USE_KEY));
+            $from = max(0, $before - $higher) + 1;
+            foreach ($list->chunk(self::BLOCK) as $chunk) {
+                $lines = [];
+                foreach ($chunk as $row) {
+                    array_push($lines, ...self::lines($row, $columns));
+                }
+                $blocks[] = ['level' => (string) $level, 'from' => $from, 'to' => $from + $chunk->count() - 1, 'count' => max($byLevel[$level] ?? 0, $from + $chunk->count() - 1), 'rows' => $lines];
+                $from += $chunk->count();
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<string, int>  $columns
+     * @return list<array<string, mixed>> la fila y, si algún texto no entra, sus continuaciones
+     */
+    private static function lines(array $row, array $columns): array
+    {
+        $pieces = array_map(fn (string $c) => explode("\n", self::wrap((string) $row[$c], $columns[$c])), array_combine(array_keys($columns), array_keys($columns)));
+        $out = [];
+        for ($i = 0; $i < max(array_map('count', $pieces)); $i++) {
+            $out[] = array_map(fn (array $p) => $p[$i] ?? '', $pieces) + ['more' => $i > 0] + $row;
+        }
+
+        return $out;
+    }
+
+    /** Parte un texto en trozos de hasta $width letras (separados por saltos de línea) sin cortar palabras. */
+    private static function wrap(string $text, int $width): string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        return mb_strlen($text) <= $width ? $text : rtrim((string) preg_replace('/(.{1,'.$width.'})(?:\s|$)|(.{'.$width.'})/u', "$1$2\n", $text));
+    }
+
+    private static function package(Finding $f): string
+    {
+        return trim("{$f->package} {$f->package_version}");
     }
 
     /**
@@ -270,7 +360,8 @@ class RunReport
             return "Actualizar {$f->package} a {$f->fixed_version} o más nueva.";
         }
 
-        return Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags((string) $f->description))), 260);
+        // Solo se quitan las etiquetas de formato: en «USER <usuario>» lo que va entre < > es parte del texto.
+        return trim((string) preg_replace(['#</?(p|br|b|i|em|strong|ul|ol|li|a|code|pre|div|span|h[1-6])(\s[^>]*)?/?>#i', '/\s+/'], ' ', (string) $f->description));
     }
 
     private function consensus(AiVerificationFinding $f): ?string

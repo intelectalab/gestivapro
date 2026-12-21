@@ -16,7 +16,11 @@
     .box { border: 1px solid #d1d5db; border-radius: 6px; padding: 10px 12px; }
     .big { font-size: 22px; font-weight: bold; }
     .aprobado { color: #15803d; } .observaciones { color: #b45309; } .no_aprobado { color: #b91c1c; }
-    table.data { width: 100%; border-collapse: collapse; }
+    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table.data td, table.data th { word-wrap: break-word; }
+    table.data tr { page-break-inside: avoid; }
+    /* El título y el encabezado no se quedan solos al pie de la hoja. */
+    h2, h3, thead tr { page-break-after: avoid; }
     table.data th { background: #f3f4f6; text-align: left; padding: 5px 6px; border-bottom: 1px solid #d1d5db; font-size: 9px; text-transform: uppercase; }
     table.data td { padding: 4px 6px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
     .muted { color: #6b7280; }
@@ -61,7 +65,7 @@
 
 <h2>3. Cumplimiento por norma</h2>
 <table class="data">
-    <thead><tr><th>Norma</th><th>Cumple</th><th>Parcial</th><th>No cumple</th><th>No aplica</th><th>Puntaje</th></tr></thead>
+    <thead><tr><th style="width: 35%">Norma</th><th>Cumple</th><th>Parcial</th><th>No cumple</th><th>No aplica</th><th>Puntaje</th></tr></thead>
     <tbody>
     @foreach ($score['by_standard'] as $row)
         <tr><td>{{ \App\Support\Audits\ReportBuilder::withVersion($row['name'], $row['version']) }}</td><td>{{ $row['cumple'] }}</td><td>{{ $row['parcial'] }}</td><td>{{ $row['no_cumple'] }}</td><td>{{ $row['no_aplica'] }}</td><td>{{ $row['score'] ?? '—' }}</td></tr>
@@ -77,10 +81,10 @@
 @if ($failed->isNotEmpty())
 <h2>4. Controles que no cumplen o cumplen en parte</h2>
 <table class="data">
-    <thead><tr><th>Control</th><th>Resultado</th><th>Evidencia</th></tr></thead>
+    <thead><tr><th style="width: 40%">Control</th><th style="width: 15%">Resultado</th><th style="width: 45%">Evidencia</th></tr></thead>
     <tbody>
     @foreach ($failed as $r)
-        <tr><td><b>{{ $r->control->code }}</b> {{ \Illuminate\Support\Str::limit($r->control->title, 160) }}</td><td>{{ $results[$r->result] }}</td><td>{{ \Illuminate\Support\Str::limit((string) $r->evidence, 200) }}</td></tr>
+        <tr><td><b>{{ $r->control->code }}</b> {{ \Illuminate\Support\Str::limit($r->control->title, 600) }}</td><td>{{ $results[$r->result] }}</td><td>{{ \Illuminate\Support\Str::limit((string) $r->evidence, 2000) }}</td></tr>
     @endforeach
     </tbody>
 </table>
@@ -88,7 +92,7 @@
 
 <h2>{{ $failed->isNotEmpty() ? '5' : '4' }}. Hallazgos con prioridad y plazo</h2>
 <table class="data">
-    <thead><tr><th>Hallazgo</th><th>Origen</th><th>Prioridad</th><th>Plazo</th><th>Estado</th></tr></thead>
+    <thead><tr><th style="width: 42%">Hallazgo</th><th style="width: 14%">Origen</th><th style="width: 13%">Prioridad</th><th style="width: 13%">Plazo</th><th style="width: 18%">Estado</th></tr></thead>
     <tbody>
     @forelse ($findings as $f)
         <tr><td>{{ $f->title }}</td><td>{{ $f->pentest ? 'Pentest' : ucfirst($f->engine) }}</td><td>{{ $levels[$f->priority] ?? $f->priority }}</td><td>{{ $f->due_on?->format('d/m/Y') ?? '—' }}</td><td>{{ $statuses[$f->status] ?? $f->status }}@if ($f->pentest && $f->retest) · re-test {{ mb_strtolower(\App\Models\AuditFinding::RETESTS[$f->retest] ?? '') }}@endif</td></tr>

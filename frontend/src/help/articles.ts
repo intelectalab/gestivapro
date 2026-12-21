@@ -230,7 +230,7 @@ export const ARTICLES: HelpArticle[] = [
       'El PDF de un escaneo trae el activo, la rama, el commit, los motores, quién lo pidió y cuánto duró; el conteo por prioridad, y los hallazgos de mayor a menor prioridad con dónde están, su plazo y qué hacer. En un escaneo de rama trae lo que la rama agrega y lo que ya no aparece.',
       'El PDF de un análisis con IA trae qué IA revisó, las otras IA y su consenso, y cada observación con su evidencia y cómo comprobarla. El de Avance trae cada historia con lo que vio la IA.',
       'El estado de cada hallazgo u observación es el de hoy (el PDF dice la fecha): si ya se corrigió, se ve.',
-      'No lleva fragmentos de código. Muestra hasta 200 filas; si hay más, dice cuántas quedaron fuera.',
+      'No lleva fragmentos de código. Trae todas las filas con sus textos completos. Si pasan de 1000, sale en varios archivos («PDF 1 de 3», «PDF 2 de 3»…), de mayor a menor gravedad.',
       'Cada descarga queda en la bitácora. La huella SHA-256 impresa en el pie sirve para comprobar después que nadie cambió el PDF.',
     ],
     fail: 'si no ves el botón, el escaneo todavía está en cola, corriendo, falló o se canceló: el PDF sale solo de los terminados. Un análisis con IA detenido por el tope también sale, con un aviso de que está incompleto. El avance del kit tiene su propio informe (Avance del kit › Descargar PDF).',

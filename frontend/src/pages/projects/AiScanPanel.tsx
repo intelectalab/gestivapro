@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Notice } from '../../components/feedback'
 import { Button, Card, Chip, Tabs } from '../../components/ui'
 import { useProject } from '../../lib/projects'
-import { analysisName, canDownloadRun, FindingsCard, FullCard, runPdfUrl, runSummary, STATUS, type Data, type Started } from '../delivery/VerificationPage'
+import { analysisName, canDownloadRun, FindingsCard, FullCard, PdfLinks, runPdfUrl, runSummary, STATUS, type Data, type Started } from '../delivery/VerificationPage'
 
 /**
  * S41 · Seguridad › Perfiles y escaneos › «Escaneo con IA»: el mismo análisis seguro de «Análisis con IA» (límites de gasto,
@@ -72,7 +72,7 @@ export function AiRunsCard({ data }: { data: Data }) {
                   <td>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <Link className="btn s" to={runLink(project.key, r)}>Ver resultado</Link>
-                      {canDownloadRun(r) && <a className="btn s" href={runPdfUrl(project.key, r.id)} download aria-label={`Descargar el PDF del análisis ${r.id}`}>PDF</a>}
+                      {canDownloadRun(r) && <PdfLinks url={runPdfUrl(project.key, r.id)} files={r.pdf_files} what={`del análisis ${r.id}`} />}
                     </div>
                   </td>
                 </tr>

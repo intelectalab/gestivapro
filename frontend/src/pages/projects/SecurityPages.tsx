@@ -19,7 +19,7 @@ import { ProjectShell } from './ProjectRoute'
 import { ZapSessionModal } from './ZapSessionModal'
 import { AiFixesTab } from './AiFixesPage'
 import { AiRunsCard, AiScanPanel } from './AiScanPanel'
-import type { Data as AiData } from '../delivery/VerificationPage'
+import { PdfLinks, type Data as AiData } from '../delivery/VerificationPage'
 import { ScanConsole, SshModal, type SshInfo } from './ServerAccess'
 
 /** Proyecto · Seguridad (S4): resumen, activos, perfiles y escaneos, y conectar el CI. */
@@ -100,7 +100,7 @@ export type Asset = {
   open: number
 }
 type DomainInfo = { host: string; token: string | null; file: string; verified: boolean; method: string | null; verified_at: string | null; checked_at: string | null; error: string | null; grace_until: string | null; allows_scan: boolean }
-type JobSummary = { id: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados?: number; ya_no_aparecen?: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; scope?: 'principal' | 'rama'; pr?: number | null; source_branch?: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
+type JobSummary = { id: number; pdf_files?: number; source: string; status: string; engines: string[]; zap_mode: string | null; summary: null | { nuevos: number; repetidos: number; cerrados?: number; ya_no_aparecen?: number; componentes?: number; motores?: string[] }; error: string | null; commit: string | null; branch: string | null; scope?: 'principal' | 'rama'; pr?: number | null; source_branch?: string | null; queued_at: string | null; started_at: string | null; finished_at: string | null; duration_seconds: number | null }
 type Can = { scan: boolean; manage: boolean }
 
 const result = (s: JobSummary['summary'], scope?: string) =>
@@ -490,7 +490,7 @@ function ScansTab() {
           {can?.manage && j.status === 'corriendo' && <Button small onClick={() => window.confirm('¿Detener este escaneo ahora? El runner lo corta en menos de un minuto.') && void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/detener`))}>Detener ahora</Button>}
           {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
           {j.scope === 'rama' && j.status === 'terminado' && <Button small onClick={() => setCompare(j)}>Comparación</Button>}
-          {j.status === 'terminado' && <a className="btn s" href={`/api/proyectos/${project.key}/seguridad/escaneos/${j.id}/informe.pdf`} download aria-label={`Descargar el PDF del escaneo ${j.id}`}>PDF</a>}
+          {j.status === 'terminado' && <PdfLinks url={`/api/proyectos/${project.key}/seguridad/escaneos/${j.id}/informe.pdf`} files={j.pdf_files} what={`del escaneo ${j.id}`} />}
           {(j.log || ['en_cola', 'corriendo', 'procesando'].includes(j.status)) && <Button small onClick={() => setConsoleJob(j.id)} aria-label={`Consola del escaneo ${j.id}`}>Consola</Button>}
         </div>
       ),

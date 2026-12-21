@@ -279,10 +279,12 @@ class AiVerificationController extends ProjectBaseController
         if (! in_array($run->status, RunReport::AI_READY, true)) {
             return response()->json(['message' => 'El PDF sale cuando el análisis termina (o se detiene por el tope).'], 422);
         }
-        [$pdf, $sha] = $report->ai($run, $request->user());
-        $audit->record('ai.run_report', "Descargó el PDF del análisis con IA #{$run->id} de {$project->key} (SHA-256 {$sha})", $run, null, ['sha256' => $sha]);
+        $files = RunReport::aiFiles($run);
+        $part = (int) ($request->validate(['parte' => ['nullable', 'integer', 'min:1', "max:{$files}"]])['parte'] ?? 1);
+        [$pdf, $sha] = $report->ai($run, $request->user(), $part);
+        $audit->record('ai.run_report', "Descargó el PDF del análisis con IA #{$run->id} de {$project->key}".($files > 1 ? ", parte {$part} de {$files}" : '')." (SHA-256 {$sha})", $run, null, ['sha256' => $sha]);
 
-        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"analisis-ia-{$project->key}-{$run->id}.pdf\"", 'X-Report-Sha256' => $sha]);
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.RunReport::fileName("analisis-ia-{$project->key}-{$run->id}", $part, $files).'"', 'X-Report-Sha256' => $sha]);
     }
 
     /** A: confirmar (con nota) o descartar (con motivo) una observación. */
@@ -508,6 +510,8 @@ class AiVerificationController extends ProjectBaseController
                 'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'reviewers' => $v->summary['reviewers'] ?? (isset($v->summary['second']) ? [$v->summary['second'] + ['id' => null, 'name' => 'Segundo revisor']] : []),
                 'mode' => $v->summary['mode'] ?? 'revision', 'by_ai' => $v->summary['by_ai'] ?? []],
             'cross' => (bool) ($v->scope['cross'] ?? false),
+            // En cuántos PDF sale el resultado (hasta 1000 filas en cada uno).
+            'pdf_files' => RunReport::files((int) array_sum((array) ($v->summary['findings'] ?? []))),
             // S47 (IAJ-01, RN-233): si la revisión fue independiente y quién hizo el trabajo principal en vez de la IA del supervisor.
             'independent' => isset($v->scope['independent']) ? (bool) $v->scope['independent'] : null, 'main' => $v->summary['main'] ?? null,
             'evidence' => $v->scope['evidence'] ?? null,

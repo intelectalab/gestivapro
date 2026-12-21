@@ -15,7 +15,11 @@
     .kpis { width: 100%; border-collapse: separate; border-spacing: 6px 0; margin: 0 -6px 12px; }
     .kpis td { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 8px; }
     .kpis b { display: block; font-size: 15px; }
-    table.data { width: 100%; border-collapse: collapse; }
+    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table.data td, table.data th { word-wrap: break-word; }
+    table.data tr { page-break-inside: avoid; }
+    /* El título y el encabezado no se quedan solos al pie de la hoja. */
+    h2, h3, thead tr { page-break-after: avoid; }
     table.data th { background: #f3f4f6; text-align: left; padding: 5px 6px; border-bottom: 1px solid #d1d5db; font-size: 9px; text-transform: uppercase; }
     table.data td { padding: 4px 6px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
     .bar { background: #e5e7eb; height: 7px; width: 120px; display: inline-block; }
@@ -54,7 +58,7 @@
     <br>
 @endif
 <table class="data">
-    <thead><tr>@foreach ($report['columns'] as $c)<th>{{ $c }}</th>@endforeach</tr></thead>
+    <thead><tr>@foreach ($report['columns'] as $i => $c)<th style="width: {{ $widths[$i] ?? 10 }}%">{{ $c }}</th>@endforeach</tr></thead>
     <tbody>
     @forelse ($rows as $row)
         <tr>@foreach ($row as $v)<td>{{ $v }}</td>@endforeach</tr>

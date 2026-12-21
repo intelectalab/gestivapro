@@ -353,10 +353,12 @@ class SecurityController extends ProjectBaseController
         if (! in_array($model->status, RunReport::SCAN_READY, true)) {
             return response()->json(['message' => 'El PDF sale cuando el escaneo termina bien.'], 422);
         }
-        [$pdf, $sha] = $report->scan($model, $request->user());
-        $audit->record('security.scan_report', "Descargó el PDF del escaneo #{$model->id} de {$project->key} (SHA-256 {$sha})", $model, null, ['sha256' => $sha]);
+        $files = RunReport::scanFiles($model);
+        $part = (int) ($request->validate(['parte' => ['nullable', 'integer', 'min:1', "max:{$files}"]])['parte'] ?? 1);
+        [$pdf, $sha] = $report->scan($model, $request->user(), $part);
+        $audit->record('security.scan_report', "Descargó el PDF del escaneo #{$model->id} de {$project->key}".($files > 1 ? ", parte {$part} de {$files}" : '')." (SHA-256 {$sha})", $model, null, ['sha256' => $sha]);
 
-        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"escaneo-{$project->key}-{$model->id}.pdf\"", 'X-Report-Sha256' => $sha]);
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.RunReport::fileName("escaneo-{$project->key}-{$model->id}", $part, $files).'"', 'X-Report-Sha256' => $sha]);
     }
 
     /**
@@ -602,6 +604,8 @@ class SecurityController extends ProjectBaseController
             'id' => $j->id,
             'source' => $j->source,
             'status' => $j->status,
+            // En cuántos PDF sale (hasta 1000 filas en cada uno); solo se cuenta de verdad si el resumen pasa de eso.
+            'pdf_files' => ($j->summary['nuevos'] ?? 0) + ($j->summary['repetidos'] ?? 0) > RunReport::MAX_ROWS ? RunReport::scanFiles($j) : 1,
             'engines' => $j->engines ?? [],
             'zap_mode' => $j->zap_mode,
             'summary' => $j->summary,

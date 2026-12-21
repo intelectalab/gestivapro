@@ -106,7 +106,7 @@ class ReportBuilder
         $findings = $this->audits->findings($audit)->filter(fn (Finding $f) => $f->included)->values();
         $failed = AuditResult::with('control:id,code,title,standard_id,sort', 'control.standard:id,code')
             ->where('audit_id', $audit->id)->whereIn('result', ['no_cumple', 'parcial'])->get()
-            ->sortBy(fn ($r) => [$r->control->standard_id, $r->control->sort])->take(150)->values();
+            ->sortBy(fn ($r) => [$r->control->standard_id, $r->control->sort])->take(600)->values();
         $qr = (new Writer(new ImageRenderer(new RendererStyle(180, 1), new SvgImageBackEnd)))->writeString($url);
 
         $html = view('audits.report', [

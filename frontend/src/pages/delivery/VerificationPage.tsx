@@ -26,6 +26,8 @@ type ByAi = AiRef & { input_tokens: number; output_tokens: number; tokens: numbe
 export type Run = {
   /** S45-2: tanda de una revisión en varias corridas. */
   batch?: { index: number; total: number; skipped: number } | null
+  /** En cuántos PDF sale el resultado. */
+  pdf_files?: number
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
   scope?: ({ focus?: Focus | null } & Partial<Options>) | null
@@ -110,6 +112,14 @@ export function canDownloadRun(r: { kind: Kind; status: string }): boolean {
 }
 
 export const runPdfUrl = (projectKey: string, id: number) => `/api/proyectos/${projectKey}/verificacion-ia/${id}/resultado.pdf`
+
+/** Un botón «PDF» o, si el resultado pasa de 1000 filas, uno por archivo. */
+export function PdfLinks({ url, files = 1, what }: { url: string; files?: number; what: string }) {
+  if (files <= 1) return <a className="btn s" href={url} download aria-label={`Descargar el PDF ${what}`}>PDF</a>
+  return Array.from({ length: files }, (_, i) => (
+    <a key={i} className="btn s" href={`${url}?parte=${i + 1}`} download aria-label={`Descargar el PDF ${i + 1} de ${files} ${what}`}>PDF {i + 1} de {files}</a>
+  ))
+}
 
 /** Nombre del análisis según el tipo de corrida: «Código», «Pantallas», «Ciberseguridad» o «Avance». */
 export function analysisName(r: { kind: Kind; scope?: { focus?: Focus | null } | null }): string {
@@ -219,7 +229,7 @@ export function VerificationPage() {
                           <td>
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                               <Button small onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Ocultar' : 'Ver resultado'}</Button>
-                              {canDownloadRun(r) && <a className="btn s" href={runPdfUrl(project.key, r.id)} download aria-label={`Descargar el PDF del análisis ${r.id}`}>PDF</a>}
+                              {canDownloadRun(r) && <PdfLinks url={runPdfUrl(project.key, r.id)} files={r.pdf_files} what={`del análisis ${r.id}`} />}
                             </div>
                           </td>
                         </tr>

@@ -12,10 +12,16 @@
     h2 { font-size: 12px; margin: 14px 0 6px; color: {{ $color }}; }
     .sub { color: #6b7280; }
     table { width: 100%; border-collapse: collapse; }
+    .info { table-layout: fixed; }
     .info td { padding: 2px 6px 2px 0; vertical-align: top; }
     .info td:first-child { color: #6b7280; width: 32%; }
     table.data th { background: #f3f4f6; text-align: left; padding: 4px 5px; border-bottom: 1px solid #d1d5db; font-size: 8.5px; }
     table.data td { padding: 3px 5px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
+    table.data { table-layout: fixed; }
+    table.data td, table.data th, .info td { word-wrap: break-word; }
+    table.data tr { page-break-inside: avoid; }
+    /* El título y el encabezado no se quedan solos al pie de la hoja. */
+    h2, h3, thead tr { page-break-after: avoid; }
     .warn { background: #fef3c7; border: 1px solid #f59e0b; padding: 6px 8px; margin: 8px 0; }
     .ok { color: #166534; } .bad { color: #b42318; }
     .foot { position: fixed; bottom: -30px; left: 0; right: 0; color: #9ca3af; font-size: 7.5px; }
@@ -39,7 +45,7 @@
 
 <h2>Resumen por versión</h2>
 <table class="data">
-    <thead><tr><th>Versión</th><th>Historias</th><th>Hecho</th><th>Parcial</th><th>Pendiente</th><th>Sin evidencia</th><th>No se pudo revisar</th><th>% hecho</th></tr></thead>
+    <thead><tr><th style="width: 24%">Versión</th><th>Historias</th><th>Hecho</th><th>Parcial</th><th>Pendiente</th><th>Sin evidencia</th><th>No se pudo revisar</th><th>% hecho</th></tr></thead>
     <tbody>
     @foreach ($summary['by_version'] as $r)
         <tr><td>{{ $r['name'] }}</td><td>{{ $r['stories'] }}</td><td>{{ $r['cumple'] }}</td><td>{{ $r['parcial'] }}</td><td>{{ $r['no_visto'] }}</td><td>{{ $r['sin_evidencia'] }}</td><td>{{ $r['error'] }}</td><td>{{ $r['pct'] }} %</td></tr>
@@ -60,7 +66,7 @@
 
 <h2>Historias</h2>
 <table class="data">
-    <thead><tr><th>Código</th><th>Según la IA</th><th>Según la persona</th><th>Versión</th><th>Título</th><th>Qué falta</th><th>Evidencia</th></tr></thead>
+    <thead><tr><th style="width: 8%">Código</th><th style="width: 9%">Según la IA</th><th style="width: 14%">Según la persona</th><th style="width: 7%">Versión</th><th style="width: 19%">Título</th><th style="width: 23%">Qué falta</th><th style="width: 20%">Evidencia</th></tr></thead>
     <tbody>
     @foreach ($items as $it)
         @php($i = $info[$it->issue_id] ?? [])
@@ -71,7 +77,7 @@
             <td>{{ $i['version'] ?? '' }}</td>
             <td>{{ $it->issue?->title }}</td>
             <td>{{ $it->missing }}</td>
-            <td>{{ collect($it->evidence_files ?? [])->pluck('path')->take(4)->implode(', ') }}</td>
+            <td>{{ collect($it->evidence_files ?? [])->pluck('path')->take(4)->implode(', ') }}{{ count($it->evidence_files ?? []) > 4 ? ' y '.(count($it->evidence_files) - 4).' más' : '' }}</td>
         </tr>
     @endforeach
     </tbody>

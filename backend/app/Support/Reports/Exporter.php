@@ -65,6 +65,7 @@ class Exporter
         $html = view('reports.pdf', [
             'report' => $report,
             'rows' => array_slice($report['rows'], 0, $maxRows),
+            'widths' => self::widths($report, $maxRows),
             'cut' => max(0, count($report['rows']) - $maxRows),
             'brand' => $look['display_name'] ?? 'GestivaPro',
             'color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $look['primary'] ?? '') ? $look['primary'] : '#1D4F91',
@@ -82,6 +83,35 @@ class Exporter
         $pdf->render();
 
         return (string) $pdf->output();
+    }
+
+    /**
+     * Ancho de cada columna según lo que lleva, para que ningún texto largo empuje las demás fuera de la hoja.
+     *
+     * @param  array{columns: list<string>, rows: list<array<int, mixed>>}  $report
+     * @return list<float> porcentajes que suman 100
+     */
+    private static function widths(array $report, int $maxRows): array
+    {
+        $rows = array_map('array_values', array_slice($report['rows'], 0, $maxRows));
+        // Letras que entran en una línea de la hoja (vertical u horizontal, como en pdf()).
+        $page = count($report['columns']) > 6 ? 175 : 118;
+        $min = [];
+        $want = [];
+        foreach (array_values($report['columns']) as $i => $name) {
+            $cells = array_map(fn (array $row): string => (string) ($row[$i] ?? ''), $rows);
+            $word = fn (string $text): int => max(array_map('mb_strlen', explode(' ', $text)));
+            // Lo mínimo para no partir fechas, claves ni palabras normales; los títulos van en mayúsculas (más anchas).
+            $min[] = max($word((string) $name) * 1.35, min(max([0, ...array_map($word, $cells)]), 16)) + 3;
+            $want[] = $cells === [] ? 0 : min(array_sum(array_map('mb_strlen', $cells)) / count($cells) + 3, 60);
+        }
+        // Lo que sobra de la hoja va a las columnas con más texto.
+        $extra = array_map(fn (float|int $w, float|int $m): float => max(0.0, (float) ($w - $m)), $want, $min);
+        $free = max(0, $page - array_sum($min));
+        $widths = array_map(fn (float|int $m, float $e): float => $m + (array_sum($extra) > 0 ? $free * $e / array_sum($extra) : $free / count($min)), $min, $extra);
+        $total = array_sum($widths) ?: 1;
+
+        return array_map(fn (float $w): float => round($w * 100 / $total, 2), $widths);
     }
 
     private function safe(mixed $v): string
