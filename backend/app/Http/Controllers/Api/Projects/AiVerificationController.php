@@ -441,9 +441,9 @@ class AiVerificationController extends ProjectBaseController
     /** @return array{severities: list<string>, reviewers: list<int>} */
     private function findingsScope(Request $request): array
     {
-        $data = $request->validate(['scope.severities' => ['nullable', 'array', 'max:4'], 'scope.severities.*' => ['string', Rule::in(array_keys(Finding::LEVELS_NAMES))]]);
+        $data = $request->validate(['scope.again' => ['nullable', 'boolean'], 'scope.severities' => ['nullable', 'array', 'max:4'], 'scope.severities.*' => ['string', Rule::in(array_keys(Finding::LEVELS_NAMES))]]);
 
-        return ['severities' => array_values(array_unique((array) ($data['scope']['severities'] ?? ['critica', 'alta']))), 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request)];
+        return ['severities' => array_values(array_unique((array) ($data['scope']['severities'] ?? ['critica', 'alta']))), 'again' => (bool) ($data['scope']['again'] ?? false), 'reviewers' => $this->reviewerIds($request), 'mode' => $this->mode($request)];
     }
 
     /** S42-2 · «revision» (la principal busca y las demás confirman) o «paralelo» (todas analizan y se votan). */

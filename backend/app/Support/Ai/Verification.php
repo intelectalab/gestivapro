@@ -207,6 +207,7 @@ class Verification
     public function estimateFull(Project $project, SecAsset $asset, array $folders, ?Collection $reviewers = null, string $mode = 'revision', array $options = [], ?AiProvider $main = null): array
     {
         $rules = ReviewScope::from($options);
+        $screens = $rules->focus === 'pantallas';
         $known = $rules->known($asset);
         $folders = self::normalizeFolders($folders);
         $secondary = [];
@@ -230,6 +231,9 @@ class Verification
             }
             $files[] = $f;
         }
+        // D-CIB-4: en «Pantallas», sin carpetas elegidas se usan las que tienen pantallas; si no se encuentran, hay que elegir.
+        $detected = $screens && $folders === [] ? ScreenFolders::detect($files) : [];
+        $folders = $folders ?: $detected;
         $chosen = array_values(array_filter($files, fn ($f) => self::inFolders($f['path'], $folders)));
         $chars = array_sum(array_column($chosen, 'size'));
         $partChars = $rules->partChars();
@@ -252,6 +256,7 @@ class Verification
             'subfolders' => (object) self::subfolders($files, 4, $partChars),
             // D-GRA-2 y D-GRA-5: lo que quedó fuera por tipo y lo que sigue igual desde la última revisión.
             'secondary' => (object) $secondary, 'unchanged' => $unchanged, 'options' => $rules->toArray(),
+            'detected' => $detected, 'needs_folders' => $screens && $folders === [] && $files !== [],
         ] + $this->spread($reviewers, $mode, $in, $parts * ($rules->large ? self::LARGE_OUTPUT_TOKENS : self::NORMAL_OUTPUT_TOKENS), $parts, $main, $rules->economic ? EconomicBatches::DISCOUNT : 1.0));
     }
 
@@ -263,27 +268,43 @@ class Verification
      */
     public function estimateFindings(Project $project, array $scope): array
     {
-        $findings = $this->openFindings($project, $scope);
-        $chars = $findings->sum(fn (Finding $f) => min(self::SNIPPET_CHARS, strlen((string) $f->snippet)) + strlen((string) $f->title) + min(1500, strlen((string) $f->description)) + 300);
+        ['take' => $findings, 'open' => $open, 'reviewed' => $reviewed] = $this->openFindings($project, $scope);
+        $chars = $findings->sum(fn (Finding $f) => min(self::SNIPPET_CHARS, strlen((string) $f->snippet)) + strlen((string) $f->title) + min(1500, strlen((string) $f->description)) + 300
+            + ($f->package ? FindingContext::PACKAGE_CHARS : (FindingContext::readsCode($f) ? FindingContext::CODE_CHARS : 0)));
         $parts = (int) ceil($findings->count() / self::FINDINGS_PER_PART);
-        $in = (int) ceil(($chars + $parts * 2500) / self::CHARS_PER_TOKEN);
+        $in = (int) ceil(($chars + $parts * 3500) / self::CHARS_PER_TOKEN);
         $reviewers = self::reviewers((array) ($scope['reviewers'] ?? []));
 
-        return $this->withCost(['findings' => $findings->count(), 'parts' => $parts, 'cross' => $reviewers->isNotEmpty(), 'reviewers' => $reviewers->count()]
+        return $this->withCost(['findings' => $findings->count(), 'open' => $open, 'reviewed' => $reviewed, 'left' => $open - $reviewed - $findings->count(), 'parts' => $parts, 'cross' => $reviewers->isNotEmpty(), 'reviewers' => $reviewers->count()]
             + $this->spread($reviewers, CrossReview::mode($scope['mode'] ?? null), $in, $parts * self::OUTPUT_TOKENS, $parts));
     }
 
     /**
-     * @param  array{severities?: list<string>}  $scope
-     * @return Collection<int, Finding>
+     * D-CIB-2 y D-CIB-3 · Los que tocan en esta corrida (hasta 40): los que no tienen opinión o cambiaron desde que la tienen.
+     * Con «again» entran todos: primero los que no tienen opinión y luego los de opinión más antigua.
+     *
+     * @param  array{severities?: list<string>, again?: bool}  $scope
+     * @return array{take: Collection<int, Finding>, open: int, reviewed: int} reviewed = los que se saltan por tener opinión
      */
-    private function openFindings(Project $project, array $scope): Collection
+    private function openFindings(Project $project, array $scope): array
     {
         $severities = array_values(array_intersect((array) ($scope['severities'] ?? []), array_keys(Finding::LEVELS_NAMES))) ?: ['critica', 'alta'];
 
-        return Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->whereIn('severity', $severities)
-            ->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('id')
-            ->limit(self::MAX_FINDINGS)->get();
+        $open = Finding::where('project_id', $project->id)->whereIn('status', Finding::OPEN)->whereIn('severity', $severities)
+            ->orderByRaw("case severity when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end")->orderBy('id')->get();
+        // Última opinión de cada uno, con la huella que tenía. Las de antes de D-CIB no llevan huella: se vuelven a revisar.
+        $last = AiVerificationFinding::whereIn('finding_id', $open->pluck('id'))->whereNotNull('finding_sha')->orderBy('id')->get(['id', 'finding_id', 'finding_sha'])->keyBy('finding_id');
+        [$done, $fresh] = $open->partition(fn (Finding $f) => $last->get($f->id)?->finding_sha === self::findingSha($f));
+        $again = ! empty($scope['again']);
+        $take = $again ? $fresh->values()->concat($done->sortBy(fn (Finding $f) => $last[$f->id]->id)->values()) : $fresh;
+
+        return ['take' => $take->take(self::MAX_FINDINGS)->values(), 'open' => $open->count(), 'reviewed' => $again ? 0 : $done->count()];
+    }
+
+    /** Huella de lo que importa de un hallazgo. Sin la línea: que el código se mueva no lo cambia. */
+    public static function findingSha(Finding $f): string
+    {
+        return hash('sha256', (string) json_encode([$f->severity, $f->title, $f->file, $f->snippet, $f->description, $f->package, $f->package_version, $f->fixed_version], JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     // ———————————————————————————————————————————— inicio
@@ -352,8 +373,14 @@ class Verification
             }
             $scope['folders'] = self::normalizeFolders((array) ($scope['folders'] ?? []));
             $estimate = $this->estimateFull($project, $asset, $scope['folders'], $reviewers, $scope['mode'], $scope, $provider);
+            if ($estimate['needs_folders']) {
+                throw new RuntimeException('No encontramos las carpetas de las pantallas en este repositorio: elígelas en Análisis con IA › Pantallas.');
+            }
+            $scope['folders'] = $scope['folders'] ?: $estimate['detected'];
             if ($estimate['parts'] === 0) {
-                throw new RuntimeException($estimate['unchanged'] > 0 && $scope['changed_only'] ? 'No cambió ningún archivo desde la última revisión: no hay nada nuevo que revisar.' : 'No hay archivos de código para revisar con esas carpetas.');
+                throw $estimate['unchanged'] > 0 && $scope['changed_only']
+                    ? new NothingToReview('No cambió ningún archivo desde la última revisión: no hay nada nuevo que revisar.')
+                    : new RuntimeException('No hay archivos de código para revisar con esas carpetas.');
             }
             if ($estimate['over_limit']) {
                 throw new RuntimeException("El código son {$estimate['parts']} partes y el máximo es ".self::MAX_WHOLE_PARTS.': usa partes grandes o elige solo algunas carpetas.');
@@ -367,7 +394,9 @@ class Verification
         } elseif ($kind === 'hallazgos') {
             $estimate = $this->estimateFindings($project, $scope);
             if ($estimate['findings'] === 0) {
-                throw new RuntimeException('No hay hallazgos abiertos con esas severidades.');
+                throw new NothingToReview($estimate['reviewed'] > 0
+                    ? 'Todos los hallazgos abiertos con esas prioridades ya tienen opinión y no cambiaron: no hay nada nuevo que revisar.'
+                    : 'No hay hallazgos abiertos con esas severidades.');
             }
         } elseif ($kind === 'kit') {
             $estimate = app(KitProgress::class)->estimate($project, $scope, $reviewers, $provider);
@@ -442,7 +471,7 @@ class Verification
 
     private function queueFindings(AiVerification $verification, Project $project, array $scope): void
     {
-        $chunks = $this->openFindings($project, $scope)->pluck('id')->chunk(self::FINDINGS_PER_PART)->map(fn ($c) => $c->values()->all())->values();
+        $chunks = $this->openFindings($project, $scope)['take']->pluck('id')->chunk(self::FINDINGS_PER_PART)->map(fn ($c) => $c->values()->all())->values();
         $verification->forceFill(['status' => 'corriendo', 'parts_total' => $chunks->count(), 'started_at' => now()])->save();
         foreach ($chunks as $i => $ids) {
             ReviewFindings::dispatch($verification->org_id, $verification->id, $i + 1, $ids)->onConnection(self::connection())->onQueue('ia')->afterCommit();
@@ -847,8 +876,8 @@ class Verification
             if ($findings->isEmpty()) {
                 throw new RuntimeException('Esos hallazgos ya no existen.');
             }
-            $template = (string) file_get_contents(resource_path('prompts/revision_hallazgos_v1.md'));
-            $input = $this->findingsInput($findings);
+            $template = (string) file_get_contents(resource_path('prompts/revision_hallazgos_v2.md'));
+            $input = $this->findingsInput($findings, app(FindingContext::class)->for($findings));
             if (CrossReview::mode($verification->scope['mode'] ?? null) === 'paralelo') {
                 $this->parallelFindings($verification, $provider, $template, $input, $findings, $index);
                 $this->partDone($verification);
@@ -860,6 +889,9 @@ class Verification
             $this->record($provider, $verification, $template, $input, $result, $parsed === null ? 'descartada' : 'ok');
             if ($parsed === null) {
                 throw new RuntimeException("La respuesta de la IA para el grupo {$index} no tenía el formato pedido: se descartó.");
+            }
+            if (($missing = $findings->count() - count($parsed)) > 0) {
+                $this->partError($verification, "Grupo {$index}: la IA no opinó sobre ".($missing === 1 ? '1 hallazgo: entra' : "{$missing} hallazgos: entran").' en la próxima corrida.');
             }
             $rows = [];
             foreach ($parsed as $o) {
@@ -879,8 +911,11 @@ class Verification
         $this->partDone($verification);
     }
 
-    /** @param  Collection<int, Finding>  $findings */
-    public function findingsInput(Collection $findings): string
+    /**
+     * @param  Collection<int, Finding>  $findings
+     * @param  array<int, string>  $context  lo que agrega FindingContext, ya limpio
+     */
+    public function findingsInput(Collection $findings, array $context = []): string
     {
         $parts = ['Hallazgos de los escaneos del proyecto:'];
         foreach ($findings as $f) {
@@ -890,7 +925,10 @@ class Verification
             if ($f->description) {
                 $parts[] = 'Descripción: '.self::clean(Str::limit((string) $f->description, 1500, '…'));
             }
-            $parts[] = "Fragmento:\n".($f->snippet ? self::clean(Str::limit((string) $f->snippet, self::SNIPPET_CHARS, '…')) : '(el escaneo no guardó fragmento)');
+            $parts[] = "Fragmento:\n".($f->snippet ? self::clean(Str::limit((string) $f->snippet, self::SNIPPET_CHARS, '…')) : ($f->package ? '(es de una librería: no hay fragmento)' : '(el escaneo no guardó fragmento)'));
+            if (isset($context[$f->id])) {
+                $parts[] = $context[$f->id];
+            }
         }
 
         return implode("\n", $parts);
@@ -905,6 +943,8 @@ class Verification
     public function parseFindings(string $text, Collection $findings): ?array
     {
         $json = json_decode(trim(preg_replace('/^```(json)?|```$/m', '', $text) ?? $text), true);
+        // Si la respuesta llegó cortada, se rescatan las opiniones completas.
+        $json = is_array($json) ? $json : self::repairTruncated($text, ['findings']);
         if (! is_array($json) || ! isset($json['findings']) || ! is_array($json['findings'])) {
             return null;
         }
@@ -915,7 +955,7 @@ class Verification
                 continue;
             }
             $out[$finding->id] = [
-                'finding_id' => $finding->id, 'ai_verdict' => $o['verdict'], 'kind' => 'hallazgo',
+                'finding_id' => $finding->id, 'finding_sha' => self::findingSha($finding), 'ai_verdict' => $o['verdict'], 'kind' => 'hallazgo',
                 'severity' => in_array($o['severity'] ?? null, ['critica', 'alta', 'media', 'baja'], true) ? $o['severity'] : $finding->severity,
                 'certainty' => in_array($o['certainty'] ?? null, ['alta', 'media', 'baja'], true) ? $o['certainty'] : 'media',
                 'requirement' => Str::limit((string) $finding->title, 490, ''), 'file' => Str::limit((string) $finding->file, 490, '') ?: null, 'line' => $finding->line,
@@ -1672,12 +1712,13 @@ class Verification
      * Arma de nuevo un JSON cortado: de cada lista conocida («requirements», «observations») toma solo los objetos que
      * llegaron completos. null si no hay nada que rescatar.
      *
+     * @param  list<string>  $keys
      * @return array<string, mixed>|null
      */
-    public static function repairTruncated(string $text): ?array
+    public static function repairTruncated(string $text, array $keys = ['requirements', 'observations']): ?array
     {
         $out = [];
-        foreach (['requirements', 'observations'] as $key) {
+        foreach ($keys as $key) {
             if (! preg_match('/"'.$key.'"\s*:\s*\[/', $text, $m, PREG_OFFSET_CAPTURE)) {
                 continue;
             }

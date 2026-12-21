@@ -14,7 +14,7 @@ class AiVerificationFinding extends Model
 {
     use BelongsToOrg;
 
-    protected $fillable = ['verification_id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decided_by', 'decision_note', 'issue_id', 'case_id', 'finding_id', 'ai_verdict', 'second_opinion', 'consensus', 'found_by'];
+    protected $fillable = ['verification_id', 'part', 'kind', 'severity', 'certainty', 'requirement', 'file', 'line', 'evidence', 'reproduction', 'suggested_test', 'status', 'decided_by', 'decision_note', 'issue_id', 'case_id', 'finding_id', 'finding_sha', 'ai_verdict', 'second_opinion', 'consensus', 'found_by'];
 
     protected function casts(): array
     {

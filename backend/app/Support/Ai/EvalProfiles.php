@@ -83,6 +83,9 @@ class EvalProfiles
         } catch (ProjectCapReached $e) {
             $this->finish($schedule, 'tope', 'No iniciada por tope: '.$e->getMessage(), null, $scheduled);
             throw $e;
+        } catch (NothingToReview $e) {
+            $this->finish($schedule, 'sin_cambios', $e->getMessage(), null, $scheduled);
+            throw $e;
         } catch (RuntimeException $e) {
             $this->finish($schedule, 'error', $e->getMessage(), null, $scheduled);
             throw $e;
@@ -178,7 +181,7 @@ class EvalProfiles
     public function finish(AiEvalSchedule $schedule, string $status, ?string $message, ?int $runId, bool $scheduled): void
     {
         $schedule->forceFill(['last_run_at' => now(), 'last_status' => $status, 'last_message' => $message ? Str::limit($message, 490) : null, 'last_verification_id' => $runId ?? $schedule->last_verification_id])->save();
-        if ($scheduled && $status !== 'iniciada') {
+        if ($scheduled && ! in_array($status, ['iniciada', 'sin_cambios'], true)) {
             $project = $schedule->project;
             $title = match ($status) {
                 'tope' => 'No iniciada por tope: ',

@@ -66,7 +66,7 @@ export type Data = {
   can: { progress: boolean; full: boolean; findings?: boolean; triage?: boolean }
 }
 type Severity = 'critica' | 'alta' | 'media' | 'baja'
-type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; over_limit?: boolean; secondary?: Record<string, number>; unchanged?: number; findings?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
+type Estimate = { tokens: number; usd: number | null; month_used: number; month_cap: number; parts: number; issues?: number; with_code?: number; without_code?: number; files?: number; too_big?: boolean; folders?: { folder: string; parts: number }[]; subfolders?: Record<string, { folder: string; parts: number }[]>; over_limit?: boolean; secondary?: Record<string, number>; unchanged?: number; detected?: string[]; needs_folders?: boolean; findings?: number; open?: number; reviewed?: number; left?: number; reviewers?: number; mode?: CrossMode; by_ai?: ByAi[] }
 /** D-GRA: qué archivos entran (solo código importante, solo lo que cambió), partes grandes y modo económico. */
 type Options = { all_files: boolean; changed_only: boolean; large: boolean; economic: boolean }
 type Tab = 'codigo' | 'ciberseguridad' | 'pantallas' | 'avance' | 'kit' | 'perfiles'
@@ -99,8 +99,6 @@ const CONSENSUS_COUNT: Record<Consensus, [string, string]> = {
   empate: ['empate', 'empates'], sin_revisar: ['sin opinión de las otras IA', 'sin opinión de las otras IA'],
 }
 const FINDING_STATUS: Record<string, string> = { nuevo: 'nuevo', en_correccion: 'en corrección', corregido: 'corregido', cerrado: 'cerrado', falso_positivo: 'falso positivo', riesgo_aceptado: 'riesgo aceptado' }
-/** Carpetas que suelen tener las pantallas: se proponen de fábrica en «Pantallas». */
-const SCREEN_FOLDERS = ['frontend', 'resources', 'src', 'web', 'client', 'app/views', 'pages', 'components']
 const who = (p: { name?: string; provider?: string | null; model?: string | null } | null | undefined) => [p?.name ?? p?.provider, p?.model].filter(Boolean).join(' · ')
 const n = (v: number) => v.toLocaleString('es-PE')
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '')
@@ -128,14 +126,6 @@ function consensusLabel(consensus: Consensus, votes: Partial<Record<Verdict, num
   if (consensus === 'rechazada') return `La mayoría rechaza (${votes?.rechaza ?? 0} de ${total})`
   if (consensus === 'empate') return 'Empate'
   return 'Sin opinión de las otras IA'
-}
-
-/** Las carpetas de pantallas que trae la estimación, para preseleccionarlas. */
-function screenFolders(folders: { folder: string }[]): string[] {
-  return folders.map((f) => f.folder).filter((f) => {
-    const clean = f.replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '').toLowerCase()
-    return SCREEN_FOLDERS.includes(clean) || SCREEN_FOLDERS.includes(clean.split('/').pop() ?? '')
-  })
 }
 
 /** «3 reales · 1 falso positivo · 2 confirmadas por la mayoría» para la lista de corridas. */
@@ -395,15 +385,15 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   // El modo económico usa los lotes de Anthropic: solo con Claude de principal y sin otras IA.
   const canEconomic = data.ai.provider === 'anthropic' && !data.ai.main_excluded && reviewers.length === 0
 
-  async function calc(chosen = folders, suggest = false, opts = options) {
+  async function calc(chosen = folders, opts = options) {
     setBusy(true); setError(null)
     try {
-      let e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(chosen, opts) })).data.data
-      // En «Pantallas», la primera vez se proponen las carpetas típicas de las pantallas; se pueden cambiar.
-      const proposed = suggest && screens && chosen.length === 0 && e.folders ? screenFolders(e.folders) : []
-      if (proposed.length) {
-        setFolders(proposed)
-        e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(proposed, opts) })).data.data
+      const e = (await api.post<{ data: Estimate }>(`/proyectos/${project.key}/verificacion-ia/estimar`, { kind: 'completa', scope: scope(chosen, opts) })).data.data
+      // En «Pantallas», sin carpetas elegidas el servidor busca las que tienen pantallas; se pueden cambiar.
+      if (e.detected?.length) {
+        setFolders(e.detected)
+        // Se abren las carpetas que las contienen para que se vean marcadas.
+        setFlipped(e.detected.flatMap((f) => f.split('/').slice(0, -1).map((_, i, dirs) => dirs.slice(0, i + 1).join('/'))))
       }
       setEstimate(e)
     } catch (e) { setError(readError(e).message); setEstimate(null) } finally { setBusy(false) }
@@ -422,13 +412,14 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
       ? folders.filter((f) => f !== folder)
       : [...folders.filter((f) => !f.startsWith(`${folder}/`) && !folder.startsWith(`${f}/`)), folder]
     setFolders(next)
-    void calc(next)
+    // En «Pantallas» hay que dejar al menos una: sin ninguna se volverían a proponer las mismas.
+    if (!screens || next.length > 0) void calc(next)
   }
   const reset = () => { setEstimate(null); setFolders([]); setFlipped([]) }
   function setOption(change: Partial<Options>) {
     const next = { ...options, ...change }
     setOptions(next)
-    if (estimate) void calc(folders, false, next)
+    if (estimate) void calc(folders, next)
   }
   const isOpen = (f: { folder: string; parts: number }) => flipped.includes(f.folder)
   const flip = (folder: string) => setFlipped((l) => (l.includes(folder) ? l.filter((x) => x !== folder) : [...l, folder]))
@@ -451,12 +442,13 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
     })
   const showFolders = estimate?.folders && (estimate.too_big || folders.length > 0 || screens)
   const left = Object.entries(estimate?.secondary ?? {})
-  const whole = !!estimate?.too_big && !estimate.over_limit
+  const missing = screens && !!estimate && estimate.parts > 0 && folders.length === 0
+  const whole = !!estimate?.too_big && !estimate.over_limit && !missing
 
   return (
     <Card title={screens ? 'Revisión de pantallas' : 'Revisión del código'}>
       {screens
-        ? <p className="muted vf-help">La IA revisa el código de las pantallas: botones que se ven sin permiso, datos que se muestran sin autorización, XSS, formularios sin validación, errores que exponen datos internos y accesibilidad básica. Al calcular el costo se proponen las carpetas típicas de las pantallas; puedes cambiarlas.</p>
+        ? <p className="muted vf-help">La IA revisa el código de las pantallas: botones que se ven sin permiso, datos que se muestran sin autorización, XSS, formularios sin validación, errores que exponen datos internos y accesibilidad básica. Al calcular el costo se buscan las carpetas que tienen pantallas y vienen marcadas; puedes cambiarlas.</p>
         : <p className="muted vf-help">Revisa todo el código por partes contra los requisitos del proyecto y las reglas de seguridad.</p>}
       <p className="muted vf-help">La hace un runner de código; la clave de IA no sale de GestivaPro y GestivaPro no guarda el código.</p>
       <SelectField label="Repositorio o ZIP" value={asset} onChange={(e) => { setAsset(e.target.value); reset() }}>
@@ -478,25 +470,26 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
       </fieldset>
       {estimate && (
         <>
-          <EstimateBox e={estimate} what={`${n(estimate.files ?? 0)} archivos de código en ${estimate.parts} partes${folders.length ? ` (carpetas: ${folders.join(', ')})` : ''}.`} />
+          {!missing && <EstimateBox e={estimate} what={`${n(estimate.files ?? 0)} archivos de código en ${estimate.parts} partes${folders.length ? ` (carpetas: ${folders.join(', ')})` : ''}.`} />}
           {showFolders && (
             <fieldset className="vf-folders">
-              <legend>{estimate.too_big && folders.length === 0 ? 'Carpetas (opcional: sin elegir, se revisa todo)' : screens && folders.length === 0 ? 'Carpetas (sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
+              <legend>{missing ? 'Elige las carpetas de las pantallas' : estimate.too_big && folders.length === 0 ? 'Carpetas (opcional: sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
               <div className="vf-tree">{folderRows(estimate.folders ?? [], 0)}</div>
             </fieldset>
           )}
         </>
       )}
+      {missing && <Notice tone="info">{estimate.needs_folders ? 'No encontramos las carpetas de las pantallas en este repositorio. Márcalas arriba para ver el costo.' : 'Marca al menos una carpeta para ver el costo.'}</Notice>}
       {whole && <Notice tone="info">{`Es una revisión grande: ${n(estimate.parts)} partes en una sola corrida y un solo informe. Puedes cerrar esta pantalla mientras corre.`}</Notice>}
-      {estimate?.over_limit && <Notice>{`Son ${n(estimate.parts)} partes y el máximo es 600: marca «Partes grandes» o elige solo algunas carpetas.`}</Notice>}
+      {estimate?.over_limit && !missing && <Notice>{`Son ${n(estimate.parts)} partes y el máximo es 600: marca «Partes grandes» o elige solo algunas carpetas.`}</Notice>}
       {estimate?.parts === 0 && <Notice tone="info">{estimate.unchanged && options.changed_only ? 'No cambió ningún archivo desde la última revisión: no hay nada nuevo que pagar.' : 'No hay archivos de código para revisar con esas opciones.'}</Notice>}
       {error && <Notice>{error}</Notice>}
       {!data.can.full && <p className="muted vf-help">La pide solo quien lidera el proyecto, porque es la que más cuesta.</p>}
       <div className="vf-actions">
-        {!estimate ? <Button disabled={disabled} onClick={() => void calc(folders, true)}>Calcular costo</Button>
+        {!estimate ? <Button disabled={disabled} onClick={() => void calc()}>Calcular costo</Button>
           : <>
             <Button onClick={reset}>Cancelar</Button>
-            <Button variant="primary" disabled={disabled || estimate.over_limit || estimate.parts === 0} onClick={() => void start()}>{whole ? `Revisar todo (${n(estimate.parts)} partes)` : 'Correr revisión'}</Button>
+            <Button variant="primary" disabled={disabled || missing || estimate.over_limit || estimate.parts === 0} onClick={() => void start()}>{whole ? `Revisar todo (${n(estimate.parts)} partes)` : 'Correr revisión'}</Button>
           </>}
       </div>
     </Card>
@@ -509,11 +502,12 @@ export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Start
   const [severities, setSeverities] = useState<Severity[]>(['critica', 'alta'])
   const [reviewers, setReviewers] = useState<number[]>(() => defaultReviewers(data))
   const [mode, setMode] = useState<CrossMode>('revision')
+  const [again, setAgain] = useState(false)
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const disabled = !data.can.findings || !data.ai.ready || severities.length === 0 || busy
-  const scope = { severities, reviewers, mode: reviewers.length ? mode : 'revision' }
+  const scope = { severities, again, reviewers, mode: reviewers.length ? mode : 'revision' }
   const open = data.open_findings ?? {}
 
   async function calc() {
@@ -535,17 +529,25 @@ export function FindingsCard({ data, onStarted }: { data: Data; onStarted: Start
 
   return (
     <Card title="Revisar hallazgos">
-      <p className="muted vf-help">¿Los hallazgos abiertos de los escaneos son reales? La IA lee el código donde aparece cada uno y dice si es real, un falso positivo o si no está segura, y cómo corregirlo. El hallazgo no cambia: lo decide una persona en Hallazgos.</p>
+      <p className="muted vf-help">¿Los hallazgos abiertos de los escaneos son reales? La IA recibe el código que rodea a cada uno o, en las librerías, la versión instalada y la que lo corrige. Dice si es real, un falso positivo o si no está segura, y cómo corregirlo. Se revisan hasta 40 por corrida. El hallazgo no cambia: lo decide una persona en Hallazgos.</p>
       <fieldset className="vf-folders">
         <legend>Prioridades a revisar</legend>
         {SEVERITIES.map(([k, label]) => (
           <label key={k}><input type="checkbox" checked={severities.includes(k)} onChange={() => toggle(k)} /> {label} <span className="muted">({open[k] ?? 0} {(open[k] ?? 0) === 1 ? 'abierto' : 'abiertos'})</span></label>
         ))}
       </fieldset>
+      <fieldset className="vf-folders vf-options">
+        <legend>Cómo revisar</legend>
+        <label><input type="checkbox" checked={again} disabled={busy} onChange={(e) => { setAgain(e.target.checked); setEstimate(null) }} /> Volver a revisar los que ya tienen opinión</label>
+        <span className="muted">Sin marcar, solo se pagan los nuevos y los que cambiaron.</span>
+      </fieldset>
       <ReviewerPicker reviewers={data.ai.reviewers ?? []} selected={reviewers} onChange={(ids) => { setReviewers(ids); setEstimate(null) }} mode={mode} onMode={(m) => { setMode(m); setEstimate(null) }} rules={data.ai.rules} />
-      {estimate && (
-        <EstimateBox e={estimate} what={`${n(estimate.findings ?? 0)} hallazgos abiertos en ${estimate.parts} ${estimate.parts === 1 ? 'grupo' : 'grupos'}.`} />
+      {!!estimate?.findings && (
+        <EstimateBox e={estimate} what={`${n(estimate.findings)} de ${n(estimate.open ?? estimate.findings)} hallazgos abiertos, en ${estimate.parts} ${estimate.parts === 1 ? 'grupo' : 'grupos'}.`} />
       )}
+      {!!estimate?.reviewed && <p className="muted vf-help">{estimate.reviewed === 1 ? '1 ya tiene opinión y no cambió: no se vuelve a pagar.' : `${n(estimate.reviewed)} ya tienen opinión y no cambiaron: no se vuelven a pagar.`}</p>}
+      {!!estimate?.left && <Notice tone="info">{`${estimate.left === 1 ? 'Queda 1 para la próxima corrida' : `Quedan ${n(estimate.left)} para la próxima corrida`}: cuando termine esta, vuelve a pulsar «Calcular costo» y sigue con ${estimate.left === 1 ? 'él' : 'ellos'}.`}</Notice>}
+      {estimate && !estimate.findings && <Notice tone="info">{estimate.reviewed ? 'No hay nada nuevo que revisar.' : 'No hay hallazgos abiertos con esas prioridades.'}</Notice>}
       {error && <Notice>{error}</Notice>}
       <div className="vf-actions">
         {!estimate ? <Button disabled={disabled} onClick={() => void calc()}>Calcular costo</Button>
