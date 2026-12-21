@@ -5,7 +5,7 @@ namespace App\Support\Auth;
 use App\Models\EmailLoginCode;
 use App\Models\LoginAttempt;
 use App\Models\User;
-use App\Support\Mail\OrgMailer;
+use App\Support\Mail\AccessMail;
 use App\Support\Mail\Templates;
 use App\Support\Notify\Notifier;
 use App\Support\Ops\Incidents;
@@ -33,7 +33,7 @@ class LoginFlow
     public function __construct(
         private readonly Access $access,
         private readonly MfaService $mfa,
-        private readonly OrgMailer $mailer,
+        private readonly AccessMail $mailer,
         private readonly OrgContext $context,
     ) {}
 
@@ -168,10 +168,12 @@ class LoginFlow
     {
         EmailLoginCode::where('user_id', $user->id)->whereNull('used_at')->update(['used_at' => now()]);
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        EmailLoginCode::create(['user_id' => $user->id, 'code_hash' => $this->hashCode($code), 'expires_at' => now()->addMinutes(10)]);
+        $until = now()->addMinutes(10);
+        EmailLoginCode::create(['user_id' => $user->id, 'code_hash' => $this->hashCode($code), 'expires_at' => $until]);
 
         $t = Templates::render('codigo', ['nombre' => $user->name, 'codigo' => $code], Templates::orgOf($user->id));
-        $this->mailer->send($user->email, $t['subject'], 'Código de ingreso', $t['lines'], code: $code); // el código siempre va aparte
+        // El código siempre va aparte. D-COR-3: 3 intentos seguidos, porque la persona está esperando.
+        $this->mailer->later('codigo', ['to' => $user->email, 'subject' => $t['subject'], 'title' => 'Código de ingreso', 'lines' => $t['lines'], 'code' => $code], $until, 3);
     }
 
     private function pendingUser(Request $request, string $step): User

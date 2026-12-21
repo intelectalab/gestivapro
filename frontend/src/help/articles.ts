@@ -1463,7 +1463,7 @@ $valida = hash_equals($esperada, $_SERVER['HTTP_X_GESTIVAPRO_SIGNATURE'] ?? '') 
       '«Olvidé mi contraseña» envía un enlace a tu correo que vale por poco tiempo.',
       'El botón de sol y luna (arriba a la derecha) pasa entre modo claro y oscuro; dentro del sistema se guarda en tu cuenta, igual que Mi cuenta › Tema.',
     ],
-    fail: 'si no llega el correo, revisa la carpeta de spam o pide ayuda al administrador. Si tu sesión vence mientras trabajas (2 horas sin actividad), aparece el ingreso encima de la pantalla: al volver a entrar, lo que estabas guardando se guarda solo y no pierdes lo escrito.',
+    fail: 'si no llega el correo, espera unos 10 minutos (si el servidor de correo falla, GestivaPro lo reintenta solo) y revisa la carpeta de spam; si pides otro enlace, usa el último. Si tampoco llega, pide ayuda al administrador. Si tu sesión vence mientras trabajas (2 horas sin actividad), aparece el ingreso encima de la pantalla: al volver a entrar, lo que estabas guardando se guarda solo y no pierdes lo escrito.',
   },
 
   // ——— Configuración (S1–S4) ———

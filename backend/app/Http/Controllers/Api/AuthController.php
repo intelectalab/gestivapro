@@ -10,7 +10,7 @@ use App\Support\Auth\Access;
 use App\Support\Auth\LoginFlow;
 use App\Support\Auth\PasswordPolicy;
 use App\Support\Auth\Sessions;
-use App\Support\Mail\OrgMailer;
+use App\Support\Mail\AccessMail;
 use App\Support\Mail\Templates;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Http\JsonResponse;
@@ -122,7 +122,7 @@ class AuthController extends Controller
     }
 
     /** Siempre responde lo mismo, exista o no el correo. */
-    public function forgot(Request $request, OrgMailer $mailer): JsonResponse
+    public function forgot(Request $request, AccessMail $mailer): JsonResponse
     {
         $data = $request->validate(['email' => ['required', 'email', 'max:255']]);
         $key = 'forgot|'.$request->ip();
@@ -132,15 +132,20 @@ class AuthController extends Controller
         }
         RateLimiter::hit($key, 600);
 
-        $user = User::where('email', strtolower(trim($data['email'])))->where('status', 'activo')->first();
-        if ($user) {
-            $token = Password::broker()->createToken($user);
-            $url = rtrim(config('app.frontend_url'), '/').'/restablecer?token='.$token.'&email='.urlencode($user->email);
+        // D-COR-2: todo ocurre después de responder, así ni el mensaje ni la demora dicen si el correo tiene cuenta.
+        defer(function () use ($data, $mailer): void {
+            $user = User::where('email', strtolower(trim($data['email'])))->where('status', 'activo')->first();
+            if (! $user) {
+                return;
+            }
+            $until = now()->addMinutes((int) config('auth.passwords.users.expire'));
+            $url = rtrim(config('app.frontend_url'), '/').'/restablecer?token='.Password::broker()->createToken($user).'&email='.urlencode($user->email);
             $t = Templates::render('recuperar', ['nombre' => $user->name, 'enlace' => $url], Templates::orgOf($user->id));
-            $mailer->send($user->email, $t['subject'], 'Crea una nueva contraseña', $t['lines'], 'Crear nueva contraseña', $url); // el enlace siempre va en el botón
-        }
+            // El enlace siempre va en el botón.
+            $mailer->now('recuperar', ['to' => $user->email, 'subject' => $t['subject'], 'title' => 'Crea una nueva contraseña', 'lines' => $t['lines'], 'action' => 'Crear nueva contraseña', 'url' => $url], $until);
+        });
 
-        return response()->json(['message' => 'Si el correo tiene una cuenta, te enviamos un enlace para crear una nueva contraseña.']);
+        return response()->json(['message' => 'Si el correo tiene una cuenta, te enviaremos un enlace para crear una nueva contraseña. Suele llegar enseguida, pero puede tardar unos minutos.']);
     }
 
     public function reset(Request $request): JsonResponse

@@ -10,7 +10,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\PlanLimits;
-use App\Support\Mail\OrgMailer;
+use App\Support\Mail\AccessMail;
 use App\Support\Mail\Templates;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +27,7 @@ class Invitations
 
     public function __construct(
         private readonly OrgContext $context,
-        private readonly OrgMailer $mailer,
+        private readonly AccessMail $mailer,
         private readonly AuditLogger $audit,
     ) {}
 
@@ -124,6 +124,6 @@ class Invitations
 
         // Plantilla de la organización (S7b-4); el enlace lo pone siempre el sistema en el botón.
         $t = Templates::render('invitacion', ['organizacion' => $org->name, 'invita' => $inviter?->name ?? 'Alguien', 'rol' => $invitation->role->name, 'enlace' => $url], $invitation->org_id);
-        $this->mailer->send($invitation->email, $t['subject'], 'Te invitaron a '.$org->name, $t['lines'] ?: ["{$who} a unirte a {$org->name}."], 'Aceptar invitación', $url);
+        $this->mailer->later('invitacion', ['to' => $invitation->email, 'subject' => $t['subject'], 'title' => 'Te invitaron a '.$org->name, 'lines' => $t['lines'] ?: ["{$who} a unirte a {$org->name}."], 'action' => 'Aceptar invitación', 'url' => $url], $invitation->expires_at);
     }
 }
