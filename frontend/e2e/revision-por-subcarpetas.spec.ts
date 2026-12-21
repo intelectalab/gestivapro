@@ -8,7 +8,7 @@ test.skip(({ isMobile }) => isMobile, 'se prueba en escritorio')
 const BIG = {
   tokens: 7850000, month_used: 0, month_cap: 15000000, files: 2834, reviewers: 0, mode: 'revision', over_limit: false,
   folders: [{ folder: 'apps', parts: 311 }, { folder: 'infra', parts: 1 }],
-  subfolders: { apps: [{ folder: 'apps/web', parts: 30 }, { folder: 'apps/api', parts: 281 }] },
+  subfolders: { apps: [{ folder: 'apps/web', parts: 30 }, { folder: 'apps/api', parts: 281 }], 'apps/api': [{ folder: 'apps/api/src', parts: 270 }] },
 }
 type Scope = { folders: string[]; all_files: boolean; changed_only: boolean; large: boolean; economic: boolean; whole?: boolean }
 
@@ -44,6 +44,13 @@ test('un proyecto grande se revisa entero con un clic y las opciones bajan el co
   expect(sent[0]).toMatchObject({ all_files: false, changed_only: true, large: false, economic: false })
   await expect(card.getByRole('button', { name: 'Revisar todo (311 partes)' })).toBeEnabled()
 
+  // Las carpetas se ven siempre, y las de más de 40 partes vienen abiertas con sus subcarpetas.
+  await expect(card.getByText('Carpetas (opcional: sin elegir, se revisa todo)')).toBeVisible()
+  await expect(card.getByRole('checkbox', { name: 'web (30 partes)', exact: true })).toBeVisible()
+  await expect(card.getByRole('checkbox', { name: 'src (270 partes)', exact: true })).toBeVisible()
+  await card.getByRole('button', { name: 'Ocultar subcarpetas' }).first().click()
+  await expect(card.getByRole('checkbox', { name: 'web (30 partes)', exact: true })).toBeHidden()
+
   // Cada opción vuelve a calcular.
   await card.getByRole('checkbox', { name: 'Partes grandes' }).check()
   await expect(card.getByText('US$ 40.00')).toBeVisible()
@@ -62,4 +69,30 @@ test('un proyecto grande se revisa entero con un clic y las opciones bajan el co
   await expect(card.getByRole('button', { name: 'Correr revisión' })).toBeEnabled()
   await card.getByRole('checkbox', { name: 'apps (311 partes)', exact: true }).check()
   await expect.poll(() => sent.at(-1)?.folders).toEqual(['apps'])
+})
+
+test('en un proyecto chico también se ven las carpetas y se puede elegir solo una', async ({ page }) => {
+  await page.route('**/api/proyectos/PCL/verificacion-ia', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.data.ai = { ...json.data.ai, ready: true, provider: 'anthropic', main_excluded: false, reviewers: [], rules: { min_per_run: 0, max_per_run: 6, defaults: [] } }
+    await route.fulfill({ response, json })
+  })
+  const sent: string[][] = []
+  await page.route('**/api/proyectos/PCL/verificacion-ia/estimar', async (route) => {
+    const folders: string[] = route.request().postDataJSON().scope.folders
+    sent.push(folders)
+    await route.fulfill({ json: { data: { ...BIG, usd: 1, parts: folders.length ? 5 : 12, too_big: false, unchanged: 0, secondary: {},
+      folders: [{ folder: 'backend', parts: 9 }, { folder: 'frontend', parts: 3 }], subfolders: { backend: [{ folder: 'backend/app', parts: 5 }, { folder: 'backend/config', parts: 1 }] } } } })
+  })
+  await login(page, 'carla@gsc.test')
+  await page.goto('/proyectos/PCL/verificacion-ia')
+  const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Revisión del código' }) })
+  await card.getByRole('button', { name: 'Calcular costo' }).click({ timeout: 20000 })
+  await expect(card.getByRole('checkbox', { name: 'backend (9 partes)', exact: true })).toBeVisible()
+  await card.getByRole('button', { name: 'Ver subcarpetas (2)' }).click()
+  await card.getByRole('checkbox', { name: 'app (5 partes)', exact: true }).check()
+  await expect.poll(() => sent.at(-1)).toEqual(['backend/app'])
+  await expect(card.getByText('Carpetas elegidas')).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Correr revisión' })).toBeEnabled()
 })

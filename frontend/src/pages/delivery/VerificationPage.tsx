@@ -373,8 +373,8 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
   const [note, setNote] = useState('')
   const [folders, setFolders] = useState<string[]>([])
   const [options, setOptions] = useState<Options>({ all_files: false, changed_only: true, large: false, economic: false })
-  // Carpetas abiertas a mano.
-  const [flipped, setFlipped] = useState<string[]>([])
+  // Carpetas abiertas o cerradas a mano; las demás empiezan abiertas si pasan de 40 partes.
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
   const [reviewers, setReviewers] = useState<number[]>(() => defaultReviewers(data))
   const [mode, setMode] = useState<CrossMode>('revision')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
@@ -393,7 +393,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
       if (e.detected?.length) {
         setFolders(e.detected)
         // Se abren las carpetas que las contienen para que se vean marcadas.
-        setFlipped(e.detected.flatMap((f) => f.split('/').slice(0, -1).map((_, i, dirs) => dirs.slice(0, i + 1).join('/'))))
+        setOpened(Object.fromEntries(e.detected.flatMap((f) => f.split('/').slice(0, -1).map((_, i, dirs) => [dirs.slice(0, i + 1).join('/'), true]))))
       }
       setEstimate(e)
     } catch (e) { setError(readError(e).message); setEstimate(null) } finally { setBusy(false) }
@@ -415,14 +415,13 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
     // En «Pantallas» hay que dejar al menos una: sin ninguna se volverían a proponer las mismas.
     if (!screens || next.length > 0) void calc(next)
   }
-  const reset = () => { setEstimate(null); setFolders([]); setFlipped([]) }
+  const reset = () => { setEstimate(null); setFolders([]); setOpened({}) }
   function setOption(change: Partial<Options>) {
     const next = { ...options, ...change }
     setOptions(next)
     if (estimate) void calc(folders, next)
   }
-  const isOpen = (f: { folder: string; parts: number }) => flipped.includes(f.folder)
-  const flip = (folder: string) => setFlipped((l) => (l.includes(folder) ? l.filter((x) => x !== folder) : [...l, folder]))
+  const isOpen = (f: { folder: string; parts: number }) => opened[f.folder] ?? f.parts > 40
   const folderRows = (list: { folder: string; parts: number }[], depth: number): ReactNode[] =>
     list.flatMap((f) => {
       const children = estimate?.subfolders?.[f.folder] ?? []
@@ -432,7 +431,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
         <div key={f.folder} className="vf-folder" style={{ paddingLeft: depth * 22 }}>
           <label><input type="checkbox" checked={folders.includes(f.folder)} disabled={busy} onChange={() => toggle(f.folder)} /> {name} <span className="muted">({f.parts} {f.parts === 1 ? 'parte' : 'partes'})</span></label>
           {children.length > 0 && (
-            <button type="button" className="vf-sub" aria-expanded={open} onClick={() => flip(f.folder)}>
+            <button type="button" className="vf-sub" aria-expanded={open} onClick={() => setOpened((o) => ({ ...o, [f.folder]: !open }))}>
               {open ? 'Ocultar subcarpetas' : `Ver subcarpetas (${children.length})`}
             </button>
           )}
@@ -440,7 +439,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
         ...(open ? folderRows(children, depth + 1) : []),
       ]
     })
-  const showFolders = estimate?.folders && (estimate.too_big || folders.length > 0 || screens)
+  const showFolders = !!estimate?.folders?.length
   const left = Object.entries(estimate?.secondary ?? {})
   const missing = screens && !!estimate && estimate.parts > 0 && folders.length === 0
   const whole = !!estimate?.too_big && !estimate.over_limit && !missing
@@ -473,7 +472,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
           {!missing && <EstimateBox e={estimate} what={`${n(estimate.files ?? 0)} archivos de código en ${estimate.parts} partes${folders.length ? ` (carpetas: ${folders.join(', ')})` : ''}.`} />}
           {showFolders && (
             <fieldset className="vf-folders">
-              <legend>{missing ? 'Elige las carpetas de las pantallas' : estimate.too_big && folders.length === 0 ? 'Carpetas (opcional: sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
+              <legend>{missing ? 'Elige las carpetas de las pantallas' : folders.length === 0 ? 'Carpetas (opcional: sin elegir, se revisa todo)' : 'Carpetas elegidas'}</legend>
               <div className="vf-tree">{folderRows(estimate.folders ?? [], 0)}</div>
             </fieldset>
           )}
