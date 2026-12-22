@@ -4,6 +4,7 @@ import { Notice } from '../../components/feedback'
 import { Button, Card, Chip, Tabs } from '../../components/ui'
 import { useProject } from '../../lib/projects'
 import { analysisName, canDownloadRun, FindingsCard, FullCard, PdfLinks, runPdfUrl, runSummary, STATUS, type Data, type Started } from '../delivery/VerificationPage'
+import { RunActions } from '../delivery/RunActions'
 
 /**
  * S41 · Seguridad › Perfiles y escaneos › «Escaneo con IA»: el mismo análisis seguro de «Análisis con IA» (límites de gasto,
@@ -46,7 +47,7 @@ export function AiScanPanel({ data, assetId, onStarted }: { data: Data | null; a
 }
 
 /** Los últimos análisis con IA del proyecto, junto al historial de escaneos. */
-export function AiRunsCard({ data }: { data: Data }) {
+export function AiRunsCard({ data, onDone }: { data: Data; onDone: (message: string) => Promise<unknown> | void }) {
   const { project } = useProject()
   const [all, setAll] = useState(false)
   const runs = data.runs.filter((r) => r.kind !== 'avance')
@@ -73,6 +74,7 @@ export function AiRunsCard({ data }: { data: Data }) {
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <Link className="btn s" to={runLink(project.key, r)}>Ver resultado</Link>
                       {canDownloadRun(r) && <PdfLinks url={runPdfUrl(project.key, r.id)} files={r.pdf_files} what={`del análisis ${r.id}`} />}
+                      <RunActions run={r} can={data.can} onDone={onDone} />
                     </div>
                   </td>
                 </tr>

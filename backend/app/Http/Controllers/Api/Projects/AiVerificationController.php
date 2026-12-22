@@ -18,9 +18,11 @@ use App\Models\Sprint;
 use App\Models\Version;
 use App\Models\WorkflowState;
 use App\Support\Ai\CrossReview;
+use App\Support\Ai\EvalProfiles;
 use App\Support\Ai\Independence;
 use App\Support\Ai\ReviewerRules;
 use App\Support\Ai\ReviewScope;
+use App\Support\Ai\RunControl;
 use App\Support\Ai\Supervisor;
 use App\Support\Ai\Verification;
 use App\Support\Audit\AuditLogger;
@@ -119,7 +121,7 @@ class AiVerificationController extends ProjectBaseController
 
         return response()->json(['data' => $this->runRow($run), 'message' => match ($kind) {
             'completa' => ($run->scope['economic'] ?? false)
-                ? 'Revisión en cola en modo económico: suele terminar en menos de 1 hora y puede tardar hasta 24. Puedes cerrar esta pantalla.'
+                ? 'Revisión en cola en modo económico: va de 10 en 10 partes. Un análisis grande puede tardar 1 o 2 horas, y hasta 24. Puedes cerrar esta pantalla.'
                 : 'Revisión completa en cola: la toma un runner de código y cada parte se revisa en segundo plano.',
             'hallazgos' => 'Revisión de hallazgos en curso: cada grupo se revisa en segundo plano. Puedes cerrar esta pantalla.',
             'kit' => ($run->scope['evidence'] ?? null) === 'runner'
@@ -155,30 +157,61 @@ class AiVerificationController extends ProjectBaseController
         ]]);
     }
 
-    public function cancel(Request $request, Project $project, int $verification, AuditLogger $audit): JsonResponse
+    /** D-TAR: en pausa. Lo revisado se conserva; reanudar sigue con lo que falta. */
+    public function pause(Request $request, Project $project, int $verification, RunControl $control, AuditLogger $audit): JsonResponse
     {
-        $run = AiVerification::where('project_id', $project->id)->findOrFail($verification);
-        match ($run->kind) {
-            'completa' => $this->authorizeChange($project, 'manage'),
-            'hallazgos' => $this->authorizeFindingsRun($project),
-            default => $this->authorizeProgressRun($project),
-        };
-        if (! $run->isOpen() && $run->status !== 'en_tope') {
-            return response()->json(['message' => 'Esa verificación ya terminó.'], 422);
-        }
-        $run->forceFill(['status' => 'cancelado', 'error' => 'Detenida por '.$request->user()->name.'.', 'finished_at' => now()])->save();
-        if ($run->scan_job_id && ($job = ScanJob::find($run->scan_job_id)) && in_array($job->status, ['en_cola', 'corriendo'], true)) {
-            $job->status === 'en_cola'
-                ? $job->forceFill(['status' => 'cancelado', 'error' => 'Verificación detenida.', 'finished_at' => now()])->save()
-                : $job->forceFill(['stop_requested_at' => now(), 'stop_requested_by' => $request->user()->id])->save();
-        }
-        $audit->record('ai.verification_cancel', "Detuvo una verificación con IA de {$project->key}", $run);
+        return $this->control($project, $verification, function (AiVerification $run) use ($request, $project, $control, $audit): string {
+            $control->pause($run, $request->user());
+            $audit->record('ai.verification_pause', "Puso en pausa un análisis con IA de {$project->key}", $run);
 
-        return response()->json(['message' => 'Verificación detenida. Lo ya revisado se conserva.']);
+            return 'En pausa: lo revisado se conserva. Al reanudar solo se paga lo que falta.';
+        });
     }
 
-    /** S48 (IAJ-03): reanuda una corrida detenida por el tope de IA del proyecto, cuando ya hay tope disponible. */
+    /** Detiene un análisis para siempre. Lo que la IA ya respondió queda en el resultado. */
+    public function cancel(Request $request, Project $project, int $verification, RunControl $control, AuditLogger $audit): JsonResponse
+    {
+        return $this->control($project, $verification, function (AiVerification $run) use ($request, $project, $control, $audit): string {
+            $control->stop($run, $request->user());
+            $audit->record('ai.verification_cancel', "Detuvo una verificación con IA de {$project->key}", $run);
+
+            return 'Análisis detenido. Lo ya revisado se conserva.';
+        });
+    }
+
+    /** S48 (IAJ-03) y D-TAR: sigue con lo que faltaba de un análisis en pausa o detenido por el tope de IA. */
     public function resume(Request $request, Project $project, int $verification, Verification $service, AuditLogger $audit): JsonResponse
+    {
+        return $this->control($project, $verification, function (AiVerification $run) use ($request, $project, $service, $audit): string {
+            $why = $run->status === 'en_tope' ? 'detenida por el tope' : 'que estaba en pausa';
+            $service->resume($run, $request->user());
+            $audit->record('ai.verification_resume', "Reanudó una verificación con IA de {$project->key} {$why}", $run);
+
+            return 'Reanudada: sigue con lo que faltaba revisar.';
+        });
+    }
+
+    /** D-TAR: elimina un análisis detenido o fallido. El consumo y la bitácora se conservan. */
+    public function destroy(Project $project, int $verification, RunControl $control, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'manage');
+        $run = AiVerification::where('project_id', $project->id)->findOrFail($verification);
+        try {
+            $count = $control->delete($run);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        $audit->record('ai.verification_delete', "Eliminó el análisis con IA #{$run->id} de {$project->key} (".Verification::label($run->kind, (array) $run->scope).", {$count['findings']} observaciones)", $run, ['status' => $run->status, 'tokens' => $run->tokens_used, 'parts' => $count['parts'], 'findings' => $count['findings']]);
+
+        return response()->json(['message' => 'Análisis eliminado. El consumo y la bitácora se conservan.']);
+    }
+
+    /**
+     * Pausar, reanudar y detener piden el mismo permiso que correr ese análisis.
+     *
+     * @param  callable(AiVerification): string  $action
+     */
+    private function control(Project $project, int $verification, callable $action): JsonResponse
     {
         $run = AiVerification::where('project_id', $project->id)->findOrFail($verification);
         match ($run->kind) {
@@ -187,13 +220,10 @@ class AiVerificationController extends ProjectBaseController
             default => $this->authorizeProgressRun($project),
         };
         try {
-            $service->resume($run, $request->user());
+            return response()->json(['message' => $action($run)]);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-        $audit->record('ai.verification_resume', "Reanudó una verificación con IA de {$project->key} detenida por el tope", $run);
-
-        return response()->json(['message' => 'Reanudada: sigue con lo que faltaba revisar.']);
     }
 
     /** B: «Revisado, está bien» o «Reabrir» (la incidencia vuelve a un estado en curso, con las reglas del flujo). */
@@ -510,6 +540,8 @@ class AiVerificationController extends ProjectBaseController
                 'part_errors' => $v->summary['part_errors'] ?? [], 'provider' => $v->summary['provider'] ?? null, 'model' => $v->summary['model'] ?? null, 'reviewers' => $v->summary['reviewers'] ?? (isset($v->summary['second']) ? [$v->summary['second'] + ['id' => null, 'name' => 'Segundo revisor']] : []),
                 'mode' => $v->summary['mode'] ?? 'revision', 'by_ai' => $v->summary['by_ai'] ?? []],
             'cross' => (bool) ($v->scope['cross'] ?? false),
+            // D-TAR: lo gastado hasta ahora y las partes ya enviadas, que se cobran aunque se detenga.
+            'spent_usd' => EvalProfiles::realUsd($v), 'sending' => $v->isOpen() || $v->status === 'pausado' ? RunControl::sending($v) : 0,
             // En cuántos PDF sale el resultado (hasta 1000 filas en cada uno).
             'pdf_files' => RunReport::files((int) array_sum((array) ($v->summary['findings'] ?? []))),
             // S47 (IAJ-01, RN-233): si la revisión fue independiente y quién hizo el trabajo principal en vez de la IA del supervisor.

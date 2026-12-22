@@ -556,6 +556,8 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                 Route::post('/verificacion-ia/estimar', [AiVerificationController::class, 'estimate'])->middleware('throttle:20,1')->name('api.verification.estimate');
                 Route::post('/verificacion-ia', [AiVerificationController::class, 'store'])->middleware('throttle:6,1')->name('api.verification.store');
                 Route::get('/verificacion-ia/{verification}', [AiVerificationController::class, 'show'])->whereNumber('verification')->name('api.verification.show');
+                Route::post('/verificacion-ia/{verification}/pausar', [AiVerificationController::class, 'pause'])->whereNumber('verification')->name('api.verification.pause');
+                Route::delete('/verificacion-ia/{verification}', [AiVerificationController::class, 'destroy'])->whereNumber('verification')->name('api.verification.destroy');
                 Route::post('/verificacion-ia/{verification}/detener', [AiVerificationController::class, 'cancel'])->whereNumber('verification')->name('api.verification.cancel');
                 Route::post('/verificacion-ia/{verification}/reanudar', [AiVerificationController::class, 'resume'])->whereNumber('verification')->middleware('throttle:10,1')->name('api.verification.resume');
                 Route::post('/verificacion-ia/items/{item}/revision', [AiVerificationController::class, 'reviewItem'])->whereNumber('item')->name('api.verification.item');
@@ -665,6 +667,7 @@ Route::middleware(['auth:sanctum', 'throttle:usuario'])->group(function () {
                     Route::post('/activos/{asset}/dominio', [SecurityController::class, 'verifyDomain'])->whereNumber('asset')->middleware('throttle:dominio')->name('api.security.assets.domain');
                     Route::post('/escaneos', [SecurityController::class, 'scanNow'])->middleware('throttle:20,1')->name('api.security.jobs.store');
                     Route::post('/escaneos/subir', [SecurityController::class, 'upload'])->middleware('throttle:20,1')->name('api.security.jobs.upload');
+                    Route::delete('/escaneos/{job}', [SecurityController::class, 'destroyJob'])->whereNumber('job')->name('api.security.jobs.destroy');
                     Route::post('/escaneos/{job}/cancelar', [SecurityController::class, 'cancel'])->whereNumber('job')->name('api.security.jobs.cancel');
                     Route::post('/escaneos/{job}/reintentar', [SecurityController::class, 'retry'])->whereNumber('job')->name('api.security.jobs.retry');
                     Route::get('/ci', [SecurityController::class, 'ci'])->name('api.security.ci');

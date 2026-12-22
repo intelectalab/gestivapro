@@ -15,6 +15,7 @@ use App\Models\SecAsset;
 use App\Models\User;
 use App\Models\ZapAuthProfile;
 use App\Support\Ai\ReviewScope;
+use App\Support\Ai\RunControl;
 use App\Support\Ai\Verification;
 use App\Support\AiAppSec\AiAppTests;
 use App\Support\Audit\AuditLogger;
@@ -312,8 +313,12 @@ class Scanning
         // S37 (A): carpetas elegidas y límites de la revisión completa con IA.
         if (in_array('revision_ia', $job->engines ?? [], true)) {
             $run = $this->context->runForOrg($job->org_id, fn () => AiVerification::where('scan_job_id', $job->id)->first());
-            $source['review'] = ['folders' => $run?->scope['folders'] ?? [], 'max_parts' => min(Verification::MAX_WHOLE_PARTS, max(1, (int) ceil(($run?->parts_total ?? 1) * 1.25))), 'max_file_bytes' => Verification::MAX_FILE_BYTES]
+            $source['review'] = ['folders' => $run?->scope['folders'] ?? [], 'max_parts' => $run ? RunControl::maxParts($run) : 1, 'max_file_bytes' => Verification::MAX_FILE_BYTES]
                 + $this->context->runForOrg($job->org_id, fn () => ReviewScope::from((array) $run?->scope)->runnerRules($asset));
+            if ($run && isset($run->scope['resume'])) {
+                // D-TAR: al reanudar, el runner se salta lo que esta corrida ya revisó.
+                $source['review']['known'] = (object) ($this->context->runForOrg($job->org_id, fn () => RunControl::reviewedFiles($run)) + (array) ($source['review']['known'] ?? []));
+            }
         }
 
         // S47 (KIT-04): qué historias buscar (su código y las palabras de sus criterios) y los límites por historia.

@@ -9,6 +9,7 @@ use App\Support\Tenancy\OrgContext;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 
 /** S47 (KIT-04): evalúa una historia del kit con la IA (una consulta por IA). Cola «ia». */
 class VerifyKitStory implements ShouldBeEncrypted, ShouldQueue
@@ -27,7 +28,8 @@ class VerifyKitStory implements ShouldBeEncrypted, ShouldQueue
         $context->runForOrg($this->orgId, function () use ($kit): void {
             $item = AiVerificationItem::with('verification.project')->find($this->itemId);
             if ($item) {
-                $kit->verifyStory($item, $this->files);
+                // Al pausar y reanudar pueden quedar dos trabajos de la misma historia: solo uno la revisa.
+                Cache::lock("ia-item:{$this->itemId}", 600)->get(fn () => $kit->verifyStory($item, $this->files));
             }
         });
     }

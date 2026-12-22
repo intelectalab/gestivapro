@@ -8,6 +8,7 @@ use App\Support\Tenancy\OrgContext;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 
 /** S37 (B): verifica una incidencia terminada con la IA (una consulta). Cola «ia»: puede tardar más que un pedido web. */
 class VerifyIssueProgress implements ShouldBeEncrypted, ShouldQueue
@@ -25,7 +26,8 @@ class VerifyIssueProgress implements ShouldBeEncrypted, ShouldQueue
         $context->runForOrg($this->orgId, function () use ($verification): void {
             $item = AiVerificationItem::with('verification.project')->find($this->itemId);
             if ($item) {
-                $verification->verifyIssue($item);
+                // Al pausar y reanudar pueden quedar dos trabajos de la misma incidencia: solo uno la revisa.
+                Cache::lock("ia-item:{$this->itemId}", 600)->get(fn () => $verification->verifyIssue($item));
             }
         });
     }

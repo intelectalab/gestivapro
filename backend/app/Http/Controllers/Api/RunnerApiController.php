@@ -236,7 +236,7 @@ class RunnerApiController extends Controller
 
         return $this->context->runForOrg($model->org_id, function () use ($request, $model, $verification): JsonResponse {
             $run = AiVerification::where('scan_job_id', $model->id)->first();
-            if (! $run || $run->status === 'cancelado' || $model->stop_requested_at) {
+            if (! $run || ! $run->isOpen() || $model->stop_requested_at) {
                 return response()->json(['data' => ['stop' => true]]);
             }
             try {

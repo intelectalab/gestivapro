@@ -44,8 +44,9 @@ for ($worker = 1; $worker <= Operation::workers(); $worker++) {
 Schedule::command('tfa:operacion-revisar')->hourlyAt(20)->withoutOverlapping();
 // S37: verificaciones sin avance (2 h) o sin runner (24 h) se cierran; los trabajos fallidos de las colas se borran a los 7 días.
 Schedule::command('tfa:verificaciones-barrido')->everyThirtyMinutes()->withoutOverlapping();
-// D-GRA-3: recoge las respuestas del modo económico y borra los lotes del proveedor.
-Schedule::command('tfa:ia-economica')->everyFiveMinutes()->withoutOverlapping(30);
+// D-GRA-3: recoge las respuestas del modo económico y borra los lotes del proveedor. D-TAR: cada minuto, porque de eso
+// depende que salga el siguiente grupo de 10 partes.
+Schedule::command('tfa:ia-economica')->everyMinute()->withoutOverlapping(30);
 // S49 (IAJ-02): perfiles de evaluación con IA programados (hora de Lima de cada programación).
 Schedule::command('tfa:ai-schedules')->everyFiveMinutes()->withoutOverlapping();
 // S49 (CAR-02): avisos de la cartera cada hora y resumen semanal los lunes a las 08:00 (Lima).

@@ -2,7 +2,6 @@
 
 namespace App\Support\Ai;
 
-use App\Jobs\ReviewCodePart;
 use App\Jobs\ReviewFindings;
 use App\Jobs\VerifyIssueProgress;
 use App\Models\AcceptanceCriterion;
@@ -474,11 +473,15 @@ class Verification
         $chunks = $this->openFindings($project, $scope)['take']->pluck('id')->chunk(self::FINDINGS_PER_PART)->map(fn ($c) => $c->values()->all())->values();
         $verification->forceFill(['status' => 'corriendo', 'parts_total' => $chunks->count(), 'started_at' => now()])->save();
         foreach ($chunks as $i => $ids) {
+            // D-TAR: qué hallazgos van en cada grupo, para poder pausar y seguir con los que faltan.
+            $part = new AiVerificationPart(['verification_id' => $verification->id, 'number' => $i + 1, 'status' => 'pendiente', 'files' => $ids]);
+            $part->org_id = $verification->org_id;
+            $part->save();
             ReviewFindings::dispatch($verification->org_id, $verification->id, $i + 1, $ids)->onConnection(self::connection())->onQueue('ia')->afterCommit();
         }
     }
 
-    private function queueRunnerJob(AiVerification $verification, SecAsset $asset, User $user): void
+    public function queueRunnerJob(AiVerification $verification, SecAsset $asset, User $user): void
     {
         $job = new ScanJob([
             'project_id' => $asset->project_id, 'asset_id' => $asset->id, 'source' => 'manual', 'status' => 'en_cola', 'scope' => 'revision',
@@ -641,11 +644,13 @@ class Verification
         DB::transaction(function () use ($verification, $index, $total, $clean, $prints, &$duplicate): void {
             $run = AiVerification::whereKey($verification->id)->lockForUpdate()->firstOrFail();
             $received = array_map('intval', (array) ($run->parts_received ?? []));
+            // D-TAR: si se reanudó, las partes de antes de la pausa ya cuentan.
+            $base = RunControl::base($run);
             if ($received === []) {
-                if ($total > self::MAX_WHOLE_PARTS || $total > max(1, (int) ceil($run->parts_total * 1.25))) {
-                    throw new RuntimeException("El runner armó {$total} partes y lo estimado eran {$run->parts_total}: la revisión se detuvo para no gastar de más.");
+                if ($total > RunControl::maxParts($run)) {
+                    throw new RuntimeException("El runner armó {$total} partes y lo estimado eran ".max(0, $run->parts_total - $base).': la revisión se detuvo para no gastar de más.');
                 }
-            } elseif ($total !== $run->parts_total) {
+            } elseif ($base + $total !== $run->parts_total) {
                 throw new RuntimeException('El runner cambió el número de partes a mitad de la revisión: se detuvo.');
             }
             if ($index < 1 || $index > $total) {
@@ -660,11 +665,11 @@ class Verification
                 return;
             }
             $received[] = $index;
-            $run->forceFill(['status' => 'corriendo', 'parts_total' => $total, 'parts_received' => $received, 'started_at' => $run->started_at ?? now()])->save();
-            $part = AiVerificationPart::firstOrNew(['verification_id' => $run->id, 'number' => $index]);
+            $run->forceFill(['status' => 'corriendo', 'parts_total' => $base + $total, 'parts_received' => $received, 'started_at' => $run->started_at ?? now()])->save();
+            $part = AiVerificationPart::firstOrNew(['verification_id' => $run->id, 'number' => RunControl::offset($run) + $index]);
             $part->org_id = $run->org_id;
             $part->forceFill(['status' => 'pendiente', 'files' => $prints])->save();
-            ReviewCodePart::dispatch($run->org_id, $run->id, $index, $clean)->onConnection(self::connection())->onQueue('ia')->afterCommit();
+            app(RunControl::class)->queuePart($run, $part, $clean);
         });
 
         return ! $duplicate;
@@ -673,7 +678,7 @@ class Verification
     /** @param  list<array{path: string, content: string}>  $files */
     public function reviewPart(AiVerification $verification, int $index, array $files): void
     {
-        if ($verification->status !== 'corriendo') {
+        if ($verification->status !== 'corriendo' || ! app(RunControl::class)->claim($verification, $index)) {
             return;
         }
         try {
@@ -704,6 +709,7 @@ class Verification
             $rows = $this->applyPart($verification, $provider, $template, $input, $result, $requirements, $screens, $index);
             $this->secondOpinion($verification, $input, $rows, "Parte {$index}");
         } catch (ProjectCapReached $e) {
+            app(RunControl::class)->unclaim($verification, $index);
             $this->stopForCap($verification, $e->getMessage());
 
             return;
@@ -813,8 +819,9 @@ class Verification
 
             return false;
         }
-        // Detenida por una persona: se pide cancelar lo que falte; lo que el proveedor ya respondió se cobra y se anota.
-        $wanted = in_array($run->status, ['corriendo', 'en_tope'], true);
+        // D-TAR: detenida, se pide cancelar lo que falte; lo que el proveedor ya respondió se cobra, así que se guarda. En
+        // pausa se espera lo que ya se pidió.
+        $wanted = in_array($run->status, ['en_cola', 'corriendo', 'en_tope', 'pausado'], true);
         $result = $this->batches->collect($provider, $batch, self::customId($run, $part->number));
         if ($result === null) {
             if (! $wanted) {
@@ -833,18 +840,26 @@ class Verification
         $template = (string) file_get_contents(resource_path($screens ? 'prompts/revision_pantallas_v1.md' : 'prompts/revision_completa_v1.md'));
         $input = "Parte {$part->number} (modo económico; el código no se guarda): ".collect($part->files)->pluck('path')->implode(', ');
         try {
-            if ($result['error'] !== null || ! $wanted) {
+            if ($result['error'] !== null) {
                 if ($result['input_tokens'] > 0) {
                     $this->record($provider, $run, $template, $input, $result, 'descartada', true);
                 }
-                throw new RuntimeException($result['error'] ?? 'la corrida ya se había detenido.');
+                throw new RuntimeException($result['error']);
             }
             $this->applyPart($run, $provider, $template, $input, $result, $screens ? collect() : $this->requirements($run->project), $screens, $part->number, true);
         } catch (Throwable $e) {
             $this->closePart($run, $part->number, false);
-            $this->partError($run, "Parte {$part->number}: ".Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
+            if ($wanted) {
+                $this->partError($run, "Parte {$part->number}: ".Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
+            }
         }
-        $this->partDone($run);
+        // Una parte cancelada al detener no cuenta como revisada.
+        if ($wanted || $part->refresh()->status === 'ok') {
+            $this->partDone($run);
+        }
+        if (! $run->fresh()->isOpen()) {
+            $this->recount($run->fresh());
+        }
         $part->refresh()->forceFill(['batch_deleted' => $this->batches->delete($provider, $batch)])->save();
 
         return true;
@@ -865,7 +880,7 @@ class Verification
     /** @param  list<int>  $findingIds */
     public function reviewFindings(AiVerification $verification, int $index, array $findingIds): void
     {
-        if ($verification->status !== 'corriendo') {
+        if ($verification->status !== 'corriendo' || ! app(RunControl::class)->claim($verification, $index)) {
             return;
         }
         try {
@@ -880,6 +895,7 @@ class Verification
             $input = $this->findingsInput($findings, app(FindingContext::class)->for($findings));
             if (CrossReview::mode($verification->scope['mode'] ?? null) === 'paralelo') {
                 $this->parallelFindings($verification, $provider, $template, $input, $findings, $index);
+                $this->closePart($verification, $index, true);
                 $this->partDone($verification);
 
                 return;
@@ -901,11 +917,14 @@ class Verification
                 $rows[] = $row;
             }
             $this->secondOpinion($verification, $input, $rows, "Grupo {$index}");
+            $this->closePart($verification, $index, true);
         } catch (ProjectCapReached $e) {
+            app(RunControl::class)->unclaim($verification, $index);
             $this->stopForCap($verification, $e->getMessage());
 
             return;
         } catch (Throwable $e) {
+            $this->closePart($verification, $index, false);
             $this->partError($verification, "Grupo {$index}: ".Str::limit(self::safeMessage($e) ?? 'no se pudo revisar.', 300));
         }
         $this->partDone($verification);
@@ -1235,8 +1254,10 @@ class Verification
         DB::transaction(function () use ($verification, $commit, $parts): void {
             $run = AiVerification::whereKey($verification->id)->lockForUpdate()->firstOrFail();
             $received = count((array) ($run->parts_received ?? []));
-            $run->forceFill(['commit_sha' => $commit, 'runner_done' => true, 'parts_total' => $received])->save();
-            if ($received === 0) {
+            $base = RunControl::base($run);
+            // Una corrida reanudada a la que ya no le faltaba nada también termina.
+            $run->forceFill(['commit_sha' => $commit, 'runner_done' => true, 'parts_total' => $base + $received, 'status' => $base > 0 ? 'corriendo' : $run->status])->save();
+            if ($base + $received === 0) {
                 $run->forceFill(['status' => 'fallo', 'finished_at' => now(), 'error' => 'El runner no encontró archivos de código para revisar.'])->save();
             } elseif ($parts !== $received) {
                 $run->forceFill(['error' => "El runner dijo {$parts} partes y se recibieron {$received}: se revisa lo recibido."])->save();
@@ -1259,9 +1280,9 @@ class Verification
 
             return;
         }
-        if (count((array) ($run->parts_received ?? [])) > 0) {
+        if (($received = count((array) ($run->parts_received ?? []))) + RunControl::base($run) > 0) {
             // Lo ya entregado se sigue revisando; la revisión termina con lo que llegó.
-            $run->forceFill(['runner_done' => true, 'parts_total' => count((array) $run->parts_received), 'error' => Str::limit($reason, 490)])->save();
+            $run->forceFill(['status' => 'corriendo', 'runner_done' => true, 'parts_total' => RunControl::base($run) + $received, 'error' => Str::limit($reason, 490)])->save();
             $this->maybeFinish($run->fresh());
 
             return;
@@ -1275,9 +1296,10 @@ class Verification
         $stale = AiVerification::where(fn ($q) => $q->where('status', 'corriendo')->where('updated_at', '<', now()->subHours(2))
             // D-GRA-3: una corrida económica puede pasar horas esperando al proveedor.
             ->whereNotIn('id', AiVerificationPart::where('status', 'enviada')->select('verification_id')))
-            ->orWhere(fn ($q) => $q->where('status', 'en_cola')->where('created_at', '<', now()->subDay()))->get();
+            ->orWhere(fn ($q) => $q->where('status', 'en_cola')->where('updated_at', '<', now()->subDay()))->get();
         foreach ($stale as $run) {
             $run->forceFill(['status' => 'fallo', 'finished_at' => now(), 'error' => $run->status === 'en_cola' ? 'Ningún runner de código '.self::RUNNER_VERSION.' la tomó en 24 horas.' : 'Se detuvo sin avance por más de 2 horas: lo revisado se conserva.'])->save();
+            app(RunControl::class)->purge($run->id);
             if ($run->scan_job_id && ($job = ScanJob::find($run->scan_job_id)) && in_array($job->status, ['en_cola', 'corriendo'], true)) {
                 $job->forceFill(['status' => 'cancelado', 'error' => 'La verificación se cerró por falta de avance.', 'finished_at' => now()])->save();
             }
@@ -1287,13 +1309,24 @@ class Verification
     }
 
     /** Un trabajo de la cola murió sin terminar (tiempo máximo o error grave): cuenta como parte hecha con error. */
-    public function jobFailed(int $verificationId, string $what): void
+    public function jobFailed(int $verificationId, string $what, ?int $part = null): void
     {
         $run = AiVerification::find($verificationId);
+        if ($run && $part !== null) {
+            $this->closePart($run, $part, false);
+        }
         if ($run && $run->status === 'corriendo') {
             $this->partError($run, $what);
             $this->partDone($run);
         }
+    }
+
+    /** Una parte que esperaba turno desapareció de la cola: no se puede revisar. */
+    public function partLost(AiVerification $run, int $part): void
+    {
+        $this->closePart($run, $part, false);
+        $this->partError($run, "Parte {$part}: se perdió mientras esperaba su turno.");
+        $this->partDone($run);
     }
 
     // ———————————————————————————————————————————— cierre
@@ -1322,21 +1355,28 @@ class Verification
     }
 
     /**
-     * S48 (IAJ-03): reanuda una corrida detenida por tope cuando ya hay tope disponible. Las que van por incidencia o por
-     * historia siguen con lo pendiente; la revisión completa y la de hallazgos no guardan su material y se corren de nuevo.
+     * S48 (IAJ-03) y D-TAR: reanuda una corrida en pausa o detenida por tope, si hay tope disponible. Sigue solo con lo que
+     * faltaba: por incidencia, por historia, por grupo de hallazgos o por parte del código (RunControl::resumeParts).
      */
     public function resume(AiVerification $run, User $user): void
     {
-        if ($run->status !== 'en_tope') {
-            throw new RuntimeException('Solo se reanuda una corrida detenida por el tope de IA.');
-        }
-        if (! in_array($run->kind, ['avance', 'kit'], true)) {
-            throw new RuntimeException('Este análisis no guarda el material para seguir: córrelo de nuevo desde su pestaña.');
+        if (! in_array($run->status, RunControl::RESUMABLE, true)) {
+            throw new RuntimeException('Solo se reanuda un análisis en pausa o detenido por el tope de IA.');
         }
         $this->budget->assertAvailable($run->project_id);
         DB::transaction(function () use ($run, $user): void {
+            Project::whereKey($run->project_id)->lockForUpdate()->first(); // como al iniciar: no quedan dos corridas a la vez
             $locked = AiVerification::whereKey($run->id)->lockForUpdate()->firstOrFail();
-            if ($locked->status !== 'en_tope') {
+            if (! in_array($locked->status, RunControl::RESUMABLE, true)) {
+                return;
+            }
+            if (AiVerification::where('project_id', $run->project_id)->where('kind', $run->kind)->whereKeyNot($run->id)->whereIn('status', ['en_cola', 'corriendo'])->exists()) {
+                throw new RuntimeException('Ya hay otro análisis de este tipo en curso en el proyecto: espera a que termine o detenlo.');
+            }
+            if (in_array($run->kind, ['completa', 'hallazgos'], true)) {
+                app(RunControl::class)->resumeParts($locked, $user);
+                Activities::log($locked->project, null, 'ai.verification', self::label($locked->kind, (array) $locked->scope).": reanudada por {$user->name}");
+
                 return;
             }
             $pending = AiVerificationItem::where('verification_id', $run->id)->where('verdict', 'pendiente')->get();
@@ -1376,6 +1416,19 @@ class Verification
 
     public function summarize(AiVerification $verification): void
     {
+        $counts = $this->recount($verification);
+        if ($verification->project) {
+            Activities::log($verification->project, null, 'ai.verification', self::label($verification->kind, (array) $verification->scope).': terminado'.($verification->kind === 'hallazgos' ? '' : ' · '.(collect($counts)->map(fn ($n, $v) => "{$n} {$v}")->implode(', ') ?: 'sin resultados')));
+        }
+    }
+
+    /**
+     * Cuenta lo que hay hasta ahora (también al pausar o detener).
+     *
+     * @return array<string, int> veredictos
+     */
+    public function recount(AiVerification $verification): array
+    {
         $counts = AiVerificationItem::where('verification_id', $verification->id)->selectRaw('verdict, count(*) as n')->groupBy('verdict')->pluck('n', 'verdict')->map(fn ($n) => (int) $n)->all();
         $findings = AiVerificationFinding::where('verification_id', $verification->id)->selectRaw('severity, count(*) as n')->groupBy('severity')->pluck('n', 'severity')->map(fn ($n) => (int) $n)->all();
         $opinions = AiVerificationFinding::where('verification_id', $verification->id)->whereNotNull('ai_verdict')->selectRaw('ai_verdict, count(*) as n')->groupBy('ai_verdict')->pluck('n', 'ai_verdict')->map(fn ($n) => (int) $n)->all();
@@ -1385,9 +1438,8 @@ class Verification
         $fresh = AiVerification::whereKey($verification->id)->value('summary');
         $fresh = is_array($fresh) ? $fresh : (array) json_decode((string) $fresh, true);
         $verification->forceFill(['summary' => ['verdicts' => $counts, 'findings' => $findings, 'opinions' => $opinions, 'consensus' => $consensus, 'agreed' => $agreed] + $fresh])->save();
-        if ($verification->project) {
-            Activities::log($verification->project, null, 'ai.verification', self::label($verification->kind, (array) $verification->scope).': terminado'.($verification->kind === 'hallazgos' ? '' : ' · '.(collect($counts)->map(fn ($n, $v) => "{$n} {$v}")->implode(', ') ?: 'sin resultados')));
-        }
+
+        return $counts;
     }
 
     // ———————————————————————————————————————————— apoyo

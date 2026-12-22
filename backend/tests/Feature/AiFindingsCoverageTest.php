@@ -215,6 +215,27 @@ class AiFindingsCoverageTest extends TestCase
         $this->assertSame([1, 3], [$this->estimate()['findings'], $this->estimate()['reviewed']]);
     }
 
+    public function test_al_pausar_y_reanudar_sigue_con_los_grupos_que_faltaban(): void
+    {
+        config(['queue.default' => 'database']);
+        for ($i = 1; $i <= 12; $i++) {
+            $this->finding(['title' => "H{$i}"]);
+        }
+        $url = '/api/proyectos/PCL/verificacion-ia';
+        $id = $this->postJson($url, ['kind' => 'hallazgos', 'scope' => [], 'confirm' => true])->assertCreated()->json('data.id');
+        $this->artisan('queue:work', ['connection' => 'ia', '--queue' => 'ia', '--once' => true]);
+        $this->postJson("{$url}/{$id}/pausar")->assertOk();
+        $this->postJson($url, ['kind' => 'hallazgos', 'scope' => [], 'confirm' => true])->assertCreated(); // otra corrida mientras tanto
+        $this->postJson("{$url}/{$id}/reanudar")->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Ya hay otro'));
+        $this->asSystem(fn () => AiVerification::whereKeyNot($id)->update(['status' => 'cancelado']));
+        $this->postJson("{$url}/{$id}/reanudar")->assertOk();
+        $this->artisan('queue:work', ['connection' => 'ia', '--queue' => 'ia', '--stop-when-empty' => true]);
+
+        $run = $this->getJson("{$url}/{$id}")->json('data');
+        $this->assertSame(['terminado', 3, 12], [$run['status'], $run['parts_done'], count($run['findings'])]);
+        $this->assertCount(3, $this->sent, 'los trabajos viejos no se pagan otra vez');
+    }
+
     public function test_una_corrida_programada_sin_nada_nuevo_no_molesta_al_lider(): void
     {
         $profile = $this->postJson('/api/ia/perfiles', ['name' => 'Seguridad', 'kind' => 'hallazgos', 'mode' => 'revision'])->assertCreated()->json('data.id');

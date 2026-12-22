@@ -24,12 +24,15 @@ use App\Support\Ai\Verification;
 use App\Support\Auth\MfaService;
 use App\Support\Auth\Totp;
 use App\Support\Organizations\OrgSettings;
+use App\Support\Reports\RunReport;
 use App\Support\Tenancy\OrgContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -131,13 +134,13 @@ class AiVerificationTest extends TestCase
                 if (str_ends_with($url, '/results')) {
                     $result = $this->batchResult ?? ['type' => 'succeeded', 'message' => ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => $this->aiAnswer]], 'usage' => ['input_tokens' => 900, 'output_tokens' => 100]]];
 
-                    return Http::response(json_encode(['custom_id' => $this->batchCustomId, 'result' => $result])."\n");
+                    return Http::response(json_encode(['custom_id' => preg_match('#msgbatch_(v\d+-p\d+)#', $url, $m) ? $m[1] : $this->batchCustomId, 'result' => $result])."\n");
                 }
                 if ($request->method() === 'POST') {
                     $this->aiBodies[] = json_encode($request->data());
                     $this->batchCustomId = $request->data()['requests'][0]['custom_id'];
 
-                    return Http::response(['id' => 'msgbatch_prueba1', 'processing_status' => 'in_progress']);
+                    return Http::response(['id' => 'msgbatch_'.$this->batchCustomId, 'processing_status' => 'in_progress']);
                 }
 
                 return Http::response(['id' => 'msgbatch_prueba1', 'processing_status' => $this->batchStatus]);
@@ -422,13 +425,15 @@ class AiVerificationTest extends TestCase
         $this->artisan('tfa:ia-economica')->assertSuccessful();
         $this->assertSame(1, $this->batchCancels);
 
-        // Lo que alcanzó a responder se anota como gasto, pero no cambia la corrida detenida.
+        // D-TAR: lo que alcanzó a responder se paga, así que queda en el resultado de la corrida detenida.
         $this->batchStatus = 'ended';
         $this->artisan('tfa:ia-economica')->assertSuccessful();
         $run = $this->asSystem(fn () => AiVerification::find($id));
-        $this->assertSame(['cancelado', 1000, 0], [$run->status, $run->tokens_used, $this->asSystem(fn () => AiVerificationFinding::count())]);
+        $this->assertSame(['cancelado', 1000, 1, 1], [$run->status, $run->tokens_used, $run->parts_done, $this->asSystem(fn () => AiVerificationFinding::count())]);
+        $this->assertSame(['alta' => 1], $run->summary['findings']);
         $this->assertSame(['DELETE'], $this->batchDeletes);
-        $this->assertSame([], $this->reviewed());
+        $this->assertSame(['app/a.php'], $this->reviewed());
+        $this->assertStringContainsString('Una persona detuvo el análisis', app(OrgContext::class)->runForOrg($this->org->id, fn () => app(RunReport::class)->aiHtml($run, $this->leader)));
 
         // Con otro proveedor como principal no se puede.
         $this->asSystem(fn () => AiProvider::where('usage', 'supervisor')->update(['provider' => 'openai', 'model' => 'gpt-5']));
@@ -452,6 +457,168 @@ class AiVerificationTest extends TestCase
         $run = $this->asSystem(fn () => AiVerification::find($id));
         $this->assertSame(['terminado', 0], [$run->status, $run->tokens_used]);
         $this->assertStringContainsString('24 horas', $run->summary['part_errors'][0]);
+    }
+
+    /** D-TAR · Pausar conserva lo revisado; al reanudar, el runner se salta esos archivos y solo se paga lo que falta. */
+    public function test_a_paused_review_resumes_only_with_what_was_missing(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->aiAnswer = json_encode(['requirements' => [], 'observations' => [['kind' => 'sospecha', 'severity' => 'alta', 'certainty' => 'media', 'evidence' => 'algo']]]);
+        $sha = fn (int $i) => str_repeat(dechex($i), 40);
+        $file = fn (int $i, array $extra = []) => $extra + ['path' => "app/F{$i}.php", 'content' => "codigo-de-F{$i}", 'sha' => $sha($i)];
+        $this->tree = array_map(fn (int $i) => ['path' => "app/F{$i}.php", 'type' => 'blob', 'size' => 55000, 'sha' => $sha($i)], [1, 2, 3, 4]);
+        $url = '/api/proyectos/PCL/verificacion-ia';
+        $id = (int) $this->postJson($url, ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId], 'confirm' => true])->assertCreated()->json('data.id');
+        $token = $this->makeRunner('codigo');
+        $claim = fn () => $this->runner($token, '1.6.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        $send = fn (array $job, int $i, int $total, array $files) => $this->runner($token, '1.6.0')->postJson("/api/runner/trabajos/{$job['id']}/revision-ia", ['index' => $i, 'total' => $total, 'files' => $files]);
+        $old = $claim();
+        // El archivo 3 va partido y solo sale su primer trozo antes de la pausa: no cuenta como revisado.
+        $send($old, 1, 4, [$file(1), $file(3, ['piece' => 1, 'pieces' => 2])])->assertOk();
+        $this->workAi();
+        $this->assertCount(1, $this->aiBodies);
+        $send($old, 2, 4, [$file(2)])->assertOk();
+
+        $this->actingInOrg($this->leader, $this->org)->postJson("{$url}/{$id}/pausar")->assertOk();
+        $this->postJson("{$url}/{$id}/pausar")->assertStatus(422);
+        $send($old, 3, 4, [$file(4)])->assertOk()->assertJsonPath('data.stop', true);
+        $row = $this->actingInOrg($this->leader, $this->org)->getJson("{$url}/{$id}")->json('data');
+        $this->assertSame(['pausado', 1, ['alta' => 1]], [$row['status'], $row['parts_done'], $row['summary']['findings']]);
+
+        // Reanudar mientras el trabajo viejo de la parte 2 sigue en la cola: no se paga dos veces.
+        $this->asSystem(fn () => ScanJob::whereKey($old['id'])->update(['status' => 'cancelado']));
+        $this->postJson("{$url}/{$id}/reanudar")->assertOk();
+        $new = $claim();
+        $this->assertNotSame($old['id'], $new['id']);
+        $this->assertSame(['app/F1.php' => $sha(1)], $new['source']['review']['known']);
+        $send($new, 1, 3, [$file(2)])->assertOk();
+        $send($new, 2, 3, [$file(3)])->assertOk();
+        $send($new, 3, 3, [$file(4)])->assertOk();
+        $this->runner($token, '1.6.0')->postJson("/api/runner/trabajos/{$new['id']}/revision-ia/fin", ['parts' => 3, 'commit' => $sha(9)])->assertOk();
+        $this->workAi();
+
+        $row = $this->actingInOrg($this->leader, $this->org)->getJson("{$url}/{$id}")->json('data');
+        $this->assertSame(['terminado', 4, 4, 4], [$row['status'], $row['parts_done'], $row['parts_total'], count($row['findings'])]);
+        $this->assertCount(4, $this->aiBodies);
+        $this->assertSame(1, count(array_filter($this->aiBodies, fn ($b) => str_contains($b, 'codigo-de-F2'))));
+        $this->assertSame(['app/F1.php', 'app/F2.php', 'app/F3.php', 'app/F4.php'], $this->reviewed());
+    }
+
+    /** D-TAR · El modo económico va de 10 en 10: al detener solo se cobran las que ya salieron y el código que espera se borra. */
+    public function test_economic_mode_goes_in_groups_of_ten_and_stopping_drops_the_waiting_code(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->aiAnswer = json_encode(['requirements' => [], 'observations' => [['kind' => 'sospecha', 'severity' => 'media', 'certainty' => 'media', 'evidence' => 'algo']]]);
+        $this->tree = array_map(fn (int $i) => ['path' => "app/F{$i}.php", 'type' => 'blob', 'size' => 55000, 'sha' => sha1((string) $i)], range(1, 25));
+        $url = '/api/proyectos/PCL/verificacion-ia';
+        $id = (int) $this->postJson($url, ['kind' => 'completa', 'scope' => ['asset_id' => $this->assetId, 'economic' => true], 'confirm' => true])->assertCreated()->json('data.id');
+        $token = $this->makeRunner('codigo');
+        $job = $this->runner($token, '1.6.0')->postJson('/api/runner/trabajo')->assertOk()->json('data');
+        foreach (range(1, 25) as $i) {
+            $this->runner($token, '1.6.0')->postJson("/api/runner/trabajos/{$job['id']}/revision-ia", ['index' => $i, 'total' => 25, 'files' => [['path' => "app/F{$i}.php", 'content' => "codigo-{$i}", 'sha' => sha1((string) $i)]]])->assertOk();
+        }
+        $this->runner($token, '1.6.0')->postJson("/api/runner/trabajos/{$job['id']}/revision-ia/fin", ['parts' => 25])->assertOk();
+        $waiting = fn (): int => DB::table('jobs')->where('queue', 'like', "ia-espera-{$id}-%")->count();
+        $this->workAi();
+        $this->assertSame([10, 15], [count($this->aiBodies), $waiting()]);
+        $this->assertStringNotContainsString('codigo-', DB::table('jobs')->pluck('payload')->implode(''), 'lo que espera va cifrado');
+
+        // Mientras el proveedor no responde no sale nada más; al responder, sale el siguiente grupo.
+        $this->batchStatus = 'in_progress';
+        $this->artisan('tfa:ia-economica')->assertSuccessful();
+        $this->workAi();
+        $this->assertCount(10, $this->aiBodies);
+        $this->batchStatus = 'ended';
+        $this->artisan('tfa:ia-economica')->assertSuccessful();
+        $this->workAi();
+        $this->assertSame([20, 5], [count($this->aiBodies), $waiting()]);
+
+        // Al detener: 10 en camino se avisan, lo que esperaba se borra y lo que responda igual se guarda.
+        $row = $this->actingInOrg($this->leader, $this->org)->getJson("{$url}/{$id}")->json('data');
+        $this->assertSame([10, 10], [$row['sending'], $row['parts_done']]);
+        $this->assertGreaterThan(0, $row['spent_usd']);
+        $this->postJson("{$url}/{$id}/detener")->assertOk();
+        $this->assertSame(0, $waiting());
+        $this->deleteJson("{$url}/{$id}")->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'espera'));
+        $this->artisan('tfa:ia-economica')->assertSuccessful();
+        $this->artisan('tfa:ia-economica')->assertSuccessful();
+        $row = $this->getJson("{$url}/{$id}")->json('data');
+        $this->assertSame(['cancelado', 20, 20, 20, 0], [$row['status'], $row['parts_done'], count($row['findings']), count($this->aiBodies), $row['sending']]);
+    }
+
+    /** D-TAR · En pausa, el modo económico espera lo que ya pidió y al reanudar sigue con el resto. */
+    public function test_a_paused_economic_review_keeps_what_was_already_asked(): void
+    {
+        $this->aiAnswer = json_encode(['requirements' => [], 'observations' => [['kind' => 'sospecha', 'severity' => 'media', 'certainty' => 'media', 'evidence' => 'algo']]]);
+        [$id] = $this->economicRun();
+        $url = "/api/proyectos/PCL/verificacion-ia/{$id}";
+        $this->actingInOrg($this->leader, $this->org)->postJson("{$url}/pausar")->assertOk();
+        $this->artisan('tfa:ia-economica')->assertSuccessful();
+        $this->assertSame(0, $this->batchCancels);
+        $row = $this->getJson($url)->json('data');
+        $this->assertSame(['pausado', 1, 1], [$row['status'], $row['parts_done'], count($row['findings'])]);
+        $this->postJson("{$url}/reanudar")->assertOk();
+        $this->assertSame('terminado', $this->getJson($url)->json('data.status'), 'no faltaba nada: termina sin volver a pagar');
+        $this->assertCount(1, $this->aiBodies);
+    }
+
+    /** D-TAR · El avance también se pausa, y dos trabajos de la misma incidencia no pagan dos veces. */
+    public function test_a_paused_progress_check_resumes_once_per_issue(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->aiAnswer = json_encode(['verdict' => 'cumple', 'criteria' => [], 'note' => 'ok']);
+        $url = '/api/proyectos/PCL/verificacion-ia';
+        $id = (int) $this->postJson($url, ['kind' => 'avance', 'scope' => ['version_id' => $this->versionId], 'confirm' => true])->assertCreated()->json('data.id');
+        $this->postJson("{$url}/{$id}/pausar")->assertOk();
+        $this->postJson("{$url}/{$id}/reanudar")->assertOk(); // el trabajo anterior sigue en la cola
+        $this->workAi();
+        $this->assertSame('terminado', $this->getJson("{$url}/{$id}")->json('data.status'));
+        $this->assertCount(1, $this->aiBodies);
+    }
+
+    /** D-TAR · Eliminar: solo lo detenido o fallido, solo quien administra; el consumo y la bitácora quedan. */
+    public function test_a_stopped_analysis_can_be_deleted_keeping_usage_and_audit(): void
+    {
+        $this->aiAnswer = json_encode(['requirements' => [], 'observations' => [['kind' => 'sospecha', 'severity' => 'alta', 'certainty' => 'media', 'evidence' => 'algo']]]);
+        [$id] = $this->economicRun();
+        $url = "/api/proyectos/PCL/verificacion-ia/{$id}";
+        $this->actingInOrg($this->leader, $this->org)->deleteJson($url)->assertStatus(422); // en curso
+        $this->postJson("{$url}/detener")->assertOk();
+        $this->artisan('tfa:ia-economica')->assertSuccessful();
+        $job = $this->asSystem(fn () => AiVerification::find($id))->scan_job_id;
+        $this->assertSame(['app/a.php'], $this->reviewed());
+
+        $qa = $this->addToProject('qa');
+        $this->actingInOrg($qa, $this->org)->deleteJson($url)->assertForbidden();
+        $other = $this->makeOrg('otra', 'Otra');
+        $this->actingInOrg($this->makeMember($other, 'admin'), $other)->deleteJson($url)->assertNotFound();
+        foreach (['pausar', 'reanudar', 'detener'] as $action) {
+            $this->postJson("{$url}/{$action}")->assertNotFound();
+        }
+        $this->actingInOrg($this->leader, $this->org)->deleteJson("/api/proyectos/PCL/seguridad/escaneos/{$job}")->assertStatus(422); // va con su análisis
+
+        $usage = $this->asSystem(fn () => AiEvaluation::sum('input_tokens'));
+        $this->deleteJson($url)->assertOk();
+        $this->getJson($url)->assertNotFound();
+        $this->assertSame([0, 0, null], $this->asSystem(fn () => [AiVerification::count(), AiVerificationFinding::count(), ScanJob::find($job)]));
+        $this->assertSame([], $this->reviewed(), 'sin sus observaciones, esos archivos se vuelven a revisar');
+        $this->assertGreaterThan(0, $usage);
+        $this->assertSame($usage, $this->asSystem(fn () => AiEvaluation::sum('input_tokens')));
+        $this->assertSame(1, $this->asSystem(fn () => DB::table('audit_logs')->where('action', 'ai.verification_delete')->count()));
+
+        // Un escaneo normal cancelado también se elimina; uno terminado, no.
+        $scan = fn (string $status) => $this->asSystem(fn () => ScanJob::forceCreate(['org_id' => $this->org->id, 'project_id' => Project::where('key', 'PCL')->value('id'), 'asset_id' => $this->assetId, 'source' => 'manual', 'status' => $status, 'engines' => ['trivy'], 'timeout_min' => 30, 'queued_at' => now()])->id);
+        $this->deleteJson('/api/proyectos/PCL/seguridad/escaneos/'.$scan('terminado'))->assertStatus(422);
+        $this->deleteJson('/api/proyectos/PCL/seguridad/escaneos/'.$scan('cancelado'))->assertOk();
+    }
+
+    private function workAi(): void
+    {
+        $this->artisan('queue:work', ['connection' => 'ia', '--queue' => 'ia', '--stop-when-empty' => true, '--tries' => 1])->assertSuccessful();
+        // La cola corre en este mismo proceso y renueva el contexto: los controladores ya creados tendrían el viejo.
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            $route->flushController();
+        }
     }
 
     /** @return array{0: int} corrida económica con su única parte ya entregada por el runner */

@@ -38,6 +38,6 @@ class ReviewCodePart implements ShouldBeEncrypted, ShouldQueue
     public function failed(): void
     {
         $this->files = [];
-        app(OrgContext::class)->runForOrg($this->orgId, fn () => app(Verification::class)->jobFailed($this->verificationId, "Parte {$this->index}: la revisión tardó demasiado o falló."));
+        app(OrgContext::class)->runForOrg($this->orgId, fn () => app(Verification::class)->jobFailed($this->verificationId, "Parte {$this->index}: la revisión tardó demasiado o falló.", $this->index));
     }
 }

@@ -37,8 +37,8 @@ class RunReport
     /** Estados de un escaneo que se pueden descargar (D-PDF-3). */
     public const SCAN_READY = ['terminado'];
 
-    /** Estados de un análisis con IA que se pueden descargar: terminado, o detenido por el tope con un aviso (D-PDF-3). */
-    public const AI_READY = ['terminado', 'en_tope'];
+    /** Estados de un análisis con IA que se pueden descargar: terminado, o detenido (por el tope o por una persona) con un aviso (D-PDF-3). */
+    public const AI_READY = ['terminado', 'en_tope', 'cancelado'];
 
     /** El avance del kit tiene su propio informe (Avance del kit › Descargar PDF). */
     public const AI_KINDS = ['completa', 'hallazgos', 'avance'];
@@ -232,6 +232,8 @@ class RunReport
         $warnings = [];
         if ($run->status === 'en_tope') {
             $warnings[] = 'El análisis se detuvo al llegar al tope de IA: el resultado está incompleto. Revisó '.$run->parts_done.' de '.$run->parts_total.' partes.';
+        } elseif ($run->status === 'cancelado') {
+            $warnings[] = "Una persona detuvo el análisis: el resultado está incompleto. Revisó {$run->parts_done} de {$run->parts_total} partes.";
         } elseif ($run->parts_total > 0 && $run->parts_done < $run->parts_total) {
             $warnings[] = "Resultado incompleto: se revisaron {$run->parts_done} de {$run->parts_total} partes.";
         }

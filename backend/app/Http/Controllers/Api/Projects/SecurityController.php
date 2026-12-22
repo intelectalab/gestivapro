@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Projects;
 
+use App\Models\AiVerification;
 use App\Models\CiToken;
 use App\Models\Finding;
 use App\Models\Project;
@@ -463,6 +464,25 @@ class SecurityController extends ProjectBaseController
         $waiting = ScanRunner::where('status', 'activo')->where(fn ($q) => $q->whereNull('org_id')->orWhere('org_id', $project->org_id))->exists();
 
         return response()->json(['data' => ['id' => $job->id], 'message' => $waiting ? 'Escaneo en cola: lo toma el próximo runner libre.' : 'Escaneo en cola, pero no hay runners registrados: corre cuando se instale uno (Plataforma › Runners).'], 201);
+    }
+
+    /** D-TAR: elimina un escaneo cancelado o fallido, con sus archivos. Los hallazgos del proyecto no cambian. */
+    public function destroyJob(Project $project, int $job, AuditLogger $audit): JsonResponse
+    {
+        $this->authorizeChange($project, 'sec_manage');
+        $model = ScanJob::where('project_id', $project->id)->findOrFail($job);
+        if (! in_array($model->status, ['cancelado', 'fallo'], true)) {
+            return response()->json(['message' => 'Solo se elimina un escaneo cancelado o que falló.'], 422);
+        }
+        if (AiVerification::where('scan_job_id', $model->id)->exists()) {
+            return response()->json(['message' => 'Es parte de un análisis con IA: elimínalo desde Análisis con IA.'], 422);
+        }
+        $files = $model->artifacts()->pluck('path')->filter()->all();
+        $audit->record('security.scan_delete', "Eliminó el escaneo #{$model->id} de {$project->key}", $model, ['status' => $model->status, 'engines' => $model->engines]);
+        $model->delete();
+        Storage::disk('local')->delete($files);
+
+        return response()->json(['message' => 'Escaneo eliminado.']);
     }
 
     public function cancel(Project $project, int $job): JsonResponse

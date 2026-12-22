@@ -11,6 +11,7 @@ import { ProjectShell } from '../projects/ProjectRoute'
 import { ProposeFixButton } from '../projects/AiFixesPage'
 import { AiSchedulePanel } from './AiSchedulePanel'
 import { KitCard, KitResult, type KitSummary } from './KitProgressPanel'
+import { RunActions } from './RunActions'
 import './verification.css'
 
 type Kind = 'avance' | 'completa' | 'hallazgos' | 'kit'
@@ -28,6 +29,8 @@ export type Run = {
   batch?: { index: number; total: number; skipped: number } | null
   /** En cuántos PDF sale el resultado. */
   pdf_files?: number
+  /** D-TAR: lo gastado hasta ahora y las partes ya enviadas a la IA. */
+  spent_usd?: number | null; sending?: number
   id: number; kind: Kind; cross?: boolean; status: string; estimate_tokens: number; estimate_usd: number | null; parts_total: number; parts_done: number
   tokens_used: number; commit: string | null; error: string | null; by: string | null; created_at: string | null; finished_at: string | null
   scope?: ({ focus?: Focus | null } & Partial<Options>) | null
@@ -87,7 +90,7 @@ const VERDICT: Record<string, [string, ChipTone]> = {
   cumple: ['Cumple', 'ok'], parcial: ['Cumple en parte', 'media'], no_visto: ['No se ve en el código', 'crit'], sin_codigo: ['Sin código vinculado', 'gris'],
   sin_evidencia: ['Sin evidencia', 'gris'], error: ['No se pudo revisar', 'crit'], pendiente: ['Revisando…', 'gris'], cubierto: ['Cubierto', 'ok'], no_encontrado: ['No encontrado', 'crit'],
 }
-export const STATUS: Record<string, [string, ChipTone]> = { en_tope: ['Detenida por tope', 'alta'], en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
+export const STATUS: Record<string, [string, ChipTone]> = { pausado: ['En pausa', 'media'], en_tope: ['Detenida por tope', 'alta'], en_cola: ['En cola', 'gris'], corriendo: ['Revisando', 'lila'], terminado: ['Terminada', 'ok'], fallo: ['Falló', 'crit'], cancelado: ['Detenida', 'gris'] }
 const SEVERITY: Record<string, ChipTone> = { critica: 'crit', alta: 'alta', media: 'media', baja: 'baja' }
 const SEVERITIES: [Severity, string][] = [['critica', 'Crítica'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]
 const SEV_LABEL: Record<string, string> = Object.fromEntries(SEVERITIES)
@@ -107,8 +110,10 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-PE'
 const plural = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`
 
 /** El resultado se baja en PDF cuando terminó o se detuvo por el tope; el avance del kit tiene su propio informe. */
-export function canDownloadRun(r: { kind: Kind; status: string }): boolean {
-  return r.kind !== 'kit' && ['terminado', 'en_tope'].includes(r.status)
+export function canDownloadRun(r: { kind: Kind; status: string; summary?: { findings?: Record<string, number> } }): boolean {
+  // Uno detenido se baja si alcanzó a dejar observaciones.
+  const partial = r.status === 'cancelado' && Object.values(r.summary?.findings ?? {}).some((c) => c > 0)
+  return r.kind !== 'kit' && (['terminado', 'en_tope'].includes(r.status) || partial)
 }
 
 export const runPdfUrl = (projectKey: string, id: number) => `/api/proyectos/${projectKey}/verificacion-ia/${id}/resultado.pdf`
@@ -230,6 +235,7 @@ export function VerificationPage() {
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                               <Button small onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Ocultar' : 'Ver resultado'}</Button>
                               {canDownloadRun(r) && <PdfLinks url={runPdfUrl(project.key, r.id)} files={r.pdf_files} what={`del análisis ${r.id}`} />}
+                              <RunActions run={r} can={d.can} onDone={async (m) => { setToast(m); await page.reload() }} onDeleted={() => setOpen((o) => (o === r.id ? null : o))} />
                             </div>
                           </td>
                         </tr>
@@ -240,7 +246,7 @@ export function VerificationPage() {
               </div>
             )}
           </Card>
-          {open && <RunDetail id={open} can={d.can} onChanged={(m) => { setToast(m); void page.reload() }} />}
+          {open && <RunDetail key={`${open}-${d.runs.find((r) => r.id === open)?.status}`} id={open} can={d.can} onChanged={(m) => { setToast(m); void page.reload() }} />}
         </>
       )}
       <Toast message={toast} onDone={() => setToast(null)} />
@@ -475,7 +481,7 @@ export function FullCard({ focus, data, onStarted, assetId }: { focus: Focus; da
         <label><input type="checkbox" checked={options.large} disabled={busy} onChange={(e) => setOption({ large: e.target.checked })} /> Partes grandes</label>
         <span className="muted">Menos consultas y menos costo; la IA ve más archivos juntos, pero puede pasar por alto algún detalle.</span>
         <label><input type="checkbox" checked={options.economic} disabled={busy || !canEconomic} onChange={(e) => setOption({ economic: e.target.checked })} /> Modo económico (mitad de precio)</label>
-        <span className="muted">{canEconomic ? 'Suele tardar menos de 1 hora y puede tardar hasta 24. Anthropic guarda el código enviado mientras lo procesa; GestivaPro lo manda borrar al recibir la respuesta.' : 'Solo con Claude (Anthropic) de IA principal y sin otras IA.'}</span>
+        <span className="muted">{canEconomic ? 'Va de 10 en 10 partes: un análisis grande puede tardar 1 o 2 horas, y hasta 24. Anthropic guarda el código enviado mientras lo procesa; GestivaPro lo manda borrar al recibir la respuesta. Lo que espera su turno queda cifrado y se borra al enviarse, pausar o detener.' : 'Solo con Claude (Anthropic) de IA principal y sin otras IA.'}</span>
       </fieldset>
       {estimate && (
         <>
@@ -606,15 +612,14 @@ function RunDetail({ id, can, onChanged }: { id: number; can: Data['can']; onCha
         {d.kind !== 'hallazgos' && d.findings.length > 0 && <Chip tone="alta">{d.findings.length} observaciones</Chip>}
         {d.independent === false && <Chip tone="alta">Revisión no independiente</Chip>}
         <span className="muted">{d.summary.provider ? `IA principal: ${d.main ? `${d.main.name} (otra IA independiente) · ` : ''}${d.summary.provider} ${d.summary.model ?? ''}` : ''}{reviewers ? ` · otras IA${d.summary.mode === 'paralelo' ? ' (en paralelo)' : ''}: ${reviewers}` : ''}{d.commit ? ` · commit ${d.commit}` : ''} · {n(d.tokens_used)} tokens</span>
-        {live && canManage && <Button small onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/detener`)}>Detener</Button>}
-        {d.status === 'en_tope' && canManage && (d.kind === 'avance' || d.kind === 'kit') && <Button small variant="primary" onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/reanudar`)}>Reanudar</Button>}
-        {d.status === 'en_tope' && canManage && <Button small onClick={() => void act(`/proyectos/${project.key}/verificacion-ia/${d.id}/detener`)}>Terminar aquí</Button>}
       </div>
       {d.kind === 'hallazgos' ? (
         <p className="muted vf-note">Las opiniones son lo que dice la IA, también las de las otras IA: revísalas antes de decidir. El hallazgo no cambia; su estado lo decide una persona en <Link to={`/proyectos/${project.key}/seguridad/hallazgos`}>Hallazgos</Link>. Un código preparado para engañarla podría hacer que un problema real parezca un falso positivo.</p>
       ) : (
         <p className="muted vf-note">Los veredictos y las observaciones son lo que dice la IA, también las opiniones de las otras IA: revísalos antes de decidir; decide una persona. Un código preparado para engañarla podría hacer que algo parezca cumplido.</p>
       )}
+      {d.status === 'pausado' && <Notice tone="info">Está en pausa: lo revisado se conserva. Al reanudar sigue con lo que falta; si un archivo cambió mientras tanto, se lee de nuevo.</Notice>}
+      {d.status === 'cancelado' && d.kind !== 'avance' && d.findings.length > 0 && <Notice tone="info">{`Resultado incompleto: se revisaron ${d.parts_done} de ${d.parts_total} partes antes de detenerlo.`}</Notice>}
       {d.error && <Notice>{d.error}</Notice>}
       {d.summary.part_errors.length > 0 && <Notice tone="info">{d.summary.part_errors.join(' · ')}</Notice>}
       {error && <Notice>{error}</Notice>}

@@ -489,6 +489,7 @@ function ScansTab() {
           {can?.scan && j.status === 'en_cola' && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/cancelar`))}>Cancelar</Button>}
           {can?.manage && j.status === 'corriendo' && <Button small onClick={() => window.confirm('¿Detener este escaneo ahora? El runner lo corta en menos de un minuto.') && void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/detener`))}>Detener ahora</Button>}
           {can?.scan && ['fallo', 'cancelado'].includes(j.status) && !['ci', 'subido'].includes(j.source) && <Button small onClick={() => void act(() => api.post(`/proyectos/${project.key}/seguridad/escaneos/${j.id}/reintentar`))}>Reintentar</Button>}
+          {can?.manage && ['fallo', 'cancelado'].includes(j.status) && <Button small aria-label={`Eliminar el escaneo ${j.id}`} onClick={() => window.confirm('¿Eliminar este escaneo del historial? No se puede deshacer.\n\nLos hallazgos del proyecto y la bitácora se conservan.') && void act(() => api.delete(`/proyectos/${project.key}/seguridad/escaneos/${j.id}`))}>Eliminar</Button>}
           {j.scope === 'rama' && j.status === 'terminado' && <Button small onClick={() => setCompare(j)}>Comparación</Button>}
           {j.status === 'terminado' && <PdfLinks url={`/api/proyectos/${project.key}/seguridad/escaneos/${j.id}/informe.pdf`} files={j.pdf_files} what={`del escaneo ${j.id}`} />}
           {(j.log || ['en_cola', 'corriendo', 'procesando'].includes(j.status)) && <Button small onClick={() => setConsoleJob(j.id)} aria-label={`Consola del escaneo ${j.id}`}>Consola</Button>}
@@ -519,7 +520,7 @@ function ScansTab() {
         {can?.scan && active.length > 0 && <div><Button small onClick={() => setUpload(true)}>Subir archivo de resultados</Button></div>}
         <Table columns={cols} rows={jobs.data?.jobs ?? []} rowKey={(j) => j.id} empty={jobs.data ? 'Todavía no hay escaneos.' : 'Cargando…'} />
       </Card>
-      {ai.data && <AiRunsCard data={ai.data} />}
+      {ai.data && <AiRunsCard data={ai.data} onDone={async (m) => { setToast(m); await ai.reload() }} />}
       </div>
       {upload && <UploadModal assets={active} onClose={() => setUpload(false)} onDone={(m) => { setUpload(false); setToast(m); setTimeout(() => void jobs.reload(), 1500) }} />}
       {compare && <CompareModal job={compare} onClose={() => setCompare(null)} />}
